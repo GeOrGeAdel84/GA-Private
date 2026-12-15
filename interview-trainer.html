@@ -1,11 +1,62 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
+<script>
+(function () {
+  var KEY = 'ivt-theme';
+  var root = document.documentElement;
+  var theme = 'dark';
+  try {
+    var saved = localStorage.getItem(KEY);
+    if (saved === 'light' || saved === 'dark') { theme = saved; }
+  } catch (e) { /* storage blocked: dark stays the default */ }
+  root.setAttribute('data-theme', theme);
+
+  function paint(next) {
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem(KEY, next); } catch (e) { }
+    var btn = document.getElementById('ivt-theme-toggle');
+    if (btn) {
+      var label = next === 'dark' ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن';
+      btn.textContent = next === 'dark' ? '\u2600' : '\u263E';
+      btn.setAttribute('aria-label', label);
+      btn.title = label;
+    }
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) { meta.setAttribute('content', next === 'dark' ? '#17130f' : '#fdfcfb'); }
+  }
+
+  function mount() {
+    if (document.getElementById('ivt-theme-toggle')) { return; }
+    var btn = document.createElement('button');
+    btn.id = 'ivt-theme-toggle';
+    btn.type = 'button';
+    btn.addEventListener('click', function () {
+      paint(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+    document.body.appendChild(btn);
+    paint(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mount);
+  } else {
+    mount();
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!window.MutationObserver) { return; }
+    new MutationObserver(function () {
+      if (!document.getElementById('ivt-theme-toggle')) { mount(); }
+    }).observe(document.body, { childList: true });
+  });
+})();
+</script>
+
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>مدرب إنجليزي للمقابلة</title>
 <meta name="description" content="تدريب إنجليزي للمقابلة على ثلاث مستويات: تسمع الجملة، تقولها خمس مرات، وفي الآخر مرة واحدة والجملة مخفية." />
-<meta name="theme-color" content="#fdfcfb" />
+<meta name="theme-color" content="#17130f" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -318,6 +369,79 @@ body { background: var(--ds-page); }
 .ivt-chip.is-earned .ivt-chip-mark { background: var(--ds-teal); color: #ffffff; }
 .ivt-chip.is-earned .ivt-chip-text { color: var(--ds-ink); }
 .ivt-chip.is-earned .ivt-chip-text em { color: var(--ds-ink-2); }
+</style>
+<style id="ivt-theme">
+/* ---- theme: dark by default, light on demand --------------------------- */
+html { background: var(--ds-background-2); }
+
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --ds-background-1: #241f1c;
+    --ds-background-2: #17130f;
+    --ds-background-3: #3a322c;
+    --ds-foreground-1: #f5efe7;
+    --ds-foreground-2: rgb(245 239 231 / 0.74);
+    --ds-foreground-3: rgb(245 239 231 / 0.56);
+    --ds-foreground-4: rgb(245 239 231 / 0.22);
+    --ds-foreground-5: rgb(245 239 231 / 0.07);
+    --ds-hairline: rgb(245 239 231 / 0.12);
+    --ds-muted: #2a2420;
+    --ds-on-primary: #17130f;
+    --ds-success: #7cc0ae;
+    --ds-success-wash: rgb(124 192 174 / 0.14);
+    --ds-danger: #ff7b83;
+    --ds-danger-wash: rgb(255 123 131 / 0.14);
+    --ds-hover-strong: color-mix(in srgb, #f5efe7 12%, transparent);
+    --ds-hover-red: color-mix(in srgb, #ff7b83 10%, transparent);
+    --ds-scrim: rgb(0 0 0 / 0.62);
+    --ds-shadow-control: 0 1px 2px rgb(0 0 0 / 0.4);
+    --ds-ring: 0 0 0 1px rgb(245 239 231 / 0.06);
+    --ds-elevation-0: 0 1px 2px rgb(0 0 0 / 0.35);
+    --ds-elevation-1: 0 2px 6px rgb(0 0 0 / 0.4);
+    --ds-elevation-2: var(--ds-ring), 0 8px 18px rgb(0 0 0 / 0.45);
+    --ds-elevation-3: 0 14px 34px rgb(0 0 0 / 0.5);
+}
+
+/* surfaces that paint themselves with the ink colour need a real dark card,
+   and the accent chips read better with dark text on their lighter fills */
+html[data-theme="dark"] .ivt-hidden,
+html[data-theme="dark"] .ivt-streak { background: #332b25; color: var(--ds-ink); }
+html[data-theme="dark"] .ivt-hidden-mark,
+html[data-theme="dark"] .ivt-streak-note { color: rgb(245 239 231 / 0.72); }
+html[data-theme="dark"] .ivt-hidden p { color: rgb(245 239 231 / 0.86); }
+html[data-theme="dark"] .ivt-btn.is-danger,
+html[data-theme="dark"] .ivt-slot.is-done .ivt-slot-num,
+html[data-theme="dark"] .ivt-step.is-passed,
+html[data-theme="dark"] .ivt-chip.is-earned .ivt-chip-mark { color: #17130f; }
+
+/* keep room for the theme control in the header row */
+.ivt-top, .sh-header { padding-inline-end: 54px; }
+
+#ivt-theme-toggle {
+    position: fixed;
+    z-index: 60;
+    top: calc(max(18px, env(safe-area-inset-top)) + 2px);
+    inset-inline-end: 14px;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1px solid var(--ds-hairline);
+    background: color-mix(in srgb, var(--ds-raised) 88%, transparent);
+    color: var(--ds-ink);
+    font-size: 16px;
+    line-height: 1;
+    box-shadow: var(--ds-elevation-0);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+#ivt-theme-toggle:active { transform: scale(0.94); }
+#ivt-theme-toggle:focus-visible { outline: 2px solid var(--ds-teal); outline-offset: 2px; }
 </style>
 </head>
 <body>
