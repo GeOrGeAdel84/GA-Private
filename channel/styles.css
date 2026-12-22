@@ -277,7 +277,7 @@ body.en .h-en{display:none}
 .lockbanner.is-soon{border-color:rgba(245,197,66,.45);background:rgba(245,197,66,.12);color:#f5c542}
 .lockbanner .lockicon{font-size:15px}
 .lockbanner .lockwhen{opacity:.8;font-weight:600}
-.lockchip{position:absolute;top:8px;inset-inline-start:8px;font-size:11px;line-height:1;padding:4px 5px;border-radius:8px;
+.lockchip{position:absolute;top:8px;inset-inline-end:8px;font-size:11px;line-height:1;padding:4px 5px;border-radius:8px;
   background:rgba(6,13,31,.72);border:1px solid rgba(148,163,184,.4)}
 .lockhint{margin:12px 0 0;font-size:12.5px;color:var(--muted)}
 .efield input:disabled,.efield textarea:disabled{opacity:.75;cursor:not-allowed;background:rgba(148,163,184,.08)}
