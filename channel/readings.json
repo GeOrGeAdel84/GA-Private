@@ -1,0 +1,774 @@
+{
+ "updatedAt": "2026-12-22T21:57:00+02:00",
+ "readings": [
+  {
+   "ts": "2026-12-22T15:57:00+02:00",
+   "label": "٣:٥٧ م",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 525,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1144,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 817,
+       "likes": 354,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 153,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 580,
+       "likes": 337,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "ts": "2026-12-22T16:57:00+02:00",
+   "label": "٤:٥٧ م",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 522,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1147,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 845,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 154,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 590,
+       "likes": 337,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "ts": "2026-12-22T17:57:00+02:00",
+   "label": "٥:٥٧ م",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 526,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1151,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 846,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 154,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 600,
+       "likes": 338,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "ts": "2026-12-22T18:57:00+02:00",
+   "label": "٦:٥٧ م",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 528,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1156,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 848,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 155,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 610,
+       "likes": 340,
+       "comments": 21,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day3",
+     "label": "مين دخل بروفايلك؟ — يوم ٣",
+     "day": 3,
+     "platforms": {
+      "youtube": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      },
+      "facebook": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      },
+      "instagram": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "ts": "2026-12-22T19:57:00+02:00",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 528,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1160,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 857,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 155,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 631,
+       "likes": 351,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "ts": "2026-12-22T20:57:00+02:00",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 530,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1164,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 860,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 155,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 637,
+       "likes": 351,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "ts": "2026-12-22T21:57:00+02:00",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 536,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1169,
+       "likes": 35,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 52,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 867,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 156,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 648,
+       "likes": 351,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

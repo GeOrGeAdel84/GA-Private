@@ -958,7 +958,9 @@ function readingPanelHtml() {
   const en = LANG === 'en';
   return `<section class="glass perf-panel" id="readingPanel">
     <div class="perf-heading"><div><h2>${en ? 'Add a reading' : 'أضف قراءة'}</h2><p class="muted small">${en ? 'Paste one reading as JSON, in the same shape as the stats report.' : 'الصق قراءة واحدة بصيغة JSON، بنفس شكل تقرير الإحصائيات.'}</p></div></div>
-    <label class="efield"><span>${en ? 'Reading JSON' : 'قراءة JSON'}</span><textarea id="readingJson" rows="6" spellcheck="false" placeholder='{"ts":"2026-12-22T22:57:00+02:00","followers":{"youtube":28,"facebook":5100,"instagram":26,"tiktok":12},"videos":[{"id":"welcome","label":"فيديو الترحيب","platforms":{"youtube":{"views":540,"likes":14,"comments":7,"shares":null}}}]}'></textarea></label>
+    <div class="authrow" style="margin-bottom:10px"><button class="btn btn-gold" type="button" id="readingImport">${en ? 'Import new readings' : 'استيراد القراءات الجديدة'}</button><span id="importMsg" class="muted small" role="status"></span></div>
+    <p class="muted small">${en ? 'Import reads readings.json from this site and adds only the readings that are not saved yet.' : 'الاستيراد بيقرا ملف readings.json من نفس الموقع وبيضيف اللي مش متسجل بس.'}</p>
+    <label class="efield"><span>${en ? 'Or paste one reading as JSON' : 'أو الصق قراءة واحدة JSON'}</span><textarea id="readingJson" rows="6" spellcheck="false" placeholder='{"ts":"2026-12-22T22:57:00+02:00","followers":{"youtube":28,"facebook":5100,"instagram":26,"tiktok":12},"videos":[{"id":"welcome","label":"فيديو الترحيب","platforms":{"youtube":{"views":540,"likes":14,"comments":7,"shares":null}}}]}'></textarea></label>
     <div class="authrow"><button class="btn btn-gold" type="button" id="readingSave">${en ? 'Save reading' : 'سجّل القراءة'}</button><span id="readingMsg" class="muted small" role="status"></span></div>
   </section>`;
 }
@@ -983,30 +985,75 @@ function panelMsg(id, text, ok) {
   el.textContent = text;
   el.style.color = ok ? 'var(--green)' : 'var(--gold)';
 }
+function readingIssue(obj) {
+  const en = LANG === 'en';
+  if (!obj || typeof obj !== 'object') return en ? 'The reading must be an object' : 'القراءة لازم تكون كائن';
+  const ts = typeof obj.ts === 'string' ? obj.ts : '';
+  if (!Number.isFinite(Date.parse(ts))) return en ? 'ts needs a date, time and timezone' : 'لازم ts يكون تاريخ ووقت والمنطقة الزمنية';
+  if (!Array.isArray(obj.videos) || !obj.videos.length) return en ? 'videos must list at least one video' : 'videos لازم فيها فيديو واحد على الأقل';
+  for (const v of obj.videos) {
+    if (!v || typeof v.id !== 'string' || !v.id) return en ? 'Every video needs an id' : 'كل فيديو لازم يكون له id';
+    if (!v.platforms || typeof v.platforms !== 'object') return en ? 'Every video needs platforms' : 'كل فيديو لازم يكون له platforms';
+    for (const [pk, m] of Object.entries(v.platforms)) {
+      if (!PLATFORMS.some(p => p.key === pk)) return (en ? 'Unknown platform: ' : 'منصة مش معروفة: ') + pk;
+      if (!m || typeof m !== 'object') return en ? 'Platform metrics must be an object' : 'مقاييس المنصة لازم تكون كائن';
+      for (const k of perfMetricKeys) if (m[k] != null && !Number.isFinite(m[k])) return (en ? 'Must be a number or null: ' : 'لازم رقم أو null: ') + pk + '.' + k;
+    }
+  }
+  if (obj.followers && typeof obj.followers === 'object') {
+    for (const [pk, n] of Object.entries(obj.followers)) {
+      if (!PLATFORMS.some(p => p.key === pk)) return (en ? 'Unknown platform: ' : 'منصة مش معروفة: ') + pk;
+      if (n != null && !Number.isFinite(n)) return en ? 'Followers must be a number' : 'المتابعين لازم يكونوا رقم';
+    }
+  }
+  return '';
+}
+function mergeSnap(reading) {
+  const at = Date.parse(reading.ts);
+  state.snaps = [...state.snaps.filter(s => perfDate(s).getTime() !== at), reading].sort((a, b) => perfDate(a) - perfDate(b));
+}
+async function importReadings() {
+  const en = LANG === 'en';
+  const btn = $('#readingImport');
+  if (btn) btn.disabled = true;
+  panelMsg('importMsg', en ? 'Reading readings.json…' : 'بيقرا readings.json…', true);
+  try {
+    const res = await fetch('readings.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : (Array.isArray(data.readings) ? data.readings : null);
+    if (!list) return panelMsg('importMsg', en ? 'The file must be a list of readings or {"readings": [...]}' : 'الملف لازم يكون قائمة قراءات أو {"readings": [...]}', false);
+    let added = 0, skipped = 0, bad = 0;
+    for (const raw of list) {
+      if (readingIssue(raw)) { bad++; continue; }
+      const reading = { ts: raw.ts, label: raw.label || perfLabel({ ts: raw.ts }), followers: raw.followers || {}, videos: raw.videos };
+      const ref = state.db.doc('snapshots/snap-' + raw.ts.replace(/[^0-9]/g, ''));
+      const seen = await ref.get();
+      if (seen.exists) { skipped++; continue; }
+      await ref.set(reading);
+      mergeSnap(reading);
+      added++;
+    }
+    renderDetail();
+    panelMsg('importMsg', en
+      ? 'Added ' + added + ' · already saved ' + skipped + (bad ? ' · invalid ' + bad : '')
+      : 'اتضاف ' + perfNum(added) + ' قراءة · موجودة قبل كده ' + perfNum(skipped) + (bad ? ' · ' + perfNum(bad) + ' قراءة مش صالحة' : ''), added > 0 || skipped > 0);
+  } catch (err) {
+    panelMsg('importMsg', (en ? 'Import failed — ' : 'الاستيراد فشل — ') + ((err && err.message) || 'error'), false);
+  } finally {
+    const b = $('#readingImport');
+    if (b) b.disabled = false;
+  }
+}
 async function saveReading() {
   const en = LANG === 'en';
   const raw = ($('#readingJson')?.value || '').trim();
   if (!raw) return panelMsg('readingMsg', en ? 'Paste the reading JSON first' : 'الصق قراءة JSON الأول', false);
   let obj;
   try { obj = JSON.parse(raw); } catch { return panelMsg('readingMsg', en ? 'That is not valid JSON' : 'دي مش JSON صحيحة', false); }
-  const ts = typeof obj.ts === 'string' ? obj.ts : '';
-  if (!Number.isFinite(Date.parse(ts))) return panelMsg('readingMsg', en ? 'ts needs a date, time and timezone' : 'لازم ts يكون تاريخ ووقت والمنطقة الزمنية', false);
-  if (!Array.isArray(obj.videos) || !obj.videos.length) return panelMsg('readingMsg', en ? 'videos must list at least one video' : 'videos لازم فيها فيديو واحد على الأقل', false);
-  for (const v of obj.videos) {
-    if (!v || typeof v.id !== 'string' || !v.id) return panelMsg('readingMsg', en ? 'Every video needs an id' : 'كل فيديو لازم يكون له id', false);
-    if (!v.platforms || typeof v.platforms !== 'object') return panelMsg('readingMsg', en ? 'Every video needs platforms' : 'كل فيديو لازم يكون له platforms', false);
-    for (const [pk, m] of Object.entries(v.platforms)) {
-      if (!PLATFORMS.some(p => p.key === pk)) return panelMsg('readingMsg', (en ? 'Unknown platform: ' : 'منصة مش معروفة: ') + pk, false);
-      if (!m || typeof m !== 'object') return panelMsg('readingMsg', en ? 'Platform metrics must be an object' : 'مقاييس المنصة لازم تكون كائن', false);
-      for (const k of perfMetricKeys) if (m[k] != null && !Number.isFinite(m[k])) return panelMsg('readingMsg', (en ? 'Must be a number or null: ' : 'لازم رقم أو null: ') + pk + '.' + k, false);
-    }
-  }
-  if (obj.followers && typeof obj.followers === 'object') {
-    for (const [pk, n] of Object.entries(obj.followers)) {
-      if (!PLATFORMS.some(p => p.key === pk)) return panelMsg('readingMsg', (en ? 'Unknown platform: ' : 'منصة مش معروفة: ') + pk, false);
-      if (n != null && !Number.isFinite(n)) return panelMsg('readingMsg', en ? 'Followers must be a number' : 'المتابعين لازم يكونوا رقم', false);
-    }
-  }
+  const issue = readingIssue(obj);
+  if (issue) return panelMsg('readingMsg', issue, false);
+  const ts = obj.ts;
   const btn = $('#readingSave');
   if (btn) btn.disabled = true;
   try {
@@ -1015,8 +1062,7 @@ async function saveReading() {
     const seen = await ref.get();
     if (seen.exists) return panelMsg('readingMsg', en ? 'This reading is already saved' : 'القراءة دي متسجلة قبل كده', false);
     await ref.set(reading);
-    const at = Date.parse(ts);
-    state.snaps = [...state.snaps.filter(s => perfDate(s).getTime() !== at), reading].sort((a, b) => perfDate(a) - perfDate(b));
+    mergeSnap(reading);
     renderDetail();
     panelMsg('readingMsg', (en ? 'Saved · ' : 'اتسجلت ✓ · ') + perfLabel(reading, true), true);
   } catch (err) {
@@ -1057,6 +1103,7 @@ async function saveRelease(n) {
   }
 }
 document.addEventListener('click', e => {
+  if (e.target && e.target.id === 'readingImport') { importReadings(); return; }
   if (e.target && e.target.id === 'readingSave') { saveReading(); return; }
   if (e.target && e.target.id === 'releaseSave') { saveRelease(Number(e.target.dataset.day)); }
 });
