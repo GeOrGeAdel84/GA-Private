@@ -862,7 +862,142 @@
      }
     }
    ]
+  },
+  {
+   "ts": "2026-12-22T23:57:00+02:00",
+   "label": "١١:٥٧ م",
+   "followers": {
+    "youtube": 29,
+    "facebook": 5100,
+    "instagram": 28,
+    "tiktok": 12
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 538,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1175,
+       "likes": 35,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "day": 1,
+     "label": "الذاكرة مليانة — يوم ١",
+     "platforms": {
+      "youtube": {
+       "views": 53,
+       "likes": 10,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 872,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "day": 2,
+     "label": "البطارية — يوم ٢",
+     "platforms": {
+      "youtube": {
+       "views": 159,
+       "likes": 9,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 661,
+       "likes": 352,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      }
+     }
+    },
+    {
+     "id": "day3",
+     "day": 3,
+     "label": "ناس غريبة بتشوف صورك — يوم ٣",
+     "platforms": {
+      "youtube": {
+       "views": 24,
+       "likes": 3,
+       "comments": 3,
+       "shares": null
+      },
+      "facebook": {
+       "views": 60,
+       "likes": 6,
+       "comments": 16,
+       "shares": 3
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 6,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      }
+     }
+    }
+   ]
   }
  ],
- "updatedAt": "2026-12-22T22:57:00+02:00"
+ "updatedAt": "2026-12-22T23:57:00+02:00"
 }
