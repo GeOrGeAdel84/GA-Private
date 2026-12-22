@@ -571,7 +571,7 @@ function renderDetail() {
 
 $('#detailMain').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.perfPeriod){perf.period=b.dataset.perfPeriod;perf.page=0;renderDetail();}
+  if(b.dataset.perfPeriod){perf.period=b.dataset.perfPeriod;perf.periodTouched=true;perf.page=0;renderDetail();}
   else if('perfChartPlatform' in b.dataset){perf.chartPlatform=b.dataset.perfChartPlatform;renderDetail();}
   else if(b.dataset.perfLibraryPlatform){perf.libraryPlatform=b.dataset.perfLibraryPlatform;perf.page=0;renderDetail();}
   else if(b.dataset.perfSort){const key=b.dataset.perfSort;perf.ascending=perf.sort===key?!perf.ascending:key==='title';perf.sort=key;perf.page=0;renderPerfTable();$(`[data-perf-sort="${key}"]`)?.focus();}
@@ -1377,7 +1377,7 @@ document.addEventListener('click', e => {
     else state.platforms = new Set([k]);
     renderDetail(); renderCompare(); return;
   }
-  if (t.dataset.period) { state.period = t.dataset.period; renderDetail(); renderCompare(); return; }
+  if (t.dataset.period) { state.period = t.dataset.period; state.periodTouched = true; renderDetail(); renderCompare(); return; }
   if (t.dataset.metric) { state.metric = t.dataset.metric; renderCompare(); return; }
   if (t.dataset.day) { location.hash = '#/day/' + t.dataset.day; return; }
   if (t.dataset.back) { location.hash = '#/' + t.dataset.back; return; }
@@ -1421,7 +1421,18 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('change', e => {
-  const ed = e.target.dataset && e.target.dataset.edit;
+  const ds0 = e.target.dataset || {};
+  if ('perfFrom' in ds0 || 'perfTo' in ds0) {
+    const f = document.querySelector('[data-perf-from]'), t2 = document.querySelector('[data-perf-to]');
+    perf.from = f ? f.value : perf.from; perf.to = t2 ? t2.value : perf.to;
+    perf.period = 'custom'; perf.periodTouched = true; perf.page = 0; renderDetail(); return;
+  }
+  if ('cmpFrom' in ds0 || 'cmpTo' in ds0) {
+    const f = document.querySelector('[data-cmp-from]'), t2 = document.querySelector('[data-cmp-to]');
+    state.custom.from = f ? f.value : state.custom.from; state.custom.to = t2 ? t2.value : state.custom.to;
+    state.period = 'custom'; state.periodTouched = true; renderCompare(); return;
+  }
+  const ed = ds0.edit;
   if (!ed) return;
   const d = state.days.find(x => x.day === Number(ed));
   if (d && lockInfo(d).locked) { toast(T('lockToast')); renderDay(d.day); return; }
@@ -1546,8 +1557,10 @@ function periodHasReads(p) {
 function fitPeriod() {
   if (!state.snaps.length) return;
   const pick = ['video', 'week', 'month', 'today'].find(periodHasReads) || 'all';
-  if (!periodHasReads(perf.period)) perf.period = pick;
-  if (!periodHasReads(state.period)) state.period = pick;
+  if (!state.periodTouched) state.period = periodHasReads('video') ? 'video' : pick;
+  else if (!periodHasReads(state.period)) state.period = pick;
+  if (!perf.periodTouched) perf.period = periodHasReads('video') ? 'video' : pick;
+  else if (!periodHasReads(perf.period)) perf.period = pick;
 }
 async function fetchReadingsFile() {
   let lastErr = null;
