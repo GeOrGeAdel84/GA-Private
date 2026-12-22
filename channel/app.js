@@ -801,14 +801,13 @@ async function loadRenderBus() {
 function loadRenderSheet() {
   if (!RENDER_SHEET_ID) return Promise.resolve(false);
   return new Promise(resolve => {
-    const cb = 'renderSheetCb' + Date.now();
-    const el = document.createElement('script');
     let done = false;
-    const finish = ok => { if (done) return; done = true; try { delete window[cb]; } catch (e) {} try { el.remove(); } catch (e) {} resolve(ok); };
-    window[cb] = payload => {
+    const el = document.createElement('script');
+    const finish = ok => { if (done) return; done = true; try { el.remove(); } catch (e) {} resolve(ok); };
+    const parse = payload => {
       try {
+        const cols = (payload.table.cols || []).map(c => c.label || c.id || '');
         const rows = (payload.table.rows || []).map(r => {
-          const cols = (payload.table.cols || []).map(c => c.label || '');
           const obj = {};
           cols.forEach((name, i) => { const cell = r.c && r.c[i]; obj[name] = cell ? (cell.v == null ? '' : cell.v) : ''; });
           return obj;
@@ -817,7 +816,11 @@ function loadRenderSheet() {
       } catch (e) {}
       finish(true);
     };
-    el.src = 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&tqx=responseHandler:' + cb + '&sheet=renders&headers=1';
+    window.google = window.google || {};
+    window.google.visualization = window.google.visualization || {};
+    window.google.visualization.Query = window.google.visualization.Query || {};
+    window.google.visualization.Query.setResponse = parse;
+    el.src = 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + Date.now();
     el.onerror = () => finish(false);
     document.head.appendChild(el);
     setTimeout(() => finish(false), 8000);
