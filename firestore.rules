@@ -1,0 +1,83 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner() {
+      return request.auth != null
+        && request.auth.uid == '63ogDp5i8yOCO7mfNg0z8weGvT02'
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function initializing() {
+      return owner()
+        && !exists(/databases/$(database)/documents/settings/dashboard)
+        && existsAfter(/databases/$(database)/documents/settings/dashboard);
+    }
+    function editable(d) {
+      return d.status != 'published'
+        && (d.get('scheduledAt', null) == null
+          || (d.scheduledAt is timestamp && request.time < d.scheduledAt - duration.value(1, 'h')));
+    }
+    function scheduleValid(before, after) {
+      return after.get('scheduledAt', null) == before.get('scheduledAt', null)
+        || after.get('scheduledAt', null) == null
+        || (after.scheduledAt is timestamp && request.time < after.scheduledAt - duration.value(1, 'h'));
+    }
+    function validRequestDay(id, number) {
+      let day = get(/databases/$(database)/documents/days/$(id)).data;
+      return day.day == number && editable(day);
+    }
+    function releasing(before, after) {
+      return before.status != 'published'
+        && after.status == 'published'
+        && after.diff(before).affectedKeys().hasOnly(['status', 'links', 'publishedAt', 'publishedTimes', 'videoUrl', 'history']);
+    }
+    match /days/{day} {
+      allow read: if owner();
+      allow create: if initializing() && day.matches('day-(0[1-9]|[12][0-9]|3[0-2])')
+        && request.resource.data.day is int && request.resource.data.day >= 1 && request.resource.data.day <= 32;
+      allow update: if owner() && (
+        (editable(resource.data)
+          && scheduleValid(resource.data, request.resource.data)
+          && request.resource.data.status in ['draft','script_only','approved','scheduled','ready','published']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title','hook','problem','steps','narration','cta','choices','imageUrl','posterData',
+            'videoUrl','publishTime','scheduledAt','status','history'
+          ]))
+        || releasing(resource.data, request.resource.data));
+    }
+    match /renders/{dayId} {
+      // الطلب والتقدّم: قراءة عامة عشان اللي بيرندر يقراها بالـ API key من غير دخول.
+      // مفيش أي محتوى خاص هنا: حالة وتقدّم ولينكات بس.
+      allow read: if true;
+      allow create, update: if owner();
+      allow delete: if false;
+    }
+    match /logs/{id} {
+      // لوج أخطاء الواجهة: الكتابة للمالك، والقراءة عامة عشان المتابعة بالـ API key.
+      allow read: if true;
+      allow create: if owner();
+      allow update, delete: if false;
+    }
+    match /snapshots/{id} {
+      allow read: if owner();
+      allow create: if initializing() || (owner()
+        && request.resource.data.ts is string
+        && request.resource.data.ts.size() > 15
+        && request.resource.data.videos is list
+        && request.resource.data.videos.size() > 0);
+      allow update, delete: if false;
+    }
+    match /settings/bootstrap { allow read: if owner(); }
+    match /settings/dashboard { allow read, create: if owner(); }
+    match /requests/{id} {
+      allow read: if owner();
+      allow create: if owner()
+        && request.resource.data.day is int
+        && request.resource.data.day >= 1 && request.resource.data.day <= 32
+        && request.resource.data.status == 'pending'
+        && request.resource.data.type in ['generate','publish']
+        && request.resource.data.dayId is string
+        && request.resource.data.dayId.matches('day-[0-9]{2}')
+        && validRequestDay(request.resource.data.dayId, request.resource.data.day);
+    }
+  }
+}

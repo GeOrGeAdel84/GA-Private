@@ -137,7 +137,7 @@ const state = {
   data: null, days: [], weeks: [], snaps: [], notes: [],
   user: null, db: null, live: false,
   period: 'today', metric: 'all', platforms: new Set(PLATFORMS.map(p => p.key)),
-  editing: {}, statusFilter: new Set(), renders: {}
+  editing: {}, statusFilter: new Set(), renders: {}, drafts: {}, custom: {}, renderSeen: {}
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -146,6 +146,25 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
+const APP_VERSION = 'perf-15';
+function appLog(level, action, message, extra) {
+  try {
+    const doc = {
+      ts: new Date().toISOString(),
+      level: level || 'error',
+      action: String(action || 'unknown').slice(0, 80),
+      message: String(message || '').slice(0, 500),
+      stack: extra && extra.stack ? String(extra.stack).slice(0, 1200) : null,
+      url: location.href.slice(0, 300),
+      ua: (navigator.userAgent || '').slice(0, 200),
+      dayId: (extra && extra.dayId) ? String(extra.dayId) : null,
+      appVersion: APP_VERSION
+    };
+    if (state.live && state.db) state.db.collection('logs').add(doc).catch(() => {});
+  } catch (e) {}
+}
+window.addEventListener('error', e => appLog('error', 'window', (e && e.message) || 'script error', { stack: e && e.error && e.error.stack }));
+window.addEventListener('unhandledrejection', e => appLog('error', 'promise', (e && e.reason && e.reason.message) || String(e && e.reason), { stack: e && e.reason && e.reason.stack }));
 function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, ms); }
 function dateLabel(iso) { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()]; }
 function statusLabel(key) { return T(key); }
@@ -287,6 +306,15 @@ async function loadFirestore(quiet = false) {
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
     state.live = true; state.ready = true; notice.hidden = true; watchRenders();
     refreshRenderState(); setInterval(refreshRenderState, 5000);
+    setInterval(() => {
+      const eta = document.getElementById('rEta');
+      const el = document.getElementById('rElapsed');
+      const start = Number((eta && eta.dataset.start) || (el && el.dataset.start) || 0);
+      if (!start) return;
+      const sec = Math.max(0, Math.round((Date.now() - start) / 1000));
+      if (eta) { const est = Number(eta.dataset.est) || 0; eta.textContent = fmtRemain(RENDER_TOTAL - Math.max(sec, est)); }
+      if (el) el.textContent = LANG === 'en' ? 'Elapsed ' + sec + 's' : 'عدّى ' + perfNum(sec) + ' ثانية';
+    }, 1000);
     pill.className = 'pill pill-on'; pill.textContent = T('online');
     renderAll(); route();
   } catch (e) {
@@ -368,16 +396,25 @@ function latestVideoStart() {
   const first = state.snaps.find(s => (s.videos || []).some(v => v.id === id));
   return first ? perfDate(first).getTime() : NaN;
 }
+function monthEndKey(k) { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
+function rangeBounds(mode, custom) {
+  const today = perfDayKey(new Date());
+  const shift = (k, n) => { const dd = new Date(k + 'T12:00:00Z'); dd.setUTCDate(dd.getUTCDate() + n); return dd.toISOString().slice(0, 10); };
+  if (mode === 'all') return { from: '0000-01-01', to: '9999-12-31' };
+  if (mode === 'today') return { from: today, to: today };
+  if (mode === 'yesterday') { const y = shift(today, -1); return { from: y, to: y }; }
+  if (mode === 'week') return { from: shift(today, -6), to: today };
+  if (mode === 'month30') return { from: shift(today, -29), to: today };
+  if (mode === 'month') return { from: today.slice(0, 8) + '01', to: monthEndKey(today) };
+  if (mode === 'custom') { const c = custom || {}; return { from: c.from || today, to: c.to || today }; }
+  return { from: today, to: today };
+}
+function snapDate(s) { return s.ts && s.ts.toDate ? s.ts.toDate() : new Date(s.ts || 0); }
 function inRange(s) {
-  const p = state.period;
-  if (p === 'all') return true;
-  const d = s.ts && s.ts.toDate ? s.ts.toDate() : new Date(s.ts || 0);
-  if (p === 'video') { const at = latestVideoStart(); return Number.isFinite(at) ? d.getTime() >= at : true; }
-  const now = new Date(), start = new Date(now);
-  if (p === 'today') start.setHours(0, 0, 0, 0);
-  else if (p === 'week') start.setDate(now.getDate() - 6);
-  else start.setDate(now.getDate() - 29);
-  return d >= start;
+  if (state.period === 'video') { const at = latestVideoStart(); return Number.isFinite(at) ? snapDate(s).getTime() >= at : true; }
+  const r = rangeBounds(state.period, state.custom);
+  const k = perfDayKey(snapDate(s));
+  return k >= r.from && k <= r.to;
 }
 function snapsRange() { return state.snaps.filter(inRange); }
 function shownPlatforms() { return PLATFORMS.filter(p => state.platforms.has(p.key)); }
@@ -385,7 +422,7 @@ function sumViews(snap, pk) { return (snap.videos || []).reduce((a, v) => a + ((
 function sumField(snap, pk, field) { return (snap.videos || []).reduce((a, v) => a + ((((v.platforms || {})[pk]) || {})[field] || 0), 0); }
 
 /* Performance: observed readings and a paginated video library. */
-const perf = {period:'video', video:'', chartPlatform:'', libraryPlatform:'youtube', search:'', sort:'newest', ascending:false, page:0, size:10};
+const perf = {period:'video', from:'', to:'', video:'', chartPlatform:'', libraryPlatform:'youtube', search:'', sort:'newest', ascending:false, page:0, size:10};
 const PERF_WORDS = {
   ar:{trend:'حركة المشاهدات', trendSub:'اختار الفيديو والمنصة والفترة', library:'مكتبة الفيديوهات', librarySub:'كل صف يفتح تفاصيل الفيديو', allVideos:'كل الفيديوهات', allPlatforms:'كل المنصات', search:'ابحث باسم الفيديو', lastViews:'مشاهدة في آخر قراءة متاحة', changeViews:'تغيّر المشاهدات', dateRead:'وقت القراءة', inPage:'في الصفحة', prev:'السابق', next:'التالي', page:'عرض', from:'من', empty:'مفيش قراءات في الفترة دي', notFound:'مفيش فيديو مطابق للبحث', unknown:'شرطة تعني إن الرقم مش متاح، مش صفر.', recorded:'بنعرض القراءات المسجلة بس. المشاهدات إجمالي تراكمي، مش عدد أشخاص مختلفين.', daily:'للفترات الطويلة بنعرض آخر قراءة في كل يوم بتوقيت القاهرة.', coverage:'لما تختار كل الفيديوهات، الإجمالي بيشمل الفيديوهات اللي ليها قراءات في كل نقطة.', readable:'عرض القراءات بالأرقام', commonInterval:'بنحسب التغيّر بين أول وآخر قراءة للفيديو في الفترة المختارة.', last:'آخر قراءة', browse:'اختار الفيديو', metricSort:'الترتيب', sortedDesc:'تنازلي', sortedAsc:'تصاعدي', noVideos:'مفيش فيديوهات لها قراءات للفترة دي.', sortTitle:'اسم الفيديو', sortViews:'المشاهدات', sortLikes:'الإعجابات', sortComments:'التعليقات', sortDelta:'تغيّر المشاهدات', sortShares:'المشاركات', latestVideo:'آخر فيديو', sortNewest:'الأحدث أولاً', totalViews:'إجمالي المشاهدات', noReading:'لسه مفيش قراءة', platforms:'المنصات'},
   en:{trend:'Views over time', trendSub:'Choose a video, platform and period', library:'Video library', librarySub:'Open any row for video details', allVideos:'All videos', allPlatforms:'All platforms', search:'Search videos', lastViews:'views at latest available reading', changeViews:'Change in views', dateRead:'Reading time', inPage:'per page', prev:'Previous', next:'Next', page:'Showing', from:'of', empty:'No readings in this period', notFound:'No videos match your search', unknown:'A dash means the figure is unavailable, not zero.', recorded:'Only recorded readings are shown. Views are cumulative, not unique viewers.', daily:'For longer periods, the chart uses the last reading of each Cairo day.', coverage:'All-video totals include only videos with readings at each point.', readable:'Show readings as numbers', commonInterval:'Change is measured between the first and last reading for each video in the selected period.', last:'Latest reading', browse:'Choose a video', metricSort:'Sort by', sortedDesc:'Descending', sortedAsc:'Ascending', noVideos:'No videos have readings in this period.', sortTitle:'Video name', sortViews:'Views', sortLikes:'Likes', sortComments:'Comments', sortDelta:'Change in views', sortShares:'Shares', latestVideo:'Latest video', sortNewest:'Newest first', totalViews:'Total views', noReading:'No reading yet', platforms:'Platforms'}
@@ -397,16 +434,14 @@ function perfDate(s) { return s?.ts?.toDate?.() || new Date(s?.ts || NaN); }
 function perfDay(d) { return Object.fromEntries(perfDayFmt.formatToParts(d).map(t=>[t.type,t.value])); }
 function perfDayKey(d) { const {year,month,day}=perfDay(d);return `${year}-${month}-${day}`; }
 function perfRange() {
-  const reads = state.snaps.filter(s => Number.isFinite(+perfDate(s))).slice().sort((a,b)=>perfDate(a)-perfDate(b));
+  const reads = state.snaps.filter(s => Number.isFinite(+perfDate(s))).slice().sort((a, b) => perfDate(a) - perfDate(b));
   if (perf.period === 'all') return reads;
   if (perf.period === 'video') {
     const at = latestVideoStart();
     return Number.isFinite(at) ? reads.filter(s => perfDate(s).getTime() >= at) : reads;
   }
-  const {year,month,day}=perfDay(new Date());
-  const start = new Date(Date.UTC(Number(year),Number(month)-1,Number(day)-(perf.period==='week'?6:perf.period==='month'?29:0))).toISOString().slice(0,10);
-  const end = `${year}-${month}-${day}`;
-  return reads.filter(s => {const k=perfDayKey(perfDate(s));return k>=start && k<=end;});
+  const r = rangeBounds(perf.period, { from: perf.from, to: perf.to });
+  return reads.filter(s => { const k = perfDayKey(perfDate(s)); return k >= r.from && k <= r.to; });
 }
 function perfLabel(s, withDate=false) {
   const opts = withDate ? {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false} : {hour:'2-digit',minute:'2-digit',hour12:false};
@@ -517,7 +552,8 @@ function renderDetail() {
   const root=$('#detailMain');const chart=$('#perfChart');if(chart?._chart)chart._chart.destroy();
   root.innerHTML=head+`<div class="kpi-grid perf-kpis">${kpis}</div>
     <section class="glass perf-panel" aria-labelledby="perfTrendHeading"><div class="perf-heading"><div><h2 id="perfTrendHeading">${P('trend')}</h2><p class="muted small">${P('trendSub')}</p></div>
-      <div class="perf-controls">${[['video',P('latestVideo')],['week',T('week7')],['month',T('month30')],['all',T('allPeriod')]].map(([key,label])=>`<button type="button" class="perf-chip ${key===perf.period?'on':''}" data-perf-period="${key}" aria-pressed="${key===perf.period}">${label}</button>`).join('')}</div></div>
+      <div class="perf-controls">${[['video',P('latestVideo')],['today',T('todayS')],['yesterday',LANG==='en'?'Yesterday':'امبارح'],['week',T('week7')],['month30',T('month30')],['month',LANG==='en'?'This month':'الشهر'],['all',T('allPeriod')]].map(([key,label])=>`<button type="button" class="perf-chip ${key===perf.period?'on':''}" data-perf-period="${key}" aria-pressed="${key===perf.period}">${label}</button>`).join('')}</div></div>
+      <div class="range-row"><label class="muted small">${LANG==='en'?'From':'من'}</label><input type="date" class="time-in" data-perf-from value="${esc(perf.from||'')}"><label class="muted small">${LANG==='en'?'To':'إلى'}</label><input type="date" class="time-in" data-perf-to value="${esc(perf.to||'')}"></div>
       <div class="perf-trend-controls">${selectors}<div class="perf-controls">${perfPlatforms('chart-platform',perf.chartPlatform,true)}</div></div>
       ${available.length?`${lastOnOne!==null?`<p class="perf-readout"><strong>${perfNum(lastOnOne)}</strong><span>${P('lastViews')}</span></p>`:''}
         <div class="chart-wrap perf-chart-wrap"><canvas id="perfChart" role="img" aria-label="${P('trend')}"></canvas></div><div class="perf-legend">${legend}</div>
@@ -528,7 +564,7 @@ function renderDetail() {
       <div class="perf-trend-controls"><div class="perf-controls"><span class="perf-field"><span>${P('platforms')}</span><span class="perf-pl-note">${PLATFORMS.map(p=>pIcon(p,15)).join(' ')}</span></span></div><div class="perf-mobile-sort"><label class="perf-field"><span>${P('metricSort')}</span><select id="perfSortMobile">${[['newest','sortNewest'],['views','sortViews'],['likes','sortLikes'],['comments','sortComments'],['shares','sortShares'],['delta','sortDelta'],['title','sortTitle']].map(([k,v])=>`<option value="${k}" ${perf.sort===k?'selected':''}>${P(v)}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfSortDirection"></button></div></div>
       <div id="perfResults"></div><div class="perf-pager"><span id="perfPageInfo" class="muted small" aria-live="polite"></span><div class="perf-controls"><label class="perf-field perf-page-size"><select id="perfPageSize" aria-label="${P('inPage')}">${[10,20,50].map(n=>`<option value="${n}" ${n===perf.size?'selected':''}>${perfNum(n)} ${P('inPage')}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfPrev">${P('prev')}</button><button type="button" class="perf-chip" id="perfNext">${P('next')}</button></div></div>
       <p class="perf-note">${P('unknown')} ${P('commonInterval')}</p>
-    </section>${readingPanelHtml()}<div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
+    </section><details class="glass perf-panel admin-tools"><summary>${LANG === 'en' ? 'Admin tools (not needed for normal use)' : 'أدوات إدارية (مش محتاجها في الاستخدام العادي)'}</summary>${readingPanelHtml()}</details><div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
   if(available.length)drawChart('perfChart',labels,available.map(({p,values})=>({label:pLabel(p),data:values,borderColor:p.color,backgroundColor:p.color+'20',pointRadius:chartReads.length>18?1.5:3.5,pointHoverRadius:5,borderWidth:2.5,tension:0,spanGaps:false,fill:available.length===1})),{performance:true,titles:chartReads.map(s=>perfLabel(s,true))});
   renderPerfTable();
 }
@@ -616,7 +652,8 @@ function renderCompare() {
         <button class="chip-btn all ${state.platforms.size === PLATFORMS.length ? 'on' : ''}" data-pfilter="all">${T('compareAll')}</button></div>
       </div>
       <div class="panel-row"><span class="panel-label">${T('period')}</span>
-        <div class="chips">${[['today',T('todayS')],['week',T('weekS')],['month',T('monthS')]].map(x => { const [k, l] = x; return `<button class="chip-btn ${state.period === k ? 'on' : ''}" data-period="${k}">${l}</button>`; }).join('')}</div>
+        <div class="chips">${[['video', LANG === 'en' ? 'Latest video' : 'آخر فيديو'], ['today', T('todayS')], ['yesterday', LANG === 'en' ? 'Yesterday' : 'امبارح'], ['week', T('weekS')], ['month', LANG === 'en' ? 'This month' : 'الشهر'], ['all', LANG === 'en' ? 'All' : 'الكل']].map(x => { const [k, l] = x; return `<button class="chip-btn ${state.period === k ? 'on' : ''}" data-period="${k}">${l}</button>`; }).join('')}</div>
+        <div class="range-row"><label class="muted small">${LANG === 'en' ? 'From' : 'من'}</label><input type="date" class="time-in" data-cmp-from value="${esc(state.custom.from || '')}"><label class="muted small">${LANG === 'en' ? 'To' : 'إلى'}</label><input type="date" class="time-in" data-cmp-to value="${esc(state.custom.to || '')}"></div>
       </div>
       <div class="panel-row"><span class="panel-label">${T('metric')}</span>
         <div class="chips">${[['all', T('all')], ['views', T('viewsT')], ['followers', T('followersT')], ['engagement', LANG==='en'?'Engagement':'التفاعل']].map(([k, l]) => `<button class="chip-btn ${state.metric === k ? 'on' : ''}" data-metric="${k}">${l}</button>`).join('')}</div>
@@ -773,20 +810,28 @@ function watchRenders() {
     }, () => {});
   } catch (e) { /* realtime not available */ }
 }
+const PLAYABLE_MEDIA = { 'day-04': { video: 'media/day-04/v3.mp4', poster: 'media/day-04/poster.png' } };
+function playableUrl(dayId, kind, url) {
+  const m = PLAYABLE_MEDIA[String(dayId)];
+  if (m && m[kind] && /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '')) return m[kind];
+  return url || '';
+}
 const RENDER_SHEET_ID = '1LjU_3beq0Y5Tfm5CxYGpAEJBzkko-RevPRxM0nBMLFc';
 const RENDER_JSON = '../renders.json';
 function mergeRenderRow(row) {
   if (!row || !row.dayId) return;
   const id = String(row.dayId);
   const cur = state.renders[id] || {};
-  const v = Number(row.version) || 0;
+  const v = Number(String(row.version || '').replace(/[^0-9.]/g, '')) || 0;
   const cv = Number(cur.version) || 0;
   if (cv > v) return;
   if (cv === v && cur.status === 'done' && row.status !== 'done') return;
-  const next = Object.assign({}, cur, row, { dayId: id, version: v, progress: Number(row.progress) || 0 });
+  const next = Object.assign({}, cur, row, { dayId: id, version: v, progress: Number(row.progress) || 0, day: Number(id.replace(/\D+/g, '')) || 0 });
+  renderSeen(id, next);
   if (row.renderedAt) next.renderedAt = { toMillis: () => Date.parse(row.renderedAt) || null };
   if (next.day === undefined) next.day = Number(id.replace(/\D+/g, '')) || cur.day || 0;
   state.renders[id] = next;
+  if (next.status === 'done' && (next.videoUrl || (PLAYABLE_MEDIA[id] && PLAYABLE_MEDIA[id].video))) applyRender(next);
 }
 async function loadRenderBus() {
   try {
@@ -809,7 +854,7 @@ function loadRenderSheet() {
         const cols = (payload.table.cols || []).map(c => c.label || c.id || '');
         const rows = (payload.table.rows || []).map(r => {
           const obj = {};
-          cols.forEach((name, i) => { const cell = r.c && r.c[i]; obj[name] = cell ? (cell.v == null ? '' : cell.v) : ''; });
+          cols.forEach((name, i) => { const cell = r.c && r.c[i]; obj[name] = cell ? (cell.v == null ? '' : (typeof cell.v === 'object' ? (cell.f || '') : cell.v)) : ''; });
           return obj;
         });
         rows.forEach(mergeRenderRow);
@@ -837,13 +882,16 @@ async function applyRender(r) {
   const n = Number(r.day); if (!n) return;
   const d = state.days.find(x => x.day === n); if (!d) return;
   const meta = (d.choices || {}).renderMeta || {};
-  if (Number(meta.version || 0) >= Number(r.version || 0)) return;
+  if (Number(meta.version || 0) >= Number(r.version || 0) && d.videoUrl) return;
   if (!state.live || lockInfo(d).locked) return;
-  const at = r.renderedAt && r.renderedAt.toMillis ? r.renderedAt.toMillis() : null;
+  const at = r.renderedAt && r.renderedAt.toMillis ? r.renderedAt.toMillis() : (Date.parse(r.renderedAt || '') || null);
+  const vid = playableUrl(r.dayId, 'video', r.videoUrl);
+  const pos = playableUrl(r.dayId, 'poster', r.posterUrl);
+  if (!vid) return;
   const changes = {
-    videoUrl: r.videoUrl,
-    imageUrl: r.posterUrl || d.imageUrl || '',
-    choices: { ...(d.choices || {}), renderMeta: { version: Number(r.version) || 0, durationSec: Number(r.durationSec) || null, renderedAt: at, posterUrl: r.posterUrl || '' } },
+    videoUrl: vid,
+    imageUrl: pos || d.imageUrl || '',
+    choices: { ...(d.choices || {}), renderMeta: { version: Number(r.version) || 0, durationSec: Number(r.durationSec) || null, renderedAt: at, posterUrl: pos || '' } },
     history: [{ field: 'الفيديو', from: meta.version ? 'نسخة ' + meta.version : 'بدون', to: 'نسخة ' + (Number(r.version) || 1), at: new Date().toISOString() }, ...(d.history || [])].slice(0, 80)
   };
   try { await dayRef(n).update(changes); Object.assign(d, changes); renderPlan(); } catch (e) { /* rules or offline */ }
@@ -858,7 +906,7 @@ async function requestRender(n) {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
     requestedAt: firebase.firestore.FieldValue.serverTimestamp(), startedAt: null, finishedAt: null, error: null,
     videoUrl: null, posterUrl: null, durationSec: null, renderedAt: null,
-    script: { title: d.title, hook: hookText(d), hookWords: hookWords(d), narration: d.narration || '', cta: d.cta || '' }
+    script: { title: d.title, hook: hookText(d), hookWords: hookWords(d), narration: d.narration || '', cta: d.cta || '', ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '' }
   };
   try {
     await state.db.collection('renders').doc(id).set(payload);
@@ -869,35 +917,71 @@ async function requestRender(n) {
     toast(LANG === 'en' ? 'The request was not sent. Try again.' : 'الطلب مابعتش. جرّب تاني.');
   }
 }
+const RENDER_STAGES = [[5, 'بيكتب السكريبت', 'Writing the script', 1], [20, 'بيجهز الصوت', 'Preparing the audio', 61], [35, 'بيعمل الشاشات', 'Building the screens', 65], [90, 'بيركب الفيديو', 'Assembling the video', 142], [95, 'بيترمّز', 'Encoding', 144], [100, 'بيرفع', 'Uploading', 154]];
+const RENDER_TOTAL = 154;
+function renderStage(pct) {
+  const i = RENDER_STAGES.findIndex(x => pct < x[0]);
+  const st = RENDER_STAGES[i === -1 ? RENDER_STAGES.length - 1 : i];
+  return { pct, ar: st[1], en: st[2], estSec: st[3] };
+}
+function renderSeen(id, data) {
+  const prev = state.renderSeen[id];
+  if (!prev || prev.progress !== data.progress || prev.status !== data.status) state.renderSeen[id] = { progress: data.progress, status: data.status, at: Date.now() };
+}
+function startMs(r) {
+  if (r && r.requestedAt && r.requestedAt.toMillis) return r.requestedAt.toMillis();
+  const seen = state.renderSeen[r && r.dayId];
+  return seen ? seen.at : null;
+}
+function fmtRemain(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec / 60), s2 = sec % 60;
+  return (LANG === 'en' ? m + ':' + String(s2).padStart(2, '0') + ' left' : 'باقي حوالي ' + perfNum(m) + ':' + String(s2).padStart(2, '0'));
+}
 function paintRender(n) {
   const box = document.getElementById('renderPanel');
   if (!box) return;
   const d = state.days.find(x => x.day === n) || {};
+  const id = dayDocId(n);
   const r = currentRender(n) || {};
   const en = LANG === 'en';
   const meta = (d.choices || {}).renderMeta || {};
   const running = r.status === 'queued' || r.status === 'running';
   const pct = Math.max(0, Math.min(100, Math.round(Number(r.progress) || 0)));
-  const video = (r.status === 'done' && r.videoUrl) ? r.videoUrl : (d.videoUrl || '');
-  const poster = (r.status === 'done' && r.posterUrl) ? r.posterUrl : (meta.posterUrl || posterFor(d) || '');
+  const video = (r.status === 'done' && r.videoUrl) ? playableUrl(id, 'video', r.videoUrl) : (d.videoUrl || '');
+  const poster = (r.status === 'done' && r.posterUrl) ? playableUrl(id, 'poster', r.posterUrl) : (meta.posterUrl || posterFor(d) || '');
   const locked = !state.live || lockInfo(d).locked;
   const label = video ? (en ? 'Render again' : 'جهّز تاني') : (en ? 'Render the video' : 'جهّز الفيديو');
   const v = Number(r.status === 'done' ? r.version : meta.version) || 0;
   const dur = Number(r.status === 'done' ? r.durationSec : meta.durationSec) || 0;
   const when = r.status === 'done' ? r.renderedAt : meta.renderedAt;
-  const whenMs = when && when.toMillis ? when.toMillis() : (typeof when === 'number' ? when : null);
+  const whenMs = when && when.toMillis ? when.toMillis() : (typeof when === 'number' ? when : (Date.parse(when || '') || null));
+  const lastEdit = ((d.history || [])[0] && Date.parse((d.history || [])[0].at)) || 0;
+  const stale = v > 0 && lastEdit > (whenMs || 0) + 1000;
+  const stage = renderStage(pct);
+  const st = startMs(r);
+  const seen = state.renderSeen[id] || {};
+  const stalled = running && seen.at && (Date.now() - seen.at) > 6 * 60000;
+  const remain = st ? Math.max(0, RENDER_TOTAL - Math.max((Date.now() - st) / 1000, stage.estSec)) : null;
+  const stageName = en ? stage.en : stage.ar;
   box.innerHTML = `<h4>${en ? 'Today\u2019s video' : 'فيديو اليوم'}</h4>
-    ${running ? `<div class="rprog"><div class="rbar"><span style="width:${pct}%"></span></div><div class="rrow"><strong>${perfNum(pct)}%</strong><span class="muted small">${esc(r.message || (r.status === 'queued' ? (en ? 'Queued' : 'في الطابور') : (en ? 'Rendering' : 'بيتجهّز')))}</span></div></div>` : ''}
+    ${running ? `<div class="rprog">
+        <div class="rbar${pct < 1 ? ' indet' : ''}"><span style="width:${Math.max(pct, 1)}%"></span></div>
+        <div class="rrow"><strong>${perfNum(pct)}%</strong><span class="rstage">${esc(stalled ? (en ? 'Stalled — we are following up' : 'واقف — هيتابع') : stageName)}</span>
+          <span class="reta" id="rEta" data-start="${st || ''}" data-est="${stage.estSec}">${stalled ? '' : (remain !== null ? fmtRemain(remain) : (en ? 'Starting…' : 'بيبدأ…'))}</span></div>
+        <div class="rrow"><span class="muted small" id="rElapsed" data-start="${st || ''}">${st ? (en ? 'Elapsed ' + Math.round((Date.now() - st) / 1000) + 's' : 'عدّى ' + perfNum(Math.round((Date.now() - st) / 1000)) + ' ثانية') : ''}</span><span class="muted small">${esc(r.message || '')}</span></div>
+      </div>` : ''}
     ${r.status === 'failed' ? `<p class="rerr">${en ? 'Render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>` : ''}
     ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}"></div>` : ''}
-    ${video ? `<video class="rvideo" controls preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` : ''}
-    ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(dur) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}
-    <div class="dactions"><button class="btn ${video ? 'btn-solid' : 'btn-gold'}" type="button" data-render="${n}"${locked ? ' disabled' : ''}>${label}</button>${running ? `<span class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</span>` : ''}</div>`;
+    ${video ? `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` : ''}
+    ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
+    <div class="dactions"><button class="btn btn-gold" type="button" data-render="${n}"${locked ? ' disabled' : ''}>${label}</button>${running ? `<span class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</span>` : ''}</div>
+    ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
 }
 
 /* ---------- صفحة اليوم ---------- */
 function hookEditor(d, lk, DIS) {
-  const words = hookWords(d);
+  const words = fieldVal(d, 'hookWords', hookWords(d));
   const en = LANG === 'en';
   const pick = state.hookPick && state.hookPick.day === d.day ? state.hookPick.i : -1;
   const locked = lk.locked || !state.live;
@@ -926,6 +1010,7 @@ function renderDay(n) {
   box.innerHTML = `
     <button class="btn btn-ghost" data-back="plan">${T('backPlan')}</button>
     ${lockBanner(d, lk)}
+    ${state.live && !lk.locked ? `<div class="draftbar ${draftCount(d.day) ? 'on' : ''}"><span>${draftCount(d.day) ? (LANG === 'en' ? perfNum(draftCount(d.day)) + ' unsaved changes' : perfNum(draftCount(d.day)) + ' تعديلات لم تُحفظ') : (LANG === 'en' ? 'No unsaved changes' : 'مفيش تغييرات غير محفوظة')}</span><button type="button" class="btn btn-gold" data-review="${d.day}"${draftCount(d.day) ? '' : ' disabled'}>${LANG === 'en' ? 'Review & save' : 'مراجعة وحفظ'}</button></div>` : ''}
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
       ${d.publishedTimes ? `<p class="muted small">${PLATFORMS.filter(p=>d.publishedTimes[p.key]).map(p=>{const t=Date.parse(d.publishedTimes[p.key]);return `${pLabel(p)}: ${Number.isFinite(t)?formatCairoClock(t):esc(d.publishedTimes[p.key])}`;}).join(' · ')}</p>` : ''}</div>
@@ -934,13 +1019,15 @@ function renderDay(n) {
       <div class="glass col">
         <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
         ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
-        ${field(T('title'), 'title', d.title)}
-        ${field(T('hook'), 'hook', ch.hook || d.hook || '')}
+        ${field(T('title'), 'title', fieldVal(d, 'title', d.title))}
+        ${field(T('hook'), 'hook', fieldVal(d, 'hook', ch.hook || d.hook || ''))}
         ${hookEditor(d, lk, DIS)}
-        ${field(T('problem'), 'problem', d.problem || '', { area: true, rows: 2 })}
-        ${field(T('steps'), 'steps', (d.steps || []).join('\n'), { area: true, rows: 4 })}
-        ${field(T('narration'), 'narration', d.narration || '', { area: true, rows: 6 })}
-        ${field(T('cta'), 'cta', d.cta || '')}
+        ${field(T('problem'), 'problem', fieldVal(d, 'problem', d.problem || ''), { area: true, rows: 2 })}
+        ${field(T('steps'), 'steps', (fieldVal(d, 'steps', d.steps) || []).join('\n'), { area: true, rows: 4 })}
+        ${field(T('narration'), 'narration', fieldVal(d, 'narration', d.narration || ''), { area: true, rows: 6 })}
+        ${field(LANG === 'en' ? 'CTA line 1' : 'الـCTA — سطر 1', 'ctaLine1', fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''))}
+        ${field(LANG === 'en' ? 'CTA line 2' : 'الـCTA — سطر 2', 'ctaLine2', fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''))}
+        ${field(T('cta'), 'cta', fieldVal(d, 'cta', d.cta || ''))}
       </div>
       <div class="glass col">
         <h4>${T('image')}</h4>
@@ -956,14 +1043,24 @@ function renderDay(n) {
     <div class="glass col" style="margin-top:12px">
       <h4>${T('clothes')}</h4>
       <div class="ctl-grid">
-        <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => `<button class="seg-btn ${(ch.shirtType || '') === t ? 'on' : ''}" data-type="${d.day}" data-val="${t}"${DIS}>${t}</button>`).join('')}</div></div>
-        <div class="ctl"><label>${T('clothColor')}</label><div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${ch.shirtColor === c.hex ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"${DIS}></button>`).join('')}</div></div>
+        <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => `<button class="seg-btn ${(fieldVal(d, 'shirtType', ch.shirtType) || '') === t ? 'on' : ''}" data-type="${d.day}" data-val="${t}"${DIS}>${t}</button>`).join('')}</div></div>
+        <div class="ctl"><label>${T('clothColor')}</label><div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${fieldVal(d, 'shirtColor', ch.shirtColor) === c.hex ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"${DIS}></button>`).join('')}</div></div>
         <div class="ctl"><label>${T('beard')}</label><div class="seg">
-          <button class="seg-btn ${ch.beard !== false ? 'on' : ''}" data-beard="${d.day}" data-val="1"${DIS}>${T('withBeard')}</button>
-          <button class="seg-btn ${ch.beard === false ? 'on' : ''}" data-beard="${d.day}" data-val="0"${DIS}>${T('withoutBeard')}</button></div></div>
-        <div class="ctl"><label>${T('publishAt')}</label><input class="time-in" type="time" data-edit="${d.day}" data-field="publishTime" data-label="${T('publishAt')}" value="${esc(d.publishTime || '')}"${DIS}><small class="muted">${d.publishTime ? (LANG === 'en' ? 'Cairo time' : 'بتوقيت القاهرة') : (LANG === 'en' ? 'Not scheduled' : 'مش مجدول')}</small></div>
+          <button class="seg-btn ${fieldVal(d, 'beard', ch.beard) !== false ? 'on' : ''}" data-beard="${d.day}" data-val="1"${DIS}>${T('withBeard')}</button>
+          <button class="seg-btn ${fieldVal(d, 'beard', ch.beard) === false ? 'on' : ''}" data-beard="${d.day}" data-val="0"${DIS}>${T('withoutBeard')}</button></div></div>
+        <div class="ctl ctl-wide"><label>${T('publishAt')}</label>
+          <div class="sched-row">
+            <input class="time-in" type="date" data-sched-date="${d.day}" value="${esc(schedDate({ ...d, scheduledAt: { toMillis: () => Number(fieldVal(d, 'scheduledAt', publishAt(d))) } }))}"${DIS}>
+            <input class="time-in" type="time" data-sched-time="${d.day}" value="${esc(d.publishTime || '')}"${DIS}>
+          </div>
+          <div class="sched-quick">
+            <button type="button" class="seg-btn" data-sched-quick="today" data-day-n="${d.day}"${DIS}>${LANG === 'en' ? 'Today' : 'النهاردة'}</button>
+            <button type="button" class="seg-btn" data-sched-quick="tomorrow" data-day-n="${d.day}"${DIS}>${LANG === 'en' ? 'Tomorrow' : 'بكرة'}</button>
+            <button type="button" class="seg-btn" data-sched-quick="ten" data-day-n="${d.day}"${DIS}>${LANG === 'en' ? '10 PM' : '١٠م'}</button>
+          </div>
+          <small class="muted">${publishAt(d) ? (LANG === 'en' ? 'Cairo time' : 'بتوقيت القاهرة') : (LANG === 'en' ? 'Not scheduled' : 'مش مجدول')}</small></div>
         <div class="ctl"><label>${T('status')}</label><div class="seg">
-          ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3(d) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}"${DIS}>${statusLabel(k)}</button>`).join('')}</div></div>
+          ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3({ ...d, status: fieldVal(d, 'status', d.status) }) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}"${DIS}>${statusLabel(k)}</button>`).join('')}</div></div>
       </div>
       ${lk.locked ? '' : !state.live ? '' : `<div class="dactions">
         <button class="btn btn-solid" data-pub="${d.day}">${T('pub')}</button>
@@ -1074,6 +1171,109 @@ function drawChart(id, labels, datasets, opts = {}) {
 
 /* ---------- حفظ ---------- */
 const dayRef = n => state.db.doc('days/day-' + String(n).padStart(2,'0'));
+function draftOf(n) { return state.drafts['d' + n] || {}; }
+function draftCount(n) { return Object.keys(draftOf(n)).length; }
+function fieldVal(d, field, saved) { const e = draftOf(d.day)[field]; return e ? e.value : saved; }
+function colorName(hex) {
+  const m = { '#ff5a5a': 'أحمر', '#f5c542': 'ذهبي', '#10b981': 'أخضر', '#38bdf8': 'سماوي', '#a78bfa': 'بنفسجي', '#fb923c': 'برتقالي', '#ffffff': 'أبيض', '': 'بدون' };
+  return m[hex] === undefined ? (hex || 'بدون') : m[hex];
+}
+function describeChange(field, before, after, entry) {
+  const en = LANG === 'en';
+  if (field === 'hookWords') {
+    const a = (before || []), b = (after || []);
+    const diffs = [];
+    b.forEach((w, i) => { const prev = a[i] && a[i].text === w.text ? a[i].color : undefined; if ((prev || '') !== (w.color || '')) diffs.push(w.text + ': ' + colorName(prev || '') + ' ← ' + colorName(w.color || '')); });
+    return { label: en ? 'Hook word colours' : 'ألوان كلمات الهوك', from: '', to: diffs.join(' · ') || (en ? 'updated' : 'اتغيّرت') };
+  }
+  if (field === 'scheduledAt') {
+    const f = ms => Number.isFinite(ms) ? formatCairoClock(ms, true) : (en ? 'Empty' : 'فاضي');
+    return { label: en ? 'Publish time' : 'موعد النشر', from: f(before), to: f(after) };
+  }
+  if (field === 'status') return { label: en ? 'Status' : 'الحالة', from: statusLabel(status3({ status: before })), to: statusLabel(status3({ status: after })) };
+  if (field === 'shirtColor') return { label: en ? 'Outfit colour' : 'لون اللبس', from: (SHIRT_COLORS.find(c => c.hex === before) || {}).name || before || '—', to: (SHIRT_COLORS.find(c => c.hex === after) || {}).name || after || '—' };
+  const label = (entry && entry.label) || field;
+  const fmt = v => Array.isArray(v) ? v.join(' / ') : (v === null || v === undefined || v === '' ? (en ? 'Empty' : 'فاضي') : String(v));
+  const cut = t => t.length > 90 ? t.slice(0, 90) + '…' : t;
+  return { label, from: cut(fmt(before)), to: cut(fmt(after)) };
+}
+function stage(d, field, value, label, choice = false) {
+  if (!d) return;
+  if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  const key = 'd' + d.day;
+  const draft = state.drafts[key] || (state.drafts[key] = {});
+  const saved = choice ? (d.choices || {})[field] : d[field];
+  if (JSON.stringify(value ?? null) === JSON.stringify(saved ?? null)) delete draft[field];
+  else draft[field] = { value, label: label || field, choice };
+  if (!Object.keys(draft).length) delete state.drafts[key];
+  renderDay(d.day); renderPlan();
+}
+function dropDraftField(n, field) {
+  const key = 'd' + n;
+  if (state.drafts[key]) { delete state.drafts[key][field]; if (!Object.keys(state.drafts[key]).length) delete state.drafts[key]; }
+  renderDay(n); renderPlan();
+}
+async function saveDraft(n) {
+  const key = 'd' + n; const draft = state.drafts[key];
+  const d = state.days.find(x => x.day === n);
+  if (!d || !draft || !Object.keys(draft).length) return;
+  const en = LANG === 'en';
+  try {
+    const next = await state.db.runTransaction(async tx => {
+      const ref = dayRef(n);
+      const snap = await tx.get(ref); const old = snap.data();
+      if (!old || lockInfo(old).locked) throw new Error('locked');
+      const changes = {}; let choices = { ...(old.choices || {}) }; let choicesTouched = false; const history = [];
+      for (const [field, e] of Object.entries(draft)) {
+        const before = e.choice ? (old.choices || {})[field] : old[field];
+        history.push({ field: e.label, from: String(before ?? '').slice(0, 400), to: String(e.value ?? '').slice(0, 400), at: new Date().toISOString() });
+        if (field === 'hook') { choices = { ...choices, hook: e.value, hookWords: splitWords(e.value) }; choicesTouched = true; }
+        else if (field === 'hookWords') { choices = { ...choices, hookWords: e.value }; choicesTouched = true; }
+        else if (e.choice) { choices = { ...choices, [field]: e.value }; choicesTouched = true; }
+        else changes[field] = e.value;
+      }
+      if (Object.prototype.hasOwnProperty.call(changes, 'scheduledAt')) {
+        const ms = Number(changes.scheduledAt);
+        if (Number.isFinite(ms)) {
+          const pp = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: CAIRO, hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+          changes.publishTime = pp.hour + ':' + pp.minute;
+        } else { changes.publishTime = ''; changes.scheduledAt = null; }
+      }
+      if (choicesTouched) changes.choices = choices;
+      changes.history = [...history, ...(old.history || [])].slice(0, 80);
+      tx.update(ref, changes);
+      return { ...old, ...changes };
+    });
+    delete state.drafts[key];
+    Object.assign(d, next);
+    renderPlan(); renderDay(n);
+    toast(en ? 'Saved' : 'تم الحفظ');
+  } catch (e) {
+    appLog('error', 'saveDraft', (e && e.code) || (e && e.message) || 'unknown', { stack: e && e.stack, dayId: 'day-' + String(n).padStart(2, '0') });
+    toast(e.message === 'locked' ? T('lockToast') : (en ? 'Not saved. Try again.' : 'التعديل ما اتحفظش. جرّب تاني.'));
+  }
+}
+function openReview(n) {
+  const d = state.days.find(x => x.day === n); const draft = draftOf(n);
+  const en = LANG === 'en';
+  let box = document.getElementById('draftModal');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'draftModal'; box.className = 'dmodal';
+    box.addEventListener('click', e => { if (e.target === box) box.hidden = true; });
+    document.body.appendChild(box);
+  }
+  const rows = Object.entries(draft).map(([field, e]) => {
+    const before = e.choice ? (d.choices || {})[field] : d[field];
+    const info = describeChange(field, before, e.value, e);
+    return `<div class="drow"><button type="button" class="drow-x" data-drop="${n}" data-drop-field="${field}" aria-label="${en ? 'Undo this change' : 'الغ التغيير ده'}">✕</button><div class="drow-body"><div class="drow-label">${esc(info.label)}</div><div class="drow-vals"><span class="old">${esc(info.from)}</span><span class="arrow">←</span><span class="new">${esc(info.to)}</span></div></div></div>`;
+  }).join('');
+  box.innerHTML = `<div class="dmodal-card"><h3>${en ? 'Changes not saved yet' : 'تعديلات لم تُحفظ'} <span class="pill">${perfNum(Object.keys(draft).length)}</span></h3>
+    <div class="drows">${rows || '<p class="muted small">' + (en ? 'Nothing to save' : 'مفيش تغييرات') + '</p>'}</div>
+    <div class="dmodal-actions"><button type="button" class="btn btn-ghost" data-draft-cancel="${n}">${en ? 'Cancel' : 'إلغاء'}</button><button type="button" class="btn btn-gold" data-draft-save="${n}"${Object.keys(draft).length ? '' : ' disabled'}>${en ? 'Save all' : 'حفظ الكل'}</button></div></div>`;
+  box.hidden = false;
+}
+
 async function patchDay(d, field, value, label, choice = false) {
   if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
   const user = state.user;
@@ -1082,9 +1282,10 @@ async function patchDay(d, field, value, label, choice = false) {
       const ref = dayRef(d.day);
       const snap = await tx.get(ref); const old = snap.data();
       if (!old || lockInfo(old).locked) throw new Error('locked');
-      const before = field === 'hookWords' ? JSON.stringify((old.choices || {}).hookWords || '') : (choice ? old.choices?.[field] : old[field]);
-      if (JSON.stringify(before) === JSON.stringify(value)) return null;
-      const changes = choice ? {choices: {...old.choices,[field]: value}} : {[field]: value};
+      const before = field === 'hookWords' ? (old.choices || {}).hookWords : (choice ? old.choices?.[field] : old[field]);
+      if (JSON.stringify(before ?? null) === JSON.stringify(value ?? null)) return null;
+      const changes = choice ? { choices: { ...old.choices, [field]: value } }
+        : (field === 'hookWords' ? {} : { [field]: value });
       if (field === 'imageUrl') changes.posterData = '';
       if (field === 'hook') changes.choices = {...old.choices, hook: value, hookWords: splitWords(value)};
       if (field === 'hookWords') changes.choices = {...(old.choices || {}), hookWords: value};
@@ -1102,23 +1303,63 @@ async function patchDay(d, field, value, label, choice = false) {
     toast(T('saved'));
   } catch (e) {
     if (state.user !== user) return;
+    appLog('error', 'save:' + field, (e && e.code) || (e && e.message) || 'unknown', { stack: e && e.stack, dayId: 'day-' + String(d.day).padStart(2, '0') });
     if (location.hash === '#/day/' + d.day) renderDay(d.day);
     toast(e.message === 'locked' ? T('lockToast') : e.message === 'schedule' ? (LANG === 'en' ? 'Choose a Cairo time more than one hour away' : 'اختار معاد بتوقيت القاهرة بعد أكتر من ساعة') : (LANG === 'en' ? 'Not saved. Try again.' : 'التعديل ما اتحفظش. جرّب تاني.'));
   }
 }
 
-async function setHookColor(n, i, color) {
+function schedDate(d) {
+  const at = publishAt(d);
+  if (Number.isFinite(at)) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: CAIRO, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(at)).map(x => [x.type, x.value]));
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  return typeof d.date === 'string' ? d.date : '';
+}
+function shiftDateKey(key, days) {
+  const d = new Date(key + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function setSchedule(n, dateStr, timeStr) {
   const d = state.days.find(x => x.day === n); if (!d) return;
-  const words = hookWords(d);
+  if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  const en = LANG === 'en';
+  const ds = /^\d{4}-\d{2}-\d{2}$/.test(dateStr || '') ? dateStr : schedDate(d);
+  const t = /^\d{2}:\d{2}$/.test(timeStr || '') ? timeStr : (d.publishTime || '22:00');
+  const ms = cairoTime(ds, t);
+  if (!ms) { toast(en ? 'Pick a date and a time' : 'حدد التاريخ والوقت'); return; }
+  if (ms <= Date.now() + 3600000) { toast(en ? 'Pick a Cairo time more than one hour away' : 'اختار معاد بتوقيت القاهرة بعد أكتر من ساعة'); return; }
+  stage(d, 'scheduledAt', ms, en ? 'Publish time' : 'موعد النشر');
+}
+
+function setHookColor(n, i, color) {
+  const d = state.days.find(x => x.day === n); if (!d) return;
+  const words = fieldVal(d, 'hookWords', hookWords(d));
   if (!(i >= 0 && i < words.length)) return;
   const next = words.map((w, k) => k === i ? { text: w.text, color } : { text: w.text, ...(w.color ? { color: w.color } : {}) });
-  await patchDay(d, 'hookWords', next, LANG === 'en' ? 'Hook word colour' : 'لون كلمة في الهوك');
+  stage(d, 'hookWords', next, LANG === 'en' ? 'Hook word colours' : 'ألوان كلمات الهوك', true);
 }
 
 /* ---------- أحداث ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render]');
+  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop]');
   if (!t) return;
+  if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
+  if (t.dataset.draftSave) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; saveDraft(Number(t.dataset.draftSave)); return; }
+  if (t.dataset.draftCancel) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; return; }
+  if (t.dataset.drop) { dropDraftField(Number(t.dataset.drop), t.dataset.dropField); openReview(Number(t.dataset.drop)); return; }
+  if (t.dataset.schedQuick) {
+    const n = Number(t.dataset.dayN);
+    const d = state.days.find(x => x.day === n) || {};
+    const today = schedDate(d) || new Date().toISOString().slice(0, 10);
+    const mode = t.dataset.schedQuick;
+    if (mode === 'today') setSchedule(n, today, d.publishTime || '22:00');
+    else if (mode === 'tomorrow') setSchedule(n, shiftDateKey(today, 1), d.publishTime || '22:00');
+    else setSchedule(n, schedDate(d), '22:00');
+    return;
+  }
   if (t.dataset.render) { requestRender(Number(t.dataset.render)); return; }
   if (t.dataset.hw) {
     state.hookPick = { day: Number(t.dataset.hw), i: Number(t.dataset.hwI) };
@@ -1142,16 +1383,16 @@ document.addEventListener('click', e => {
   if (t.dataset.back) { location.hash = '#/' + t.dataset.back; return; }
   if (t.dataset.color || t.dataset.type || t.dataset.beard) {
     const d = state.days.find(x => x.day === Number(t.dataset.color || t.dataset.type || t.dataset.beard));
-    if (t.dataset.color) patchDay(d,'shirtColor',t.dataset.hex,T('clothColor'),true);
-    if (t.dataset.type) patchDay(d,'shirtType',t.dataset.val,T('clothType'),true);
-    if (t.dataset.beard) patchDay(d,'beard',t.dataset.val === '1',T('beard'),true);
+    if (t.dataset.color) stage(d,'shirtColor',t.dataset.hex,T('clothColor'),true);
+    if (t.dataset.type) stage(d,'shirtType',t.dataset.val,T('clothType'),true);
+    if (t.dataset.beard) stage(d,'beard',t.dataset.val === '1',T('beard'),true);
     return;
   }
   if (t.dataset.status3) {
     const d = state.days.find(x => x.day === Number(t.dataset.status3));
     const v = t.dataset.val;
-    patchDay(d, 'status', v === 'published' ? 'published' : (v === 'approved' ? 'approved' : (d?.status==='script_only' ? 'script_only' : 'draft')), 'الحالة');
-    renderPlan(); return;
+    stage(d, 'status', v === 'published' ? 'published' : (v === 'approved' ? 'approved' : (d?.status==='script_only' ? 'script_only' : 'draft')), LANG === 'en' ? 'Status' : 'الحالة');
+    return;
   }
   if (t.dataset.gen || t.dataset.pub) {
     const n = Number(t.dataset.gen || t.dataset.pub);
@@ -1185,8 +1426,10 @@ document.addEventListener('change', e => {
   const d = state.days.find(x => x.day === Number(ed));
   if (d && lockInfo(d).locked) { toast(T('lockToast')); renderDay(d.day); return; }
   let v = e.target.value;
-  if (e.target.dataset.field === 'steps') v = v.split('\n').map(s => s.trim()).filter(Boolean);
-  patchDay(d, e.target.dataset.field, v, e.target.dataset.label);
+  const fld = e.target.dataset.field;
+  if (fld === 'steps') v = v.split('\n').map(x => x.trim()).filter(Boolean);
+  const isChoice = fld === 'ctaLine1' || fld === 'ctaLine2';
+  stage(d, fld, v, e.target.dataset.label, isChoice);
 });
 
 $$('.tab').forEach(t => t.addEventListener('click', () => { location.hash = '#/' + t.dataset.tab; }));
@@ -1241,9 +1484,9 @@ function releasePanelHtml(d) {
     <h4>${en ? 'Record the release' : 'تسجيل النشر'}</h4>
     <p class="muted small">${en ? 'The status turns to “Published” by itself once the scheduled publish time passes. This form is only to record the real link and time, and the button below is a manual correction.' : 'الحالة بتتحول لـ«تم النشر» أوتوماتيك لما ميعاد النشر يعدّي. الفورم ده لتسجيل اللينك والوقت الحقيقي، والزرار اللي تحت تصحيح يدوي بس.'}</p>
     <div class="ctl-grid">
-      ${PLATFORMS.map(p => `<div class="ctl"><label>${pLabel(p)}</label>
+      ${PLATFORMS.map(p => `<div class="ctl"><label>${en ? 'Video link after publishing' : 'لينك الفيديو بعد النشر'} — ${pLabel(p)}</label>
         <input data-rel-url="${p.key}" value="${esc(links[p.key] || '')}" placeholder="https://" dir="ltr">
-        <input data-rel-time="${p.key}" value="${esc(d.publishTime || '')}" placeholder="HH:MM" inputmode="numeric" dir="ltr"></div>`).join('')}
+        <small class="muted">${en ? 'Leave it empty if it is not published yet' : 'سيبه فاضي لو لسه مش منشور'}</small></div>`).join('')}
     </div>
     <div class="authrow"><button class="btn btn-solid" type="button" id="releaseSave" data-day="${d.day}">${en ? 'Manual correction: mark as published' : 'تصحيح يدوي: علّم كمنشور'}</button><span id="releaseMsg" class="muted small" role="status"></span></div>
   </section>`;
@@ -1382,12 +1625,6 @@ async function saveRelease(n) {
   if (!d) return;
   const links = {}, times = {};
   document.querySelectorAll('[data-rel-url]').forEach(el => { const u = safeUrl((el.value || '').trim()); if (u) links[el.dataset.relUrl] = u; });
-  document.querySelectorAll('[data-rel-time]').forEach(el => {
-    const t = (el.value || '').trim();
-    if (!/^\d{2}:\d{2}$/.test(t)) return;
-    const ms = cairoTime(d.date, t);
-    if (ms) times[el.dataset.relTime] = new Date(ms).toISOString();
-  });
   if (!Object.keys(links).length) return panelMsg('releaseMsg', en ? 'Add at least one link' : 'ضيف لينك واحد على الأقل', false);
   const btn = $('#releaseSave');
   if (btn) btn.disabled = true;
