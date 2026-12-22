@@ -152,6 +152,18 @@ function statusLabel(key) { return T(key); }
 function autoPublished(d) { if (!d || d.status === 'published') return false; const at = publishAt(d); return Number.isFinite(at) && at <= Date.now(); }
 function isPublished(d) { return !!d && (d.status === 'published' || autoPublished(d)); }
 function status3(d) { if (isPublished(d)) return 'published'; if (['approved', 'scheduled', 'ready'].includes(d.status)) return 'approved'; return 'pending'; }
+function hookText(d) { return (d && d.choices || {}).hook || (d && d.hook) || ''; }
+function splitWords(text) { return String(text || '').split(/\s+/).filter(Boolean).map(t => ({ text: t })); }
+function hookWords(d) {
+  const arr = (d && d.choices || {}).hookWords;
+  if (Array.isArray(arr) && arr.length) return arr.filter(w => w && typeof w.text === 'string' && w.text.trim()).map(w => ({ text: w.text, color: (typeof w.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(w.color)) ? w.color : '' }));
+  return splitWords(hookText(d));
+}
+const HOOK_COLORS = ['#ff5a5a', '#f5c542', '#10b981', '#38bdf8', '#a78bfa', '#fb923c', '#ffffff'];
+function coloredWords(words, cls) {
+  if (!words.length) return '';
+  return `<span class="${cls}">${words.map(w => `<span class="hw"${w.color ? ` style="color:${esc(w.color)}"` : ''}>${esc(w.text)}</span>`).join(' ')}</span>`;
+}
 function timeLabel(iso) { try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return iso; } }
 function pIcon(p, size) { return `<span class="picon" style="--pc:${p.color};${size ? 'width:' + size + 'px;height:' + size + 'px' : ''}">${ICONS[p.key]}</span>`; }
 
@@ -644,7 +656,7 @@ function renderPlan() {
       <div class="poster">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}" loading="lazy">` : `<span class="poster-ph">${d.day}</span>`}
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
-        ${hook ? `<span class="poster-hook">${esc(hook)}</span>` : ''}
+        ${hook ? coloredWords(hookWords(d), 'poster-hook') : ''}
       </div>
       <div class="day-meta">
         <h4>${esc(d.title)}</h4>
@@ -739,6 +751,19 @@ function lockBanner(d, lk) {
 }
 
 /* ---------- صفحة اليوم ---------- */
+function hookEditor(d, lk, DIS) {
+  const words = hookWords(d);
+  const en = LANG === 'en';
+  const pick = state.hookPick && state.hookPick.day === d.day ? state.hookPick.i : -1;
+  const locked = lk.locked || !state.live;
+  return `<div class="hook-words-wrap"><span class="hw-label">${en ? 'Hook word colours' : 'ألوان كلمات الهوك'}</span>
+    <div class="hook-words">${words.map((w, i) => `<button type="button" class="hw-btn ${i === pick ? 'sel' : ''}" data-hw="${d.day}" data-hw-i="${i}" style="${w.color ? 'color:' + esc(w.color) + ';border-color:' + esc(w.color) : ''}"${DIS}>${esc(w.text)}</button>`).join('')}</div>
+    ${locked ? '' : `<div class="hw-palette ${pick >= 0 ? 'open' : ''}">
+      <span class="muted small">${en ? 'Pick a word, then its colour' : 'دوس على كلمة وبعدها اختار لونها'}</span>
+      ${HOOK_COLORS.map(c => `<button type="button" class="hw-sw" style="background:${c}" data-hw-color="${d.day}" data-hw-i="${pick}" data-hex="${c}" aria-label="${c}"></button>`).join('')}
+      <button type="button" class="hw-sw none" data-hw-color="${d.day}" data-hw-i="${pick}" data-hex="" aria-label="${en ? 'No colour' : 'بدون لون'}">×</button>
+    </div>`}</div>`;
+}
 function renderDay(n) {
   const d = state.days.find(x => x.day === n);
   $('#planMain').hidden = true;
@@ -766,6 +791,7 @@ function renderDay(n) {
         ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
         ${field(T('title'), 'title', d.title)}
         ${field(T('hook'), 'hook', ch.hook || d.hook || '')}
+        ${hookEditor(d, lk, DIS)}
         ${field(T('problem'), 'problem', d.problem || '', { area: true, rows: 2 })}
         ${field(T('steps'), 'steps', (d.steps || []).join('\n'), { area: true, rows: 4 })}
         ${field(T('narration'), 'narration', d.narration || '', { area: true, rows: 6 })}
@@ -910,11 +936,12 @@ async function patchDay(d, field, value, label, choice = false) {
       const ref = dayRef(d.day);
       const snap = await tx.get(ref); const old = snap.data();
       if (!old || lockInfo(old).locked) throw new Error('locked');
-      const before = choice ? old.choices?.[field] : old[field];
+      const before = field === 'hookWords' ? JSON.stringify((old.choices || {}).hookWords || '') : (choice ? old.choices?.[field] : old[field]);
       if (JSON.stringify(before) === JSON.stringify(value)) return null;
       const changes = choice ? {choices: {...old.choices,[field]: value}} : {[field]: value};
       if (field === 'imageUrl') changes.posterData = '';
-      if (field === 'hook') changes.choices = {...old.choices,hook:value};
+      if (field === 'hook') changes.choices = {...old.choices, hook: value, hookWords: splitWords(value)};
+      if (field === 'hookWords') changes.choices = {...(old.choices || {}), hookWords: value};
       if (field === 'publishTime') {
         const ms = value ? cairoTime(old.date,value) : null;
         if (value && (!ms || ms <= Date.now() + 3600000)) throw new Error('schedule');
@@ -934,10 +961,26 @@ async function patchDay(d, field, value, label, choice = false) {
   }
 }
 
+async function setHookColor(n, i, color) {
+  const d = state.days.find(x => x.day === n); if (!d) return;
+  const words = hookWords(d);
+  if (!(i >= 0 && i < words.length)) return;
+  const next = words.map((w, k) => k === i ? { text: w.text, color } : { text: w.text, ...(w.color ? { color: w.color } : {}) });
+  await patchDay(d, 'hookWords', next, LANG === 'en' ? 'Hook word colour' : 'لون كلمة في الهوك');
+}
+
 /* ---------- أحداث ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf]');
+  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color]');
   if (!t) return;
+  if (t.dataset.hw) {
+    state.hookPick = { day: Number(t.dataset.hw), i: Number(t.dataset.hwI) };
+    document.querySelectorAll('.hw-btn').forEach(b => b.classList.toggle('sel', b === t));
+    document.querySelectorAll('.hw-sw').forEach(s => { s.dataset.hwI = t.dataset.hwI; });
+    const pal = document.querySelector('.hw-palette'); if (pal) pal.classList.add('open');
+    return;
+  }
+  if (t.dataset.hwColor) { const day = Number(t.dataset.hwColor), i = Number(t.dataset.hwI); if (i >= 0) setHookColor(day, i, t.dataset.hex || ''); return; }
   if (t.dataset.sf) { const k = t.dataset.sf; if (k === 'all') state.statusFilter.clear(); else if (state.statusFilter.has(k)) state.statusFilter.delete(k); else state.statusFilter.add(k); renderPlan(); return; }
   if (t.dataset.drill) { location.hash = '#/' + t.dataset.drill.replace(/:/g, '/'); return; }
   if (t.dataset.pfilter) {
@@ -968,7 +1011,7 @@ document.addEventListener('click', e => {
     const d = state.days.find(x => x.day === n);
     if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
     const type = t.dataset.gen ? 'generate' : 'publish';
-    const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook,
+    const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook, hookWords: hookWords(d),
       look: { shirtType: (d.choices || {}).shirtType, shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false },
       script: { narration: d.narration, steps: d.steps, cta: d.cta }, platform: d.platform, date: d.date,
       requestedAt: new Date().toISOString() };
