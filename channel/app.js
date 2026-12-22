@@ -268,6 +268,8 @@ async function loadFirestore(quiet = false) {
     }
     if (days.empty || !meta.exists) throw new Error('Dashboard data not seeded');
     state.days = days.docs.map(x => x.data()); state.snaps = snaps.docs.map(x => x.data());
+    await mergeReadingsFile();
+    fitPeriod();
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
     state.live = true; state.ready = true; notice.hidden = true;
     pill.className = 'pill pill-on'; pill.textContent = T('online');
@@ -283,11 +285,20 @@ async function loadFirestore(quiet = false) {
       if (state.user !== user) return;
       state.days = (cached.days || []).map(({publishTime, ...day}) => day);
       state.weeks = cached.weeks || []; state.snaps = cached.snapshots || []; state.notes = cached.notes || [];
+      await mergeReadingsFile(); fitPeriod();
       state.live = false; state.ready = true;
       notice.textContent = LANG === 'en' ? 'Read-only preview from the existing data file. Database saving is not active yet.' : 'دي معاينة للقراءة بس من ملف البيانات الموجود. الحفظ لسه مش شغال.';
       renderAll(); route();
     } catch (_err) {
       if (state.user !== user) return;
+      if (await mergeReadingsFile()) {
+        fitPeriod();
+        state.ready = true; state.live = false;
+        notice.hidden = false;
+        notice.textContent = LANG === 'en' ? 'Numbers are coming from the readings file. Saving is unavailable right now.' : 'الأرقام من ملف القراءات. الحفظ مش متاح دلوقتي.';
+        renderAll(); route();
+        return;
+      }
       notice.textContent = LANG === 'en' ? 'Signed in. Private dashboard data is not available yet.' : 'سجّلت الدخول. بيانات اللوحة الخاصة لسه مش متاحة.';
     }
   }
@@ -1042,6 +1053,31 @@ function mergeSnap(reading) {
   const at = Date.parse(reading.ts);
   state.snaps = [...state.snaps.filter(s => perfDate(s).getTime() !== at), reading].sort((a, b) => perfDate(a) - perfDate(b));
 }
+async function mergeReadingsFile() {
+  try {
+    const data = await fetchReadingsFile();
+    const list = Array.isArray(data) ? data : (Array.isArray(data.readings) ? data.readings : []);
+    const good = list.filter(r => !readingIssue(r)).map(r => ({ ts: r.ts, label: r.label || perfLabel({ ts: r.ts }), followers: r.followers || {}, videos: r.videos }));
+    if (!good.length) return false;
+    const byTs = new Map(state.snaps.map(s => [perfDate(s).getTime(), s]));
+    let added = 0;
+    for (const r of good) { const at = Date.parse(r.ts); if (!byTs.has(at)) { byTs.set(at, r); added++; } }
+    if (added) state.snaps = [...byTs.values()].sort((x, y) => perfDate(x) - perfDate(y));
+    return added > 0;
+  } catch (_) { return false; }
+}
+function periodHasReads(p) {
+  const prev = state.period; state.period = p;
+  const ok = state.snaps.some(inRange);
+  state.period = prev;
+  return ok;
+}
+function fitPeriod() {
+  if (!state.snaps.length) return;
+  const pick = ['today', 'week', 'month'].find(periodHasReads) || 'all';
+  if (!periodHasReads(perf.period)) perf.period = pick;
+  if (!periodHasReads(state.period)) state.period = pick;
+}
 async function fetchReadingsFile() {
   let lastErr = null;
   for (const path of ['../readings.json', 'readings.json']) {
@@ -1074,7 +1110,7 @@ async function importReadings(silent = false) {
       mergeSnap(reading);
       added++;
     }
-    if (added > 0) renderDetail();
+    if (added > 0) { fitPeriod(); renderDetail(); }
     if (!silent || added > 0 || bad > 0) panelMsg('importMsg', en
       ? 'Added ' + added + ' · already saved ' + skipped + (bad ? ' · invalid ' + bad : '')
       : 'اتضاف ' + perfNum(added) + ' قراءة · موجودة قبل كده ' + perfNum(skipped) + (bad ? ' · ' + perfNum(bad) + ' قراءة مش صالحة' : ''), added > 0 || (!silent && skipped > 0));
