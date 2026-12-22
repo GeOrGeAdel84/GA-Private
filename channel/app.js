@@ -449,7 +449,7 @@ function renderDetail() {
       <div class="perf-trend-controls"><div class="perf-controls">${perfPlatforms('library-platform',perf.libraryPlatform,false)}</div><div class="perf-mobile-sort"><label class="perf-field"><span>${P('metricSort')}</span><select id="perfSortMobile">${[['title','sortTitle'],['views','sortViews'],['likes','sortLikes'],['comments','sortComments'],['shares','sortShares'],['delta','sortDelta']].map(([k,v])=>`<option value="${k}">${P(v)}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfSortDirection"></button></div></div>
       <div id="perfResults"></div><div class="perf-pager"><span id="perfPageInfo" class="muted small" aria-live="polite"></span><div class="perf-controls"><label class="perf-field perf-page-size"><select id="perfPageSize" aria-label="${P('inPage')}">${[10,20,50].map(n=>`<option value="${n}" ${n===perf.size?'selected':''}>${perfNum(n)} ${P('inPage')}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfPrev">${P('prev')}</button><button type="button" class="perf-chip" id="perfNext">${P('next')}</button></div></div>
       <p class="perf-note">${P('unknown')} ${P('commonInterval')}</p>
-    </section><div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
+    </section>${readingPanelHtml()}<div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
   if(available.length)drawChart('perfChart',labels,available.map(({p,values})=>({label:pLabel(p),data:values,borderColor:p.color,backgroundColor:p.color+'20',pointRadius:chartReads.length>18?1.5:3.5,pointHoverRadius:5,borderWidth:2.5,tension:0,spanGaps:false,fill:available.length===1})),{performance:true,titles:chartReads.map(s=>perfLabel(s,true))});
   renderPerfTable();
 }
@@ -548,6 +548,13 @@ function renderCompare() {
 }
 
 /* ---------- 3) خطة ٣٠ يوم ---------- */
+function migrationPill() {
+  if (!state.live) return '';
+  const loaded = new Set(state.days.map(d => d.day));
+  const ok = loaded.size === 32 && [...Array(32)].every((_, i) => loaded.has(i + 1));
+  const n = ok ? '٣٢' : perfNum(loaded.size);
+  return `<span class="pill ${ok ? 'pill-on' : 'pill-warn'}" title="${LANG === 'en' ? 'Day records loaded from the database' : 'مستندات الأيام المحمّلة من قاعدة البيانات'}">${LANG === 'en' ? 'Migrated ' + n + '/32' : 'اترحّل ' + n + '/٣٢'}</span>`;
+}
 function renderPlan() {
   const normal = state.days.filter(d => !d.extra);
   const extra = state.days.filter(d => d.extra);
@@ -584,7 +591,7 @@ function renderPlan() {
 
   $('#planMain').innerHTML = `
     <div class="page-head"><div><h1>${T('plan')}</h1>
-      <p class="muted small">${counts.published} ${T('published')} · ${counts.approved} ${T('approved')} · ${counts.pending} ${T('pending')}</p></div></div>
+      <p class="muted small">${counts.published} ${T('published')} · ${counts.approved} ${T('approved')} · ${counts.pending} ${T('pending')}</p></div>${migrationPill()}</div>
     <div class="legend">
       <span class="status3 st-pub">${T('published')}</span>
       <span class="status3 st-app">${T('approved')}</span>
@@ -714,6 +721,7 @@ function renderDay(n) {
         <button class="btn btn-solid" data-pub="${d.day}">${T('pub')}</button>
       </div>`}
     </div>
+    ${releasePanelHtml(d)}
     <div class="glass col" style="margin-top:12px">
       <h4>${T('history')} <span class="hint">${hist.length} ${T('edits')}</span></h4>
       ${hist.length ? `<div class="hist">${hist.map(h => `<div class="hist-row">
@@ -943,6 +951,115 @@ setInterval(() => {
     if(changed)renderPlan();
   }
 }, 1000);
+
+/* ---------- تسجيل قراءة جديدة وتسجيل النشر ---------- */
+function readingPanelHtml() {
+  if (!state.live) return '';
+  const en = LANG === 'en';
+  return `<section class="glass perf-panel" id="readingPanel">
+    <div class="perf-heading"><div><h2>${en ? 'Add a reading' : 'أضف قراءة'}</h2><p class="muted small">${en ? 'Paste one reading as JSON, in the same shape as the stats report.' : 'الصق قراءة واحدة بصيغة JSON، بنفس شكل تقرير الإحصائيات.'}</p></div></div>
+    <label class="efield"><span>${en ? 'Reading JSON' : 'قراءة JSON'}</span><textarea id="readingJson" rows="6" spellcheck="false" placeholder='{"ts":"2026-12-22T22:57:00+02:00","followers":{"youtube":28,"facebook":5100,"instagram":26,"tiktok":12},"videos":[{"id":"welcome","label":"فيديو الترحيب","platforms":{"youtube":{"views":540,"likes":14,"comments":7,"shares":null}}}]}'></textarea></label>
+    <div class="authrow"><button class="btn btn-gold" type="button" id="readingSave">${en ? 'Save reading' : 'سجّل القراءة'}</button><span id="readingMsg" class="muted small" role="status"></span></div>
+  </section>`;
+}
+function releasePanelHtml(d) {
+  if (!state.live || d.status === 'published') return '';
+  const en = LANG === 'en';
+  const links = d.links || {};
+  return `<section class="glass col" style="margin-top:12px" id="releaseBox">
+    <h4>${en ? 'Record the release' : 'تسجيل النشر'}</h4>
+    <p class="muted small">${en ? 'Save the real link and publish time for each platform. Once recorded the day becomes read-only.' : 'سجّل اللينك ووقت النشر الحقيقي لكل منصة. بعد التسجيل اليوم بيبقى للقراءة بس.'}</p>
+    <div class="ctl-grid">
+      ${PLATFORMS.map(p => `<div class="ctl"><label>${pLabel(p)}</label>
+        <input data-rel-url="${p.key}" value="${esc(links[p.key] || '')}" placeholder="https://" dir="ltr">
+        <input data-rel-time="${p.key}" value="${esc(d.publishTime || '')}" placeholder="HH:MM" inputmode="numeric" dir="ltr"></div>`).join('')}
+    </div>
+    <div class="authrow"><button class="btn btn-gold" type="button" id="releaseSave" data-day="${d.day}">${en ? 'Mark as published' : 'تم النشر'}</button><span id="releaseMsg" class="muted small" role="status"></span></div>
+  </section>`;
+}
+function panelMsg(id, text, ok) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = ok ? 'var(--green)' : 'var(--gold)';
+}
+async function saveReading() {
+  const en = LANG === 'en';
+  const raw = ($('#readingJson')?.value || '').trim();
+  if (!raw) return panelMsg('readingMsg', en ? 'Paste the reading JSON first' : 'الصق قراءة JSON الأول', false);
+  let obj;
+  try { obj = JSON.parse(raw); } catch { return panelMsg('readingMsg', en ? 'That is not valid JSON' : 'دي مش JSON صحيحة', false); }
+  const ts = typeof obj.ts === 'string' ? obj.ts : '';
+  if (!Number.isFinite(Date.parse(ts))) return panelMsg('readingMsg', en ? 'ts needs a date, time and timezone' : 'لازم ts يكون تاريخ ووقت والمنطقة الزمنية', false);
+  if (!Array.isArray(obj.videos) || !obj.videos.length) return panelMsg('readingMsg', en ? 'videos must list at least one video' : 'videos لازم فيها فيديو واحد على الأقل', false);
+  for (const v of obj.videos) {
+    if (!v || typeof v.id !== 'string' || !v.id) return panelMsg('readingMsg', en ? 'Every video needs an id' : 'كل فيديو لازم يكون له id', false);
+    if (!v.platforms || typeof v.platforms !== 'object') return panelMsg('readingMsg', en ? 'Every video needs platforms' : 'كل فيديو لازم يكون له platforms', false);
+    for (const [pk, m] of Object.entries(v.platforms)) {
+      if (!PLATFORMS.some(p => p.key === pk)) return panelMsg('readingMsg', (en ? 'Unknown platform: ' : 'منصة مش معروفة: ') + pk, false);
+      if (!m || typeof m !== 'object') return panelMsg('readingMsg', en ? 'Platform metrics must be an object' : 'مقاييس المنصة لازم تكون كائن', false);
+      for (const k of perfMetricKeys) if (m[k] != null && !Number.isFinite(m[k])) return panelMsg('readingMsg', (en ? 'Must be a number or null: ' : 'لازم رقم أو null: ') + pk + '.' + k, false);
+    }
+  }
+  if (obj.followers && typeof obj.followers === 'object') {
+    for (const [pk, n] of Object.entries(obj.followers)) {
+      if (!PLATFORMS.some(p => p.key === pk)) return panelMsg('readingMsg', (en ? 'Unknown platform: ' : 'منصة مش معروفة: ') + pk, false);
+      if (n != null && !Number.isFinite(n)) return panelMsg('readingMsg', en ? 'Followers must be a number' : 'المتابعين لازم يكونوا رقم', false);
+    }
+  }
+  const btn = $('#readingSave');
+  if (btn) btn.disabled = true;
+  try {
+    const reading = { ts, label: obj.label || perfLabel({ ts }), followers: obj.followers || {}, videos: obj.videos };
+    const ref = state.db.doc('snapshots/snap-' + ts.replace(/[^0-9]/g, ''));
+    const seen = await ref.get();
+    if (seen.exists) return panelMsg('readingMsg', en ? 'This reading is already saved' : 'القراءة دي متسجلة قبل كده', false);
+    await ref.set(reading);
+    const at = Date.parse(ts);
+    state.snaps = [...state.snaps.filter(s => perfDate(s).getTime() !== at), reading].sort((a, b) => perfDate(a) - perfDate(b));
+    renderDetail();
+    panelMsg('readingMsg', (en ? 'Saved · ' : 'اتسجلت ✓ · ') + perfLabel(reading, true), true);
+  } catch (err) {
+    panelMsg('readingMsg', (en ? 'Not saved — ' : 'ماتسجلتش — ') + ((err && err.code) || (en ? 'error' : 'خطأ')), false);
+  } finally {
+    const b = $('#readingSave');
+    if (b) b.disabled = false;
+  }
+}
+async function saveRelease(n) {
+  const en = LANG === 'en';
+  const d = state.days.find(x => x.day === n);
+  if (!d) return;
+  const links = {}, times = {};
+  document.querySelectorAll('[data-rel-url]').forEach(el => { const u = safeUrl((el.value || '').trim()); if (u) links[el.dataset.relUrl] = u; });
+  document.querySelectorAll('[data-rel-time]').forEach(el => {
+    const t = (el.value || '').trim();
+    if (!/^\d{2}:\d{2}$/.test(t)) return;
+    const ms = cairoTime(d.date, t);
+    if (ms) times[el.dataset.relTime] = new Date(ms).toISOString();
+  });
+  if (!Object.keys(links).length) return panelMsg('releaseMsg', en ? 'Add at least one link' : 'ضيف لينك واحد على الأقل', false);
+  const btn = $('#releaseSave');
+  if (btn) btn.disabled = true;
+  try {
+    const stamps = Object.values(times).map(Date.parse).filter(Number.isFinite);
+    const at = stamps.length ? Math.min(...stamps) : Date.now();
+    const history = [{ field: 'status', from: d.status, to: 'published', at: new Date().toISOString() }, ...(d.history || [])].slice(0, 80);
+    await dayRef(n).update({ status: 'published', links, publishedTimes: times, publishedAt: firebase.firestore.Timestamp.fromMillis(at), history });
+    state.days[state.days.findIndex(x => x.day === n)] = { ...d, status: 'published', links, publishedTimes: times, publishedAt: { toMillis: () => at }, history };
+    renderPlan();
+    renderDay(n);
+  } catch (err) {
+    panelMsg('releaseMsg', (en ? 'Not saved — ' : 'ماتسجلش — ') + ((err && err.code) || (en ? 'error' : 'خطأ')), false);
+  } finally {
+    const b = $('#releaseSave');
+    if (b) b.disabled = false;
+  }
+}
+document.addEventListener('click', e => {
+  if (e.target && e.target.id === 'readingSave') { saveReading(); return; }
+  if (e.target && e.target.id === 'releaseSave') { saveRelease(Number(e.target.dataset.day)); }
+});
 
 /* ---------- الدخول ---------- */
 $('#loginForm').addEventListener('submit', async e => {
