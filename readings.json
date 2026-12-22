@@ -669,11 +669,12 @@
   },
   {
    "ts": "2026-12-22T21:57:00+02:00",
+   "label": "٩:٥٧ م",
    "followers": {
     "youtube": 28,
-    "tiktok": 12,
+    "facebook": 5100,
     "instagram": 26,
-    "facebook": 5100
+    "tiktok": 12
    },
    "videos": [
     {
@@ -708,8 +709,8 @@
     },
     {
      "id": "day1",
-     "label": "الذاكرة مليانة — يوم ١",
      "day": 1,
+     "label": "الذاكرة مليانة — يوم ١",
      "platforms": {
       "youtube": {
        "views": 52,
@@ -739,8 +740,8 @@
     },
     {
      "id": "day2",
-     "label": "البطارية — يوم ٢",
      "day": 2,
+     "label": "البطارية — يوم ٢",
      "platforms": {
       "youtube": {
        "views": 156,

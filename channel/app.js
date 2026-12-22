@@ -1012,15 +1012,24 @@ function mergeSnap(reading) {
   const at = Date.parse(reading.ts);
   state.snaps = [...state.snaps.filter(s => perfDate(s).getTime() !== at), reading].sort((a, b) => perfDate(a) - perfDate(b));
 }
+async function fetchReadingsFile() {
+  let lastErr = null;
+  for (const path of ['../readings.json', 'readings.json']) {
+    try {
+      const res = await fetch(path + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) { lastErr = new Error('HTTP ' + res.status + ' · ' + path); continue; }
+      return await res.json();
+    } catch (err) { lastErr = err; }
+  }
+  throw lastErr || new Error('readings.json not found');
+}
 async function importReadings() {
   const en = LANG === 'en';
   const btn = $('#readingImport');
   if (btn) btn.disabled = true;
   panelMsg('importMsg', en ? 'Reading readings.json…' : 'بيقرا readings.json…', true);
   try {
-    const res = await fetch('readings.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
+    const data = await fetchReadingsFile();
     const list = Array.isArray(data) ? data : (Array.isArray(data.readings) ? data.readings : null);
     if (!list) return panelMsg('importMsg', en ? 'The file must be a list of readings or {"readings": [...]}' : 'الملف لازم يكون قائمة قراءات أو {"readings": [...]}', false);
     let added = 0, skipped = 0, bad = 0;
