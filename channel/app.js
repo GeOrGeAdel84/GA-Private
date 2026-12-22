@@ -137,7 +137,7 @@ const state = {
   data: null, days: [], weeks: [], snaps: [], notes: [],
   user: null, db: null, live: false,
   period: 'today', metric: 'all', platforms: new Set(PLATFORMS.map(p => p.key)),
-  editing: {}
+  editing: {}, statusFilter: new Set()
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -149,7 +149,9 @@ const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, ms); }
 function dateLabel(iso) { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()]; }
 function statusLabel(key) { return T(key); }
-function status3(d) { if (d.status === 'published') return 'published'; if (['approved', 'scheduled', 'ready'].includes(d.status)) return 'approved'; return 'pending'; }
+function autoPublished(d) { if (!d || d.status === 'published') return false; const at = publishAt(d); return Number.isFinite(at) && at <= Date.now(); }
+function isPublished(d) { return !!d && (d.status === 'published' || autoPublished(d)); }
+function status3(d) { if (isPublished(d)) return 'published'; if (['approved', 'scheduled', 'ready'].includes(d.status)) return 'approved'; return 'pending'; }
 function timeLabel(iso) { try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return iso; } }
 function pIcon(p, size) { return `<span class="picon" style="--pc:${p.color};${size ? 'width:' + size + 'px;height:' + size + 'px' : ''}">${ICONS[p.key]}</span>`; }
 
@@ -337,7 +339,7 @@ function renderAll() {
 function latestSnap() { return state.snaps[state.snaps.length - 1] || {}; }
 function firstSnap() { return state.snaps[0] || {}; }
 function latestVideoId() {
-  const pub = (state.days || []).filter(d => d.status === 'published')
+  const pub = (state.days || []).filter(d => isPublished(d))
     .map(d => ({ id: 'day' + d.day, at: d.publishedAt?.toMillis?.() || publishAt(d) || (typeof d.date === 'string' ? Date.parse(d.date + 'T22:00:00+02:00') : NaN) }))
     .filter(x => Number.isFinite(x.at)).sort((a, b) => b.at - a.at);
   if (pub.length) return pub[0].id;
@@ -414,7 +416,7 @@ function perfRows(reads) {
     return r;
   };
   for (const d of state.days || []) {
-    if (d.status !== 'published') continue;
+    if (!isPublished(d)) continue;
     const r = ensure('day' + d.day, d.title, d.day);
     const at = d.publishedAt?.toMillis?.() || publishAt(d) || (typeof d.date === 'string' ? Date.parse(d.date + 'T22:00:00+02:00') : null);
     if (Number.isFinite(at)) r.publishedAt = at;
@@ -620,10 +622,16 @@ function migrationPill() {
   return `<span class="pill ${ok ? 'pill-on' : 'pill-warn'}" title="${LANG === 'en' ? 'Day records loaded from the database' : 'مستندات الأيام المحمّلة من قاعدة البيانات'}">${LANG === 'en' ? 'Migrated ' + n + '/32' : 'اترحّل ' + n + '/٣٢'}</span>`;
 }
 function renderPlan() {
-  const normal = state.days.filter(d => !d.extra);
-  const extra = state.days.filter(d => d.extra);
-  const counts = { published: 0, approved: 0, pending: 0 };
-  state.days.forEach(d => counts[status3(d)]++);
+  const editableNow = d => state.live && !lockInfo(d).locked;
+  const passes = d => { const f = state.statusFilter; if (!f.size) return true; for (const k of f) { if (k === 'editing') { if (editableNow(d)) return true; } else if (status3(d) === k) return true; } return false; };
+  const counts = { published: 0, approved: 0, pending: 0, editing: 0 };
+  state.days.forEach(d => { counts[status3(d)]++; if (editableNow(d)) counts.editing++; });
+  const shownDays = state.days.filter(passes);
+  const fcounts = { published: 0, approved: 0, pending: 0, editing: 0 };
+  shownDays.forEach(d => { fcounts[status3(d)]++; if (editableNow(d)) fcounts.editing++; });
+  const filtered = state.statusFilter.size > 0;
+  const normal = shownDays.filter(d => !d.extra);
+  const extra = shownDays.filter(d => d.extra);
 
   const card = d => {
     const st = STATUS3[status3(d)];
@@ -642,7 +650,7 @@ function renderPlan() {
         <h4>${esc(d.title)}</h4>
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
-      <div class="day-state-chips"><span class="status3 ${st.cls}">${d.status==='script_only' ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span>${editChip}</div>
+      <div class="day-state-chips"><span class="status3 ${st.cls}">${d.status==='script_only' && !isPublished(d) ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="edit-chip edit-chip-locked">${LANG==='en'?'No link recorded':'اللينك مش متسجل'}</span>` : ''}</div>
     </button>`;
   };
 
@@ -653,15 +661,19 @@ function renderPlan() {
       <div class="day-grid">${list.map(card).join('')}</div></div>`;
   }).join('');
 
+  const fchip = (key, cls, label, n) => `<button type="button" class="status3 filter-chip ${cls} ${state.statusFilter.has(key) ? 'on' : ''}" data-sf="${key}" aria-pressed="${state.statusFilter.has(key)}">${label} <b>${perfNum(n)}</b></button>`;
+  const emptyNote = filtered && !shownDays.length ? `<p class="muted small">${LANG==='en'?'No days match this filter.':'مفيش أيام مطابقة للفلتر ده.'}</p>` : '';
   $('#planMain').innerHTML = `
     <div class="page-head"><div><h1>${T('plan')}</h1>
-      <p class="muted small">${counts.published} ${T('published')} · ${counts.approved} ${T('approved')} · ${counts.pending} ${T('pending')}</p></div>${migrationPill()}</div>
-    <div class="legend">
-      <span class="status3 st-pub">${T('published')}</span>
-      <span class="status3 st-app">${T('approved')}</span>
-      <span class="status3 st-pend">${T('pending')}</span>
-      ${state.live ? `<span class="edit-chip">${T('editingNow')}</span>` : ''}
+      <p class="muted small">${perfNum(fcounts.published)} ${T('published')} · ${perfNum(fcounts.approved)} ${T('approved')} · ${perfNum(fcounts.pending)} ${T('pending')}${filtered ? ` · ${LANG==='en'?'showing':'بيعرض'} ${perfNum(shownDays.length)} ${LANG==='en'?'of':'من'} ${perfNum(state.days.length)}` : ''}</p></div>${migrationPill()}</div>
+    <div class="legend" role="group" aria-label="${LANG==='en'?'Filter by status':'فلتر بالحالة'}">
+      ${fchip('published','st-pub',T('published'),counts.published)}
+      ${fchip('approved','st-app',T('approved'),counts.approved)}
+      ${fchip('pending','st-pend',T('pending'),counts.pending)}
+      ${state.live ? fchip('editing','st-edit',T('editingNow'),counts.editing) : ''}
+      ${filtered ? `<button type="button" class="status3 filter-chip reset" data-sf="all">${LANG==='en'?'All':'الكل'}</button>` : ''}
     </div>
+    ${emptyNote}
     ${state.intro ? `<section class="glass intro-row"><div><div class="muted small">${LANG === 'en' ? 'Channel intro · separate from the plan' : 'فيديو التعريف · خارج خطة الـ٣٠ يوم'}</div><strong>${esc(state.intro.title)}</strong> <span class="muted small">${state.intro.seconds} ${LANG === 'en' ? 'sec' : 'ثانية'}</span></div>${platformLinks(state.intro.links)}</section>` : ''}
     ${weeksHtml}
     ${extra.length ? `<div class="week"><div class="week-head"><h3>${T('extra')}</h3><span class="muted small">${T('extraSub')}</span></div>
@@ -704,7 +716,7 @@ function cairoTime(date, time) {
 }
 function lockInfo(d) {
   if (!d) return { locked: false, closesAt:null };
-  if (d.status === 'published') return { locked: true, reason:'published', closesAt:null };
+  if (isPublished(d)) return { locked: true, reason:'published', auto: autoPublished(d), closesAt:null };
   const at = publishAt(d);
   const closesAt = at ? at - LOCK_MINUTES * 60000 : null;
   if (closesAt && Date.now() >= closesAt) return { locked:true, reason:'soon', at, closesAt };
@@ -720,6 +732,7 @@ function editStateText(lk) {
 }
 function lockBanner(d, lk) {
   if(!lk.locked) return state.live ? `<div class="lockbanner is-open"><strong>${editStateText(lk)}</strong>${!lk.closesAt?`<span class="lockwhen">${T('noSchedule')}</span>`:''}</div>` : '';
+  if (lk.reason === 'published' && lk.auto) return '<div class="lockbanner is-pub"><span class="lockicon">'+LOCK_SVG+'</span><strong>'+(LANG==='en'?'Published automatically once the scheduled time passed':'اتحسب منشور أوتوماتيك لما الميعاد عدّى')+'</strong><span class="lockwhen">'+(LANG==='en'?'No link recorded yet':'اللينك مش متسجل لحد دلوقتي')+'</span></div>';
   const txt=lk.reason==='published'?T('lockPub'):T('lockSoon');
   const when=lk.reason==='soon'&&lk.closesAt?'<span class="lockwhen">'+esc(formatCairoClock(lk.closesAt,true))+'</span>':'';
   return '<div class="lockbanner ' + (lk.reason==='published'?'is-pub':'is-soon') + '"><span class="lockicon">'+LOCK_SVG+'</span><strong>'+txt+'</strong>'+when+'</div>';
@@ -923,8 +936,9 @@ async function patchDay(d, field, value, label, choice = false) {
 
 /* ---------- أحداث ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3]');
+  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf]');
   if (!t) return;
+  if (t.dataset.sf) { const k = t.dataset.sf; if (k === 'all') state.statusFilter.clear(); else if (state.statusFilter.has(k)) state.statusFilter.delete(k); else state.statusFilter.add(k); renderPlan(); return; }
   if (t.dataset.drill) { location.hash = '#/' + t.dataset.drill.replace(/:/g, '/'); return; }
   if (t.dataset.pfilter) {
     const k = t.dataset.pfilter;
@@ -1035,13 +1049,13 @@ function releasePanelHtml(d) {
   const links = d.links || {};
   return `<section class="glass col" style="margin-top:12px" id="releaseBox">
     <h4>${en ? 'Record the release' : 'تسجيل النشر'}</h4>
-    <p class="muted small">${en ? 'Save the real link and publish time for each platform. Once recorded the day becomes read-only.' : 'سجّل اللينك ووقت النشر الحقيقي لكل منصة. بعد التسجيل اليوم بيبقى للقراءة بس.'}</p>
+    <p class="muted small">${en ? 'The status turns to “Published” by itself once the scheduled publish time passes. This form is only to record the real link and time, and the button below is a manual correction.' : 'الحالة بتتحول لـ«تم النشر» أوتوماتيك لما ميعاد النشر يعدّي. الفورم ده لتسجيل اللينك والوقت الحقيقي، والزرار اللي تحت تصحيح يدوي بس.'}</p>
     <div class="ctl-grid">
       ${PLATFORMS.map(p => `<div class="ctl"><label>${pLabel(p)}</label>
         <input data-rel-url="${p.key}" value="${esc(links[p.key] || '')}" placeholder="https://" dir="ltr">
         <input data-rel-time="${p.key}" value="${esc(d.publishTime || '')}" placeholder="HH:MM" inputmode="numeric" dir="ltr"></div>`).join('')}
     </div>
-    <div class="authrow"><button class="btn btn-gold" type="button" id="releaseSave" data-day="${d.day}">${en ? 'Mark as published' : 'تم النشر'}</button><span id="releaseMsg" class="muted small" role="status"></span></div>
+    <div class="authrow"><button class="btn btn-solid" type="button" id="releaseSave" data-day="${d.day}">${en ? 'Manual correction: mark as published' : 'تصحيح يدوي: علّم كمنشور'}</button><span id="releaseMsg" class="muted small" role="status"></span></div>
   </section>`;
 }
 function panelMsg(id, text, ok) {
