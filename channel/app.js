@@ -144,38 +144,67 @@ function pIcon(p, size) { return `<span class="picon" style="--pc:${p.color};${s
 
 
 /* ---------- boot ---------- */
-async function boot() {
-  try {
-    const res = await fetch('data.json', { cache: 'no-store' });
-    const d = await res.json();
-    state.days = d.days || []; state.weeks = d.weeks || []; state.snaps = d.snapshots || [];
-    state.notes = d.notes || []; state.data = d;
-  } catch (e) { console.error(e); }
-  initFirebase();
-}
-
 const LOGIN_EMAIL = 'ga@fekratadbe2.app';
 const LOGIN_USER = 'ga';
+const OWNER_UID = '63ogDp5i8yOCO7mfNg0z8weGvT02';
+const INITIAL_PASSWORD_CUTOFF = Date.parse('2026-12-22T18:08:00Z');
+let needsPasswordChange = false;
 
-function initFirebase() {
-  const cfg = window.FIREBASE_CONFIG || {};
-  if (!cfg.apiKey) { $('#loginErr').hidden = false; $('#loginErr').textContent = 'إعدادات Firebase ناقصة'; return; }
-  if (!firebase.apps.length) firebase.initializeApp(cfg);
-  state.db = firebase.firestore();
-  firebase.auth().onAuthStateChanged(u => {
-    if (u && (u.email || '').toLowerCase() !== LOGIN_EMAIL) { firebase.auth().signOut(); return; }
-    state.user = u;
-    if (u) {
-      $('#authGate').hidden = true; $('#appShell').hidden = false;
-      $('#syncPill').className = 'pill pill-on'; $('#syncPill').textContent = T('online');
-      loadFirestore();
-      renderAll();
-    } else {
-      $('#authGate').hidden = false; $('#appShell').hidden = true;
-      $('#loginForm').hidden = false; $('#pwForm').hidden = true;
-      $('#loginPass').value = '';
-    }
+async function passwordRotated(user) {
+  const key = window.FIREBASE_CONFIG.apiKey;
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(key)}`, {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({idToken: await user.getIdToken()})
   });
+  if (!res.ok) throw new Error('Account verification failed');
+  const item = (await res.json()).users?.[0];
+  if (!item || item.localId !== user.uid) throw new Error('Account mismatch');
+  return Number(item.passwordUpdatedAt) > INITIAL_PASSWORD_CUTOFF;
+}
+function showPasswordForm(required) {
+  $('#appShell').hidden = true;
+  $('#authGate').hidden = false;
+  $('#loginForm').hidden = true;
+  $('#pwForm').hidden = false;
+  $('#pwRequired').hidden = !required;
+  $('#pwCancel').textContent = required ? 'خروج' : 'رجوع';
+  $('#pwMsg').hidden = true;
+  $('#pwForm').reset();
+}
+function showLogin() {
+  state.days = []; state.weeks = []; state.snaps = []; state.notes = []; state.live = false; state.ready = false;
+  needsPasswordChange = false;
+  $('#modal').hidden = true; $('#modalBody').textContent = '';
+  for (const id of ['detailMain','detailDrill','compareMain','compareDrill','planMain','dayDetail']) $('#' + id).replaceChildren();
+  $('#authGate').hidden = false; $('#appShell').hidden = true;
+  $('#loginForm').hidden = false; $('#pwForm').hidden = true;
+  $('#loginPass').value = ''; $('#pwForm').reset();
+}
+function boot() {
+  try {
+    const cfg = window.FIREBASE_CONFIG;
+    if (!cfg?.apiKey || !window.firebase) throw new Error('Firebase not loaded');
+    if (!firebase.apps.length) firebase.initializeApp(cfg);
+    state.db = firebase.firestore();
+    const auth = firebase.auth();
+    auth.onAuthStateChanged(async u => {
+      state.user = null;
+      if (!u) { showLogin(); return; }
+      if (u.uid !== OWNER_UID || u.email?.toLowerCase() !== LOGIN_EMAIL) { await auth.signOut(); return; }
+      try {
+        needsPasswordChange = !(await passwordRotated(u));
+        if (auth.currentUser !== u) return;
+        state.user = u;
+        $('#loginPass').value = '';
+        if (needsPasswordChange) { showPasswordForm(true); return; }
+        $('#authGate').hidden = true; $('#appShell').hidden = false;
+        await loadFirestore();
+      } catch (e) {
+        await auth.signOut();
+        loginError('مقدرناش نأكد حالة الحساب. جرّب تاني.');
+      }
+    });
+    $('#loginBtn').disabled = false;
+  } catch (e) { loginError('الدخول مش متاح دلوقتي. حدّث الصفحة وجرب تاني.'); }
 }
 
 function loginError(msg) {
@@ -183,27 +212,49 @@ function loginError(msg) {
 }
 
 async function loadFirestore() {
+  const user = state.user;
+  if (!user || needsPasswordChange) return;
+  const pill = $('#syncPill');
+  const notice = $('#dataNotice');
+  notice.hidden = false;
+  notice.textContent = LANG === 'en' ? 'Loading dashboard data…' : 'بنحمّل بيانات اللوحة…';
+  pill.className = 'pill pill-warn'; pill.textContent = LANG === 'en' ? 'Connecting' : 'جاري الاتصال';
   try {
-    const [daysSnap, snapsSnap] = await Promise.all([
-      state.db.collection('days').orderBy('day').get(),
-      state.db.collection('snapshots').orderBy('ts').get()
+    const [days, snaps, meta] = await Promise.all([
+      state.db.collection('days').orderBy('day').get({source:'server'}),
+      state.db.collection('snapshots').orderBy('ts').get({source:'server'}),
+      state.db.doc('settings/dashboard').get({source:'server'})
     ]);
-    if (!daysSnap.empty) {
-      const byDay = {};
-      daysSnap.docs.forEach(d => { byDay[d.data().day] = d.data(); });
-      state.days = state.days.map(d => Object.assign({}, d, byDay[d.day] || {}));
-      state.live = true;
-      renderAll();
+    if (state.user !== user) return;
+    if (days.empty || !meta.exists) throw new Error('Dashboard data not seeded');
+    state.days = days.docs.map(x => x.data()); state.snaps = snaps.docs.map(x => x.data());
+    state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || [];
+    state.live = true; state.ready = true; notice.hidden = true;
+    pill.className = 'pill pill-on'; pill.textContent = T('online');
+    renderAll(); route();
+  } catch (e) {
+    if (state.user !== user) return;
+    pill.textContent = LANG === 'en' ? 'Not connected' : 'مش متصل';
+    try {
+      const res = await fetch('data.json', {cache:'no-store'});
+      if (!res.ok) throw new Error('No fallback');
+      const cached = await res.json();
+      if (state.user !== user) return;
+      state.days = (cached.days || []).map(({publishTime, ...day}) => ({...day, ...(day.day === 3 && !day.videoUrl ? {status:'draft'} : {})}));
+      state.weeks = cached.weeks || []; state.snaps = cached.snapshots || []; state.notes = cached.notes || [];
+      state.live = false; state.ready = true;
+      notice.textContent = LANG === 'en' ? 'Read-only preview from the existing data file. Database saving is not active yet.' : 'دي معاينة للقراءة بس من ملف البيانات الموجود. الحفظ لسه مش شغال.';
+      renderAll(); route();
+    } catch (_err) {
+      if (state.user !== user) return;
+      notice.textContent = LANG === 'en' ? 'Signed in. Private dashboard data is not available yet.' : 'سجّلت الدخول. بيانات اللوحة الخاصة لسه مش متاحة.';
     }
-    if (!snapsSnap.empty) {
-      state.snaps = snapsSnap.docs.map(d => d.data());
-      renderAll();
-    }
-  } catch (e) { console.warn('firestore read', e); }
+  }
 }
 
 /* ---------- routing ---------- */
 function route() {
+  if (!state.ready) return;
   const h = location.hash.replace(/^#\/?/, '');
   let m;
   if ((m = h.match(/^day\/(\d+)$/))) { showTab('plan'); renderDay(Number(m[1])); return; }
@@ -220,6 +271,7 @@ function showTab(name) {
   if (name === 'plan' && !/^#\/?day\//.test(location.hash)) { $('#planMain').hidden = false; $('#dayDetail').hidden = true; }
 }
 function renderAll() {
+  if (!state.ready) return;
   renderDetail(); renderCompare(); renderPlan();
   const h = location.hash.replace(/^#\/?/, '');
   let m;
@@ -399,7 +451,7 @@ function renderPlan() {
     const p = PLATFORMS.find(x => x.label === d.platform) || null;
     const hook = (d.choices || {}).hook || d.hook || '';
     return `<button class="day-card glass" data-day="${d.day}">
-      <div class="poster">${d.imageUrl ? `<img src="${esc(d.imageUrl)}" alt="بوستر اليوم ${d.day}" loading="lazy">` : `<span class="poster-ph">${d.day}</span>`}
+      <div class="poster">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}" loading="lazy">` : `<span class="poster-ph">${d.day}</span>`}
         <span class="day-num">${d.day}</span>
         ${lockInfo(d).locked ? '<span class="lockchip" title="' + (lockInfo(d).reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
         ${hook ? `<span class="poster-hook">${esc(hook)}</span>` : ''}
@@ -434,21 +486,30 @@ function renderPlan() {
 
 /* ---------- قفل التعديل ---------- */
 const LOCK_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm0 2a3 3 0 0 1 3 3v2H9V7a3 3 0 0 1 3-3Zm0 10a1.8 1.8 0 0 1 1 3.3V19a1 1 0 0 1-2 0v-1.7A1.8 1.8 0 0 1 12 14Z"/></svg>';
+function safeUrl(raw) { try { const u = new URL(raw); return ['https:','http:'].includes(u.protocol) ? u.href : ''; } catch (_) { return ''; } }
+function posterFor(d) { return /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '') ? d.posterData : safeUrl(d.imageUrl); }
 function videoBlock(d) {
-  const u = d.videoUrl || '';
-  if (!u) return '<div class="poster big"><span class="poster-ph">' + T('noVideo') + '</span></div>';
+  const u = safeUrl(d.videoUrl);
+  if (!u) return '<div class="poster big"><span class="poster-ph">' + (d.day === 3 && d.status !== 'published' ? (LANG === 'en' ? 'Not published' : 'مش منشور') : T('noVideo')) + '</span></div>';
   const isYt = /youtube\.com|youtu\.be/.test(u);
   const isImg = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u);
   if (isImg) return '<div class="poster big"><img src="' + esc(u) + '" alt="فيديو اليوم ' + d.day + '"></div>';
   return '<a class="vlink" href="' + esc(u) + '" target="_blank" rel="noopener"><span class="vplay">▶</span><span>' + (isYt ? 'شاهد على يوتيوب' : 'شاهد الفيديو') + '</span></a>';
 }
 const LOCK_MINUTES = 60;
-const PUBLISH_TZ = '+02:00';
-function publishAt(d) {
-  if (!d || !d.date) return null;
-  const t = d.publishTime || '23:25';
-  const ms = Date.parse(d.date + 'T' + t + ':00' + PUBLISH_TZ);
-  return isNaN(ms) ? null : ms;
+const CAIRO = 'Africa/Cairo';
+const cairoParts = new Intl.DateTimeFormat('en-GB', {timeZone:CAIRO, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+function publishAt(d) { return d?.scheduledAt?.toMillis?.() || null; }
+function cairoTime(date, time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const target = date + 'T' + time;
+  const naive = Date.parse(target + 'Z');
+  const candidates = [2,3].map(h => naive - h*3600000).filter(ms => {
+    if (!Number.isFinite(ms)) return false;
+    const p = Object.fromEntries(cairoParts.formatToParts(ms).map(x => [x.type,x.value]));
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` === target;
+  });
+  return candidates.length === 1 ? candidates[0] : null;
 }
 function lockInfo(d) {
   if (!d) return { locked: false };
@@ -460,7 +521,7 @@ function lockInfo(d) {
 function lockBanner(d, lk) {
   if (!lk.locked) return '';
   const txt = lk.reason === 'published' ? T('lockPub') : T('lockSoon');
-  const when = lk.reason === 'soon' && lk.at ? ' · ' + new Date(lk.at).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : '';
+  const when = lk.reason === 'soon' && lk.at ? ' · ' + new Date(lk.at).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-EG', { timeZone:CAIRO, hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : '';
   return '<div class="lockbanner ' + (lk.reason === 'published' ? 'is-pub' : 'is-soon') + '"><span class="lockicon">' + LOCK_SVG + '</span><strong>' + txt + '</strong><span class="lockwhen">' + when + '</span></div>';
 }
 
@@ -474,7 +535,7 @@ function renderDay(n) {
   const ch = d.choices || {};
   const hist = d.history || [];
   const lk = lockInfo(d);
-  const DIS = lk.locked ? ' disabled' : '';
+  const DIS = lk.locked || !state.live ? ' disabled' : '';
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
       ${opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
         : `<input data-edit="${d.day}" data-field="${name}" data-label="${label}" value="${esc(value)}"${DIS}>`}</label>`;
@@ -487,7 +548,7 @@ function renderDay(n) {
       <span class="status3 ${st.cls}">${st.label}</span></div>
     <div class="day-cols">
       <div class="glass col">
-        <h4>${T('script')} <span class="hint">${T('scriptHint')}</span></h4>
+        <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
         ${field(T('title'), 'title', d.title)}
         ${field(T('hook'), 'hook', ch.hook || d.hook || '')}
         ${field(T('problem'), 'problem', d.problem || '', { area: true, rows: 2 })}
@@ -497,7 +558,7 @@ function renderDay(n) {
       </div>
       <div class="glass col">
         <h4>${T('image')}</h4>
-        <div class="poster big">${d.imageUrl ? `<img src="${esc(d.imageUrl)}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">'+T('noImage')+'</span>'}</div>
+        <div class="poster big">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">'+T('noImage')+'</span>'}</div>
         ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
         <h4 style="margin-top:14px">${T('video')}</h4>
         ${videoBlock(d)}
@@ -512,11 +573,11 @@ function renderDay(n) {
         <div class="ctl"><label>${T('beard')}</label><div class="seg">
           <button class="seg-btn ${ch.beard !== false ? 'on' : ''}" data-beard="${d.day}" data-val="1"${DIS}>${T('withBeard')}</button>
           <button class="seg-btn ${ch.beard === false ? 'on' : ''}" data-beard="${d.day}" data-val="0"${DIS}>${T('withoutBeard')}</button></div></div>
-        <div class="ctl"><label>${T('publishAt')}</label><input class="time-in" type="time" data-edit="${d.day}" data-field="publishTime" data-label="${T('publishAt')}" value="${esc(d.publishTime || '23:25')}"${DIS}></div>
+        <div class="ctl"><label>${T('publishAt')}</label><input class="time-in" type="time" data-edit="${d.day}" data-field="publishTime" data-label="${T('publishAt')}" value="${esc(d.publishTime || '')}"${DIS}><small class="muted">${d.publishTime ? (LANG === 'en' ? 'Cairo time' : 'بتوقيت القاهرة') : (LANG === 'en' ? 'Not scheduled' : 'مش مجدول')}</small></div>
         <div class="ctl"><label>${T('status')}</label><div class="seg">
           ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3(d) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}"${DIS}>${v.label}</button>`).join('')}</div></div>
       </div>
-      ${lk.locked ? `<p class="lockhint">${T('lockHint')}</p>` : `<div class="dactions">
+      ${lk.locked ? '' : !state.live ? '' : `<div class="dactions">
         <button class="btn btn-gold" data-gen="${d.day}">${T('gen')}</button>
         <button class="btn btn-solid" data-pub="${d.day}">${T('pub')}</button>
       </div>`}
@@ -618,22 +679,37 @@ function drawChart(id, labels, datasets, opts = {}) {
 }
 
 /* ---------- حفظ ---------- */
-function saveDay(d, quiet) {
-  if (lockInfo(d).locked) { if (!quiet) toast(T('lockToast')); return; }
-  if (state.db && state.user) {
-    const { id, ...rest } = d;
-    state.db.collection('days').doc('day-' + String(d.day).padStart(2, '0')).set(rest, { merge: true })
-      .then(() => { if (!quiet) toast(T('saved')); })
-      .catch(e => { console.warn(e); toast(T('savedDb')); });
-  } else if (!quiet) { toast(T('savedLocal')); }
-}
-function patchDay(d, field, value, label) {
-  const before = d[field];
-  if (JSON.stringify(before) === JSON.stringify(value)) return;
-  d[field] = value;
-  d.history = [{ field: label || field, from: Array.isArray(before) ? before.join(' | ') : String(before ?? ''), to: Array.isArray(value) ? value.join(' | ') : String(value ?? ''), at: new Date().toISOString() }].concat(d.history || []).slice(0, 80);
-  saveDay(d);
-  if (location.hash.includes('/day/')) renderDay(d.day);
+const dayRef = n => state.db.doc('days/day-' + String(n).padStart(2,'0'));
+async function patchDay(d, field, value, label, choice = false) {
+  if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  const user = state.user;
+  try {
+    const next = await state.db.runTransaction(async tx => {
+      const ref = dayRef(d.day);
+      const snap = await tx.get(ref); const old = snap.data();
+      if (!old || lockInfo(old).locked) throw new Error('locked');
+      const before = choice ? old.choices?.[field] : old[field];
+      if (JSON.stringify(before) === JSON.stringify(value)) return null;
+      const changes = choice ? {choices: {...old.choices,[field]: value}} : {[field]: value};
+      if (field === 'imageUrl') changes.posterData = '';
+      if (field === 'hook') changes.choices = {...old.choices,hook:value};
+      if (field === 'publishTime') {
+        const ms = value ? cairoTime(old.date,value) : null;
+        if (value && (!ms || ms <= Date.now() + 3600000)) throw new Error('schedule');
+        changes.scheduledAt = ms ? firebase.firestore.Timestamp.fromMillis(ms) : null;
+      }
+      changes.history = [{field:label || field,from:String(before ?? ''),to:String(value ?? ''),at:new Date().toISOString()},...(old.history || [])].slice(0,80);
+      tx.update(ref,changes); return {...old,...changes};
+    });
+    if (!next || state.user !== user) return;
+    Object.assign(d,next); renderPlan();
+    if (location.hash === '#/day/' + d.day) renderDay(d.day);
+    toast(T('saved'));
+  } catch (e) {
+    if (state.user !== user) return;
+    if (location.hash === '#/day/' + d.day) renderDay(d.day);
+    toast(e.message === 'locked' ? T('lockToast') : e.message === 'schedule' ? (LANG === 'en' ? 'Choose a Cairo time more than one hour away' : 'اختار معاد بتوقيت القاهرة بعد أكتر من ساعة') : (LANG === 'en' ? 'Not saved. Try again.' : 'التعديل ما اتحفظش. جرّب تاني.'));
+  }
 }
 
 /* ---------- أحداث ---------- */
@@ -651,9 +727,13 @@ document.addEventListener('click', e => {
   if (t.dataset.metric) { state.metric = t.dataset.metric; renderCompare(); return; }
   if (t.dataset.day) { location.hash = '#/day/' + t.dataset.day; return; }
   if (t.dataset.back) { location.hash = '#/' + t.dataset.back; return; }
-  if (t.dataset.color) { const d = state.days.find(x => x.day === Number(t.dataset.color)); d.choices = Object.assign({}, d.choices, { shirtColor: t.dataset.hex }); saveDay(d); renderDay(d.day); return; }
-  if (t.dataset.type) { const d = state.days.find(x => x.day === Number(t.dataset.type)); d.choices = Object.assign({}, d.choices, { shirtType: t.dataset.val }); saveDay(d); renderDay(d.day); return; }
-  if (t.dataset.beard) { const d = state.days.find(x => x.day === Number(t.dataset.beard)); d.choices = Object.assign({}, d.choices, { beard: t.dataset.val === '1' }); saveDay(d); renderDay(d.day); return; }
+  if (t.dataset.color || t.dataset.type || t.dataset.beard) {
+    const d = state.days.find(x => x.day === Number(t.dataset.color || t.dataset.type || t.dataset.beard));
+    if (t.dataset.color) patchDay(d,'shirtColor',t.dataset.hex,T('clothColor'),true);
+    if (t.dataset.type) patchDay(d,'shirtType',t.dataset.val,T('clothType'),true);
+    if (t.dataset.beard) patchDay(d,'beard',t.dataset.val === '1',T('beard'),true);
+    return;
+  }
   if (t.dataset.status3) {
     const d = state.days.find(x => x.day === Number(t.dataset.status3));
     const v = t.dataset.val;
@@ -663,6 +743,7 @@ document.addEventListener('click', e => {
   if (t.dataset.gen || t.dataset.pub) {
     const n = Number(t.dataset.gen || t.dataset.pub);
     const d = state.days.find(x => x.day === n);
+    if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
     const type = t.dataset.gen ? 'generate' : 'publish';
     const payload = { type, day: d.day, title: d.title, hook: (d.choices || {}).hook || d.hook,
       look: { shirtType: (d.choices || {}).shirtType, shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false },
@@ -674,7 +755,8 @@ document.addEventListener('click', e => {
     $('#modal').hidden = false;
     $('#modalCopy').onclick = () => navigator.clipboard.writeText(JSON.stringify(payload, null, 2)).then(() => toast(T('copied')), () => toast(T('copyFail')));
     $('#modalSend').onclick = () => {
-      if (state.db && state.user) {
+      if (lockInfo(d).locked) { $('#modal').hidden = true; toast(T('lockToast')); return; }
+      if (state.live && state.user) {
         state.db.collection('requests').add(Object.assign({ status: 'pending', createdAt: new Date().toISOString() }, payload))
           .then(() => { $('#modal').hidden = true; toast(T('reqSaved')); })
           .catch(() => { $('#modal').hidden = true; toast(T('reqCopy')); });
@@ -715,6 +797,12 @@ $('#themeBtn').onclick = () => {
 $('#modalClose').onclick = () => $('#modal').hidden = true;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').hidden = true; });
 window.addEventListener('hashchange', route);
+setInterval(() => {
+  const id = Number(location.hash.match(/^#\/day\/(\d+)$/)?.[1]);
+  if (!state.ready || needsPasswordChange || $('#appShell').hidden || !id) return;
+  const d = state.days.find(x => x.day === id);
+  if (d && lockInfo(d).locked && !$('#dayDetail .lockbanner')) renderDay(id);
+}, 1000);
 
 
 /* ---------- الدخول ---------- */
@@ -723,6 +811,7 @@ $('#loginForm').addEventListener('submit', async e => {
   const u = ($('#loginUser').value || '').trim().toLowerCase();
   const p = $('#loginPass').value || '';
   if (u !== LOGIN_USER) { loginError('اليوزر نيم غلط'); return; }
+  $('#loginErr').hidden = true;
   $('#loginBtn').disabled = true;
   try {
     await firebase.auth().signInWithEmailAndPassword(LOGIN_EMAIL, p);
@@ -735,8 +824,8 @@ $('#loginForm').addEventListener('submit', async e => {
   } finally { $('#loginBtn').disabled = false; }
 });
 
-$('#pwBtn').onclick = () => { $('#loginForm').hidden = true; $('#pwForm').hidden = false; $('#pwMsg').hidden = true; };
-$('#pwCancel').onclick = () => { $('#loginForm').hidden = false; $('#pwForm').hidden = true; };
+$('#pwBtn').onclick = () => showPasswordForm(false);
+$('#pwCancel').onclick = () => { $('#pwForm').reset(); if (needsPasswordChange) firebase.auth().signOut(); else { $('#pwForm').hidden = true; $('#authGate').hidden = true; $('#appShell').hidden = false; } };
 $('#signOutBtn').onclick = () => firebase.auth().signOut();
 
 $('#pwForm').addEventListener('submit', async e => {
@@ -744,7 +833,8 @@ $('#pwForm').addEventListener('submit', async e => {
   const msg = $('#pwMsg');
   const setMsg = (t, ok) => { msg.hidden = false; msg.textContent = t; msg.classList.toggle('ok', !!ok); };
   const oldP = $('#pwOld').value, n1 = $('#pwNew').value, n2 = $('#pwNew2').value;
-  if (n1.length < 6) return setMsg('كلمة السر الجديدة لازم ٦ حروف على الأقل');
+  if (n1.length < 14) return setMsg('كلمة السر الجديدة لازم تكون ١٤ حرف أو أكتر');
+  if (n1 === oldP) return setMsg('اختار كلمة سر مختلفة عن القديمة');
   if (n1 !== n2) return setMsg('التأكيد مش مطابق');
   const user = firebase.auth().currentUser;
   if (!user) return setMsg('لازم تدخل الأول');
@@ -753,8 +843,9 @@ $('#pwForm').addEventListener('submit', async e => {
     const cred = firebase.auth.EmailAuthProvider.credential(LOGIN_EMAIL, oldP);
     await user.reauthenticateWithCredential(cred);
     await user.updatePassword(n1);
-    setMsg('اتغيرت ✓ — كلمة السر القديمة بقت مش شغالة', true);
-    $('#pwOld').value = ''; $('#pwNew').value = ''; $('#pwNew2').value = '';
+    await firebase.auth().signOut();
+    const notice = $('#loginErr'); notice.hidden = false; notice.classList.add('ok');
+    notice.textContent = 'كلمة السر اتغيّرت ✓ سجّل الدخول بالكلمة الجديدة';
   } catch (err) {
     const c = (err && err.code) || '';
     if (c.includes('wrong-password') || c.includes('invalid-credential')) setMsg('كلمة السر الحالية غلط');

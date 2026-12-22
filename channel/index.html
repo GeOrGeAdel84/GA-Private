@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'self'; object-src 'none'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
@@ -8,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=login-2">
 </head>
 <body>
 <div id="authGate" class="authgate">
@@ -18,16 +19,17 @@
     <p class="muted small">لوحة إدارة المنصات — فكرة وتطبيق</p>
     <label class="efield"><span>اليوزر نيم</span><input id="loginUser" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
     <label class="efield"><span>كلمة السر</span><input id="loginPass" type="password" autocomplete="current-password" required></label>
-    <button class="btn btn-gold authbtn" type="submit" id="loginBtn">دخول</button>
-    <p id="loginErr" class="autherr" hidden></p>
+    <button class="btn btn-gold authbtn" type="submit" id="loginBtn" disabled>دخول</button>
+    <p id="loginErr" role="status" class="autherr" hidden></p>
   </form>
 
   <form id="pwForm" class="authcard glass" hidden>
     <h2>تغيير كلمة السر</h2>
+    <p id="pwRequired" class="note" hidden>أول دخول. لازم تغيّر كلمة السر المبدئية قبل ما تفتح اللوحة.</p>
     <p class="muted small">بعد التغيير، كلمة السر القديمة مش هتشتغل.</p>
     <label class="efield"><span>كلمة السر الحالية</span><input id="pwOld" type="password" autocomplete="current-password" required></label>
-    <label class="efield"><span>كلمة السر الجديدة</span><input id="pwNew" type="password" autocomplete="new-password" minlength="6" required></label>
-    <label class="efield"><span>تأكيد كلمة السر الجديدة</span><input id="pwNew2" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label class="efield"><span>كلمة السر الجديدة</span><input id="pwNew" type="password" autocomplete="new-password" minlength="14" required></label>
+    <label class="efield"><span>تأكيد كلمة السر الجديدة</span><input id="pwNew2" type="password" autocomplete="new-password" minlength="14" required></label>
     <div class="authrow"><button class="btn btn-gold authbtn" type="submit" id="pwSave">حفظ كلمة السر</button><button class="btn btn-ghost" type="button" id="pwCancel">رجوع</button></div>
     <p id="pwMsg" class="autherr" hidden></p>
   </form>
@@ -56,6 +58,7 @@
 </header>
 
 <main>
+  <p id="dataNotice" role="status" class="note" hidden></p>
   <section id="tab-detail" class="tab-panel active"><div id="detailMain"></div><div id="detailDrill" hidden></div></section>
   <section id="tab-compare" class="tab-panel"><div id="compareMain"></div><div id="compareDrill" hidden></div></section>
   <section id="tab-plan" class="tab-panel"><div id="planMain"></div><div id="dayDetail" hidden></div></section>
@@ -74,10 +77,10 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="firebase-config.js"></script>
+<script src="firebase-config.js?v=login-2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=login-2"></script>
 </body>
 </html>
