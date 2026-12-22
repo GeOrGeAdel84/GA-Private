@@ -137,7 +137,7 @@ const state = {
   data: null, days: [], weeks: [], snaps: [], notes: [],
   user: null, db: null, live: false,
   period: 'today', metric: 'all', platforms: new Set(PLATFORMS.map(p => p.key)),
-  editing: {}, statusFilter: new Set()
+  editing: {}, statusFilter: new Set(), renders: {}
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -285,7 +285,8 @@ async function loadFirestore(quiet = false) {
     await mergeReadingsFile();
     fitPeriod();
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
-    state.live = true; state.ready = true; notice.hidden = true;
+    state.live = true; state.ready = true; notice.hidden = true; watchRenders();
+    refreshRenderState(); setInterval(refreshRenderState, 5000);
     pill.className = 'pill pill-on'; pill.textContent = T('online');
     renderAll(); route();
   } catch (e) {
@@ -750,6 +751,147 @@ function lockBanner(d, lk) {
   return '<div class="lockbanner ' + (lk.reason==='published'?'is-pub':'is-soon') + '"><span class="lockicon">'+LOCK_SVG+'</span><strong>'+txt+'</strong>'+when+'</div>';
 }
 
+/* ---------- فيديو اليوم ---------- */
+const dayDocId = n => 'day-' + String(n).padStart(2, '0');
+function currentRender(n) { return state.renders[dayDocId(n)] || null; }
+function watchRenders() {
+  if (!state.live || !state.db || state.renderUnsub) return;
+  try {
+    state.renderUnsub = state.db.collection('renders').onSnapshot(snap => {
+      let changed = false;
+      snap.forEach(doc => {
+        const prev = state.renders[doc.id];
+        const data = doc.data() || {};
+        if (!prev || prev.status !== data.status || prev.progress !== data.progress || prev.version !== data.version) changed = true;
+        state.renders[doc.id] = data;
+        if (data.status === 'done' && data.videoUrl) applyRender(data);
+        if (prev && prev.status !== 'done' && data.status === 'done') toast((LANG === 'en' ? 'The video is ready' : 'الفيديو جاهز') + (data.version ? ' · ' + (LANG === 'en' ? 'v' : 'نسخة ') + perfNum(data.version) : ''));
+      });
+      const m = (location.hash || '').match(/^#\/day\/(\d+)/);
+      if (m) paintRender(Number(m[1]));
+      if (changed) renderPlan();
+    }, () => {});
+  } catch (e) { /* realtime not available */ }
+}
+const RENDER_SHEET_ID = '1LjU_3beq0Y5Tfm5CxYGpAEJBzkko-RevPRxM0nBMLFc';
+const RENDER_JSON = '../renders.json';
+function mergeRenderRow(row) {
+  if (!row || !row.dayId) return;
+  const id = String(row.dayId);
+  const cur = state.renders[id] || {};
+  const v = Number(row.version) || 0;
+  const cv = Number(cur.version) || 0;
+  if (cv > v) return;
+  if (cv === v && cur.status === 'done' && row.status !== 'done') return;
+  const next = Object.assign({}, cur, row, { dayId: id, version: v, progress: Number(row.progress) || 0 });
+  if (row.renderedAt) next.renderedAt = { toMillis: () => Date.parse(row.renderedAt) || null };
+  if (next.day === undefined) next.day = Number(id.replace(/\D+/g, '')) || cur.day || 0;
+  state.renders[id] = next;
+}
+async function loadRenderBus() {
+  try {
+    const res = await fetch(RENDER_JSON + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return false;
+    const data = await res.json();
+    const rows = Array.isArray(data) ? data : (data.renders || []);
+    if (rows.length) rows.forEach(mergeRenderRow);
+    return true;
+  } catch (e) { return false; }
+}
+function loadRenderSheet() {
+  if (!RENDER_SHEET_ID) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const cb = 'renderSheetCb' + Date.now();
+    const el = document.createElement('script');
+    let done = false;
+    const finish = ok => { if (done) return; done = true; try { delete window[cb]; } catch (e) {} try { el.remove(); } catch (e) {} resolve(ok); };
+    window[cb] = payload => {
+      try {
+        const rows = (payload.table.rows || []).map(r => {
+          const cols = (payload.table.cols || []).map(c => c.label || '');
+          const obj = {};
+          cols.forEach((name, i) => { const cell = r.c && r.c[i]; obj[name] = cell ? (cell.v == null ? '' : cell.v) : ''; });
+          return obj;
+        });
+        rows.forEach(mergeRenderRow);
+      } catch (e) {}
+      finish(true);
+    };
+    el.src = 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&tqx=responseHandler:' + cb + '&sheet=renders&headers=1';
+    el.onerror = () => finish(false);
+    document.head.appendChild(el);
+    setTimeout(() => finish(false), 8000);
+  });
+}
+function refreshRenderState() {
+  const m = (location.hash || '').match(/^#\/day\/(\d+)/);
+  return Promise.all([loadRenderBus(), loadRenderSheet()]).then(() => {
+    if (m) paintRender(Number(m[1]));
+  });
+}
+
+async function applyRender(r) {
+  const n = Number(r.day); if (!n) return;
+  const d = state.days.find(x => x.day === n); if (!d) return;
+  const meta = (d.choices || {}).renderMeta || {};
+  if (Number(meta.version || 0) >= Number(r.version || 0)) return;
+  if (!state.live || lockInfo(d).locked) return;
+  const at = r.renderedAt && r.renderedAt.toMillis ? r.renderedAt.toMillis() : null;
+  const changes = {
+    videoUrl: r.videoUrl,
+    imageUrl: r.posterUrl || d.imageUrl || '',
+    choices: { ...(d.choices || {}), renderMeta: { version: Number(r.version) || 0, durationSec: Number(r.durationSec) || null, renderedAt: at, posterUrl: r.posterUrl || '' } },
+    history: [{ field: 'الفيديو', from: meta.version ? 'نسخة ' + meta.version : 'بدون', to: 'نسخة ' + (Number(r.version) || 1), at: new Date().toISOString() }, ...(d.history || [])].slice(0, 80)
+  };
+  try { await dayRef(n).update(changes); Object.assign(d, changes); renderPlan(); } catch (e) { /* rules or offline */ }
+}
+async function requestRender(n) {
+  const d = state.days.find(x => x.day === n); if (!d) return;
+  if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  const id = dayDocId(n);
+  const cur = state.renders[id] || {};
+  const version = Number(cur.version || 0) + 1;
+  const payload = {
+    dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
+    requestedAt: firebase.firestore.FieldValue.serverTimestamp(), startedAt: null, finishedAt: null, error: null,
+    videoUrl: null, posterUrl: null, durationSec: null, renderedAt: null,
+    script: { title: d.title, hook: hookText(d), hookWords: hookWords(d), narration: d.narration || '', cta: d.cta || '' }
+  };
+  try {
+    await state.db.collection('renders').doc(id).set(payload);
+    state.renders[id] = { ...payload, requestedAt: null };
+    paintRender(n);
+    toast(LANG === 'en' ? 'Request sent — rendering' : 'الطلب اتبعت — بنجهّز الفيديو');
+  } catch (e) {
+    toast(LANG === 'en' ? 'The request was not sent. Try again.' : 'الطلب مابعتش. جرّب تاني.');
+  }
+}
+function paintRender(n) {
+  const box = document.getElementById('renderPanel');
+  if (!box) return;
+  const d = state.days.find(x => x.day === n) || {};
+  const r = currentRender(n) || {};
+  const en = LANG === 'en';
+  const meta = (d.choices || {}).renderMeta || {};
+  const running = r.status === 'queued' || r.status === 'running';
+  const pct = Math.max(0, Math.min(100, Math.round(Number(r.progress) || 0)));
+  const video = (r.status === 'done' && r.videoUrl) ? r.videoUrl : (d.videoUrl || '');
+  const poster = (r.status === 'done' && r.posterUrl) ? r.posterUrl : (meta.posterUrl || posterFor(d) || '');
+  const locked = !state.live || lockInfo(d).locked;
+  const label = video ? (en ? 'Render again' : 'جهّز تاني') : (en ? 'Render the video' : 'جهّز الفيديو');
+  const v = Number(r.status === 'done' ? r.version : meta.version) || 0;
+  const dur = Number(r.status === 'done' ? r.durationSec : meta.durationSec) || 0;
+  const when = r.status === 'done' ? r.renderedAt : meta.renderedAt;
+  const whenMs = when && when.toMillis ? when.toMillis() : (typeof when === 'number' ? when : null);
+  box.innerHTML = `<h4>${en ? 'Today\u2019s video' : 'فيديو اليوم'}</h4>
+    ${running ? `<div class="rprog"><div class="rbar"><span style="width:${pct}%"></span></div><div class="rrow"><strong>${perfNum(pct)}%</strong><span class="muted small">${esc(r.message || (r.status === 'queued' ? (en ? 'Queued' : 'في الطابور') : (en ? 'Rendering' : 'بيتجهّز')))}</span></div></div>` : ''}
+    ${r.status === 'failed' ? `<p class="rerr">${en ? 'Render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>` : ''}
+    ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}"></div>` : ''}
+    ${video ? `<video class="rvideo" controls preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` : ''}
+    ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(dur) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}
+    <div class="dactions"><button class="btn ${video ? 'btn-solid' : 'btn-gold'}" type="button" data-render="${n}"${locked ? ' disabled' : ''}>${label}</button>${running ? `<span class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</span>` : ''}</div>`;
+}
+
 /* ---------- صفحة اليوم ---------- */
 function hookEditor(d, lk, DIS) {
   const words = hookWords(d);
@@ -807,6 +949,7 @@ function renderDay(n) {
         ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
       </div>
     </div>
+    <section class="glass col" style="margin-top:12px" id="renderPanel"></section>
     <div class="glass col" style="margin-top:12px">
       <h4>${T('clothes')}</h4>
       <div class="ctl-grid">
@@ -820,7 +963,6 @@ function renderDay(n) {
           ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3(d) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}"${DIS}>${statusLabel(k)}</button>`).join('')}</div></div>
       </div>
       ${lk.locked ? '' : !state.live ? '' : `<div class="dactions">
-        <button class="btn btn-gold" data-gen="${d.day}">${T('gen')}</button>
         <button class="btn btn-solid" data-pub="${d.day}">${T('pub')}</button>
       </div>`}
     </div>
@@ -832,6 +974,7 @@ function renderDay(n) {
         <div class="hist-vals"><span class="old">${esc(h.from || '—')}</span><span class="arrow">←</span><span class="new">${esc(h.to || '—')}</span></div>
         <div class="hist-time">${esc(timeLabel(h.at))}</div></div>`).join('')}</div>` : '<div class="na">'+T('noHistory')+'</div>'}
     </div>`;
+  paintRender(n);
 }
 
 /* ---------- drill downs ---------- */
@@ -971,8 +1114,9 @@ async function setHookColor(n, i, color) {
 
 /* ---------- أحداث ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color]');
+  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render]');
   if (!t) return;
+  if (t.dataset.render) { requestRender(Number(t.dataset.render)); return; }
   if (t.dataset.hw) {
     state.hookPick = { day: Number(t.dataset.hw), i: Number(t.dataset.hwI) };
     document.querySelectorAll('.hw-btn').forEach(b => b.classList.toggle('sel', b === t));
