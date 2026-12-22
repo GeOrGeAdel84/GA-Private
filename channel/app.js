@@ -9,9 +9,9 @@ const I18N = {
     today: 'النهاردة', week7: 'آخر ٧ أيام', month30: 'آخر ٣٠ يوم', allPeriod: 'كل الفترة',
     all: 'الكل', todayS: 'اليوم', weekS: 'الأسبوع', monthS: 'الشهر',
     followers: 'متابعين', followersT: 'المتابعون', followersSub: 'إجمالي المتابعين',
-    views: 'مشاهدات', likes: 'لايكات', comments: 'كومنتات', shares: 'شير',
+    views: 'مشاهدات', likes: 'إعجابات', comments: 'تعليقات', shares: 'مشاركات',
     viewsT: 'المشاهدات', likesT: 'الإعجابات', commentsT: 'التعليقات',
-    viewsSub: 'مقارنة مشمولة المنصات', likesSub: 'لايكات كل المنصات', commentsSub: 'كومنتات كل المنصات',
+    viewsSub: 'المشاهدات على المنصات المختارة', likesSub: 'إعجابات كل المنصات', commentsSub: 'تعليقات كل المنصات',
     engagement: 'التفاعل',
     total: 'الإجمالي', platform: 'المنصة', period: 'الفترة', metric: 'المؤشر',
     compareAll: 'مقارنة الكل', compareTable: 'جدول المقارنة', allNums: 'كل الأرقام من آخر قراءة',
@@ -20,18 +20,18 @@ const I18N = {
     published: 'تم النشر', approved: 'تمت الموافقة', pending: 'لم يتم التأكيد',
     extra: 'أيام إضافية', extraSub: 'أفكار بعد ال٣٠ يوم',
     back: '→ رجوع', backPlan: '→ رجوع للخطة', backCompare: '→ رجوع للمقارنة',
-    script: 'السكريبت والهوك', scriptHint: 'اضغط وعدّل، الحفظ تلقائي',
-    title: 'العنوان', hook: 'الهوك', problem: 'المشكلة', steps: 'الخطوات (سطر لكل خطوة)',
-    narration: 'الكلام اللي بيتقال', cta: 'CTA', image: 'الصورة', video: 'الفيديو',
+    script: 'نص الفيديو وبدايته', scriptHint: 'اضغط وعدّل، الحفظ تلقائي',
+    title: 'العنوان', hook: 'البداية', problem: 'المشكلة', steps: 'الخطوات (سطر لكل خطوة)',
+    narration: 'الكلام اللي بيتقال', cta: 'المطلوب من المشاهد', image: 'الصورة', video: 'الفيديو',
     imageUrl: 'رابط الصورة', videoUrl: 'رابط الفيديو', noImage: 'لسه مفيش صورة', noVideo: 'لسه مفيش فيديو',
-    clothes: 'اللبس والهوك', clothType: 'نوع اللبس', clothColor: 'لون اللبس', beard: 'اللحية',
+    clothes: 'اللبس والبداية', clothType: 'نوع اللبس', clothColor: 'لون اللبس', beard: 'اللحية',
     withBeard: 'بلحية', withoutBeard: 'بدون', status: 'الحالة',
-    gen: 'جهّز الطلب (Generate)', pub: 'اطلب النشر (Publish)',
-    history: 'هيستوري التعديلات', noHistory: 'لسه مفيش تعديلات مسجلة', edits: 'تعديل',
+    gen: 'اطلب تجهيز الفيديو', pub: 'اطلب النشر',
+    history: 'سجل التعديلات', noHistory: 'لسه مفيش تعديلات مسجلة', edits: 'تعديل',
     change: 'التغيير في الفترة', readings: 'القراءات', time: 'الوقت', perHour: 'القراءات بالساعة',
     noData: 'مفيش بيانات', noReads: 'مفيش قراءة',
-    saved: 'اتحفظ ✓', savedLocal: 'اتحفظ على الشاشة — الداتابيز لسه مقفولة',
-    savedDb: 'اتحفظ محلياً — الداتابيز مقفولة دلوقتي', reqSaved: 'الطلب اتسجل ✓', reqCopy: 'الطلب جاهز للنسخ',
+    saved: 'اتحفظ ✓', savedLocal: 'اتحفظ على الشاشة — قاعدة البيانات لسه مقفولة',
+    savedDb: 'اتحفظ محلياً — قاعدة البيانات مقفولة دلوقتي', reqSaved: 'الطلب اتسجل ✓', reqCopy: 'الطلب جاهز للنسخ',
     copied: 'اتنسخ ✓', copyFail: 'النسخ مش متاح', local: 'بيانات محلية', online: 'متصل بقاعدة البيانات',
     login: 'تسجيل الدخول',
     lockPub: 'منشور — التعديل مقفول',
@@ -60,7 +60,7 @@ const I18N = {
     back: '← Back', backPlan: '← Back to plan', backCompare: '← Back to comparison',
     script: 'Script & hook', scriptHint: 'Click and edit, saves automatically',
     title: 'Title', hook: 'Hook', problem: 'Problem', steps: 'Steps (one per line)',
-    narration: 'Narration', cta: 'CTA', image: 'Image', video: 'Video',
+    narration: 'Narration', cta: 'المطلوب من المشاهد', image: 'Image', video: 'Video',
     imageUrl: 'Image URL', videoUrl: 'Video URL', noImage: 'No image yet', noVideo: 'No video yet',
     clothes: 'Outfit & hook', clothType: 'Outfit type', clothColor: 'Outfit color', beard: 'Beard',
     withBeard: 'With beard', withoutBeard: 'Without', status: 'Status',
@@ -362,7 +362,7 @@ function renderDetail() {
 
   $('#detailMain').innerHTML = `
     <div class="page-head">
-      <div><h1>${T('perf')} <span class="h-en">Performance Dashboard</span></h1><p class="muted small">${T('lastRead')}: ${esc(latest.label || '—')} · ${T('perfSub')}</p></div>
+      <div><h1>${T('perf')}</h1><p class="muted small">${T('lastRead')}: ${esc(latest.label || '—')} · ${T('perfSub')}</p></div>
       <div class="filters">
         ${[['today',T('today')],['week',T('week7')],['month',T('month30')],['all',T('allPeriod')]].map(x => { const [k, l] = x; return `<button class="fbtn ${state.period === k ? 'active' : ''}" data-period="${k}">${l}</button>`; }).join('')}
       </div>
@@ -448,7 +448,7 @@ function renderCompare() {
   </section>`;
 
   $('#compareMain').innerHTML = `
-    <div class="page-head"><div><h1>${T('plat')} <span class="h-en">Platforms Dashboard</span></h1><p class="muted small">${LANG==='en'?'4 platforms · same identity':'٤ منصات · نفس الهوية'}</p></div></div>
+    <div class="page-head"><div><h1>${T('plat')}</h1><p class="muted small">${LANG==='en'?'4 platforms · same identity':'٤ منصات · نفس الهوية'}</p></div></div>
     <div class="glass panel">
       <div class="panel-row"><span class="panel-label">${T('platform')}</span>
         <div class="chips">${PLATFORMS.map(p => `<button class="chip-btn ${state.platforms.has(p.key) ? 'on' : ''}" style="--pc:${p.color}" data-pfilter="${p.key}">${pIcon(p)} ${pLabel(p)}</button>`).join('')}
@@ -498,7 +498,7 @@ function renderPlan() {
   }).join('');
 
   $('#planMain').innerHTML = `
-    <div class="page-head"><div><h1>${T('plan')} <span class="h-en">30-Day Plan</span></h1>
+    <div class="page-head"><div><h1>${T('plan')}</h1>
       <p class="muted small">${counts.published} ${T('published')} · ${counts.approved} ${T('approved')} · ${counts.pending} ${T('pending')}</p></div></div>
     <div class="legend">
       <span class="status3 st-pub">${T('published')}</span>
@@ -652,14 +652,14 @@ function renderVideoDrill(id, platform) {
         <div class="kpi-card"><div class="kpi-top">${T('shares')}</div><strong>${ar(last.shares)}</strong></div>
       </div>
       <div class="chart-wrap" style="height:150px"><canvas id="dv-${p.key}"></canvas></div>
-      <div class="table-wrap"><table class="ctable"><thead><tr><th>الوقت</th><th>مشاهدات</th><th>لايكات</th><th>كومنتات</th></tr></thead>
+      <div class="table-wrap"><table class="ctable"><thead><tr><th>الوقت</th><th>مشاهدات</th><th>إعجابات</th><th>تعليقات</th></tr></thead>
         <tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td>${ar(r.views)}</td><td>${ar(r.likes)}</td><td>${ar(r.comments)}</td></tr>`).join('')}</tbody></table></div>
     </div>`;
   }).join('');
 
   box.innerHTML = `<button class="btn btn-ghost" data-back="detail">${T('back')}</button>
     <div class="page-head" style="margin-top:10px"><h1>${esc(vid.label || id)}</h1><span class="muted small">${snaps.length} ${T('readings')}</span></div>
-    ${vid.day ? `<div class="dactions" style="margin-bottom:14px"><a class="btn btn-solid" href="#/day/${vid.day}">صفحة اليوم ${vid.day} (السكريبت والاختيارات)</a></div>` : ''}
+    ${vid.day ? `<div class="dactions" style="margin-bottom:14px"><a class="btn btn-solid" href="#/day/${vid.day}">صفحة اليوم ${vid.day} (نص الفيديو والاختيارات)</a></div>` : ''}
     ${cards}`;
 
   plats.forEach(p => {
@@ -846,7 +846,7 @@ $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const u = ($('#loginUser').value || '').trim().toLowerCase();
   const p = $('#loginPass').value || '';
-  if (u !== LOGIN_USER) { loginError('اليوزر نيم غلط'); return; }
+  if (u !== LOGIN_USER) { loginError('اسم المستخدم مش صحيح'); return; }
   $('#loginErr').hidden = true;
   $('#loginBtn').disabled = true;
   try {
