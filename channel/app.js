@@ -1,12 +1,98 @@
 /* فكرة وتطبيق — لوحة إدارة المنصات
    ٣ صفحات: داشبورد تفصيلي، مقارنة المنصات، خطة ٣٠ يوم. البيانات من data.json + Firestore لما يبقى متاح. */
+/* ---------- الترجمة ---------- */
+const I18N = {
+  ar: {
+    perf: 'لوحة الأداء', plat: 'لوحة المنصات', plan: 'خطة ٣٠ يوم',
+    tabPerf: 'لوحة الأداء', tabPlat: 'لوحة المنصات', tabPlan: 'خطة ٣٠ يوم',
+    perfSub: 'كل رقم بيفتح تفاصيله', lastRead: 'آخر قراءة',
+    today: 'النهاردة', week7: 'آخر ٧ أيام', month30: 'آخر ٣٠ يوم', allPeriod: 'كل الفترة',
+    all: 'الكل', todayS: 'اليوم', weekS: 'الأسبوع', monthS: 'الشهر',
+    followers: 'متابعين', followersT: 'المتابعون', followersSub: 'إجمالي المتابعين',
+    views: 'مشاهدات', likes: 'لايكات', comments: 'كومنتات', shares: 'شير',
+    viewsT: 'المشاهدات', likesT: 'الإعجابات', commentsT: 'التعليقات',
+    viewsSub: 'مقارنة مشمولة المنصات', likesSub: 'لايكات كل المنصات', commentsSub: 'كومنتات كل المنصات',
+    engagement: 'التفاعل',
+    total: 'الإجمالي', platform: 'المنصة', period: 'الفترة', metric: 'المؤشر',
+    compareAll: 'مقارنة الكل', compareTable: 'جدول المقارنة', allNums: 'كل الأرقام من آخر قراءة',
+    videos: 'الفيديوهات', viewsOverDay: 'المشاهدات على مدار اليوم', perPlatform: 'لكل منصة',
+    viewsPerVideo: 'المشاهدات لكل فيديو',
+    published: 'تم النشر', approved: 'تمت الموافقة', pending: 'لم يتم التأكيد',
+    extra: 'أيام إضافية', extraSub: 'أفكار بعد ال٣٠ يوم',
+    back: '→ رجوع', backPlan: '→ رجوع للخطة', backCompare: '→ رجوع للمقارنة',
+    script: 'السكريبت والهوك', scriptHint: 'اضغط وعدّل، الحفظ تلقائي',
+    title: 'العنوان', hook: 'الهوك', problem: 'المشكلة', steps: 'الخطوات (سطر لكل خطوة)',
+    narration: 'الكلام اللي بيتقال', cta: 'CTA', image: 'الصورة', video: 'الفيديو',
+    imageUrl: 'رابط الصورة', videoUrl: 'رابط الفيديو', noImage: 'لسه مفيش صورة', noVideo: 'لسه مفيش فيديو',
+    clothes: 'اللبس والهوك', clothType: 'نوع اللبس', clothColor: 'لون اللبس', beard: 'اللحية',
+    withBeard: 'بلحية', withoutBeard: 'بدون', status: 'الحالة',
+    gen: 'جهّز الطلب (Generate)', pub: 'اطلب النشر (Publish)',
+    history: 'هيستوري التعديلات', noHistory: 'لسه مفيش تعديلات مسجلة', edits: 'تعديل',
+    change: 'التغيير في الفترة', readings: 'القراءات', time: 'الوقت', perHour: 'القراءات بالساعة',
+    noData: 'مفيش بيانات', noReads: 'مفيش قراءة',
+    saved: 'اتحفظ ✓', savedLocal: 'اتحفظ على الشاشة — الداتابيز لسه مقفولة',
+    savedDb: 'اتحفظ محلياً — الداتابيز مقفولة دلوقتي', reqSaved: 'الطلب اتسجل ✓', reqCopy: 'الطلب جاهز للنسخ',
+    copied: 'اتنسخ ✓', copyFail: 'النسخ مش متاح', local: 'بيانات محلية', online: 'متصل بقاعدة البيانات',
+    login: 'تسجيل الدخول'
+  },
+  en: {
+    perf: 'Performance Dashboard', plat: 'Platforms Dashboard', plan: '30-Day Plan',
+    tabPerf: 'Performance', tabPlat: 'Platforms', tabPlan: 'Plan',
+    perfSub: 'Every number opens its details', lastRead: 'Last reading',
+    today: 'Today', week7: 'Last 7 days', month30: 'Last 30 days', allPeriod: 'All time',
+    all: 'All', todayS: 'Today', weekS: 'Week', monthS: 'Month',
+    followers: 'Followers', followersT: 'Followers', followersSub: 'Total followers',
+    views: 'Views', likes: 'Likes', comments: 'Comments', shares: 'Shares',
+    viewsT: 'Views', likesT: 'Likes', commentsT: 'Comments',
+    viewsSub: 'Across shown platforms', likesSub: 'Likes on all platforms', commentsSub: 'Comments on all platforms',
+    engagement: 'Engagement',
+    total: 'Total', platform: 'Platform', period: 'Period', metric: 'Metric',
+    compareAll: 'Compare all', compareTable: 'Comparison table', allNums: 'All numbers from the latest reading',
+    videos: 'Videos', viewsOverDay: 'Views through the day', perPlatform: 'Per platform',
+    viewsPerVideo: 'Views per video',
+    published: 'Published', approved: 'Approved', pending: 'Not confirmed',
+    extra: 'Extra days', extraSub: 'Ideas beyond day 30',
+    back: '← Back', backPlan: '← Back to plan', backCompare: '← Back to comparison',
+    script: 'Script & hook', scriptHint: 'Click and edit, saves automatically',
+    title: 'Title', hook: 'Hook', problem: 'Problem', steps: 'Steps (one per line)',
+    narration: 'Narration', cta: 'CTA', image: 'Image', video: 'Video',
+    imageUrl: 'Image URL', videoUrl: 'Video URL', noImage: 'No image yet', noVideo: 'No video yet',
+    clothes: 'Outfit & hook', clothType: 'Outfit type', clothColor: 'Outfit color', beard: 'Beard',
+    withBeard: 'With beard', withoutBeard: 'Without', status: 'Status',
+    gen: 'Generate request', pub: 'Request publish',
+    history: 'Edit history', noHistory: 'No edits yet', edits: 'edits',
+    change: 'Change in period', readings: 'Readings', time: 'Time', perHour: 'Hourly readings',
+    noData: 'No data', noReads: 'No reading',
+    saved: 'Saved ✓', savedLocal: 'Saved on screen — database is locked',
+    savedDb: 'Saved locally — database is locked', reqSaved: 'Request logged ✓', reqCopy: 'Request ready to copy',
+    copied: 'Copied ✓', copyFail: 'Copy not available', local: 'Local data', online: 'Connected to database',
+    login: 'Sign in'
+  }
+};
+let LANG = localStorage.getItem('ga-lang') || 'ar';
+function T(k) { return (I18N[LANG] && I18N[LANG][k]) || (I18N.ar[k] || k); }
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
+  document.body.classList.toggle('en', LANG === 'en');
+  const b = document.getElementById('langBtn'); if (b) b.textContent = LANG === 'en' ? 'ع' : 'EN';
+  const tabs = { detail: 'tabPerf', compare: 'tabPlat', plan: 'tabPlan' };
+  document.querySelectorAll('.tab').forEach(t => {
+    const k = tabs[t.dataset.tab]; if (!k) return;
+    const en = t.querySelector('.tab-en');
+    t.firstChild.nodeValue = T(k);
+    if (en) en.style.display = LANG === 'en' ? 'none' : '';
+  });
+}
+
 
 const PLATFORMS = [
-  { key: 'youtube',   label: 'يوتيوب',   color: '#ff3b3b' },
-  { key: 'facebook',  label: 'فيسبوك',   color: '#1877f2' },
-  { key: 'instagram', label: 'إنستجرام', color: '#e1306c' },
-  { key: 'tiktok',    label: 'تيك توك',  color: '#00f2ea' }
+  { key: 'youtube',   label: 'يوتيوب',   labelEn: 'YouTube',   color: '#ff3b3b' },
+  { key: 'facebook',  label: 'فيسبوك',   labelEn: 'Facebook',  color: '#1877f2' },
+  { key: 'instagram', label: 'إنستجرام', labelEn: 'Instagram', color: '#e1306c' },
+  { key: 'tiktok',    label: 'تيك توك',  labelEn: 'TikTok',    color: '#00f2ea' }
 ];
+function pLabel(p) { return (LANG === 'en' && p && p.labelEn) ? p.labelEn : (p ? p.label : ''); }
 const ICONS = {
   youtube: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 12s0-3.6-.46-5.33a2.78 2.78 0 0 0-1.95-1.96C18.86 4.25 12 4.25 12 4.25s-6.86 0-8.59.46A2.78 2.78 0 0 0 1.46 6.67C1 8.4 1 12 1 12s0 3.6.46 5.33a2.78 2.78 0 0 0 1.95 1.96c1.73.46 8.59.46 8.59.46s6.86 0 8.59-.46a2.78 2.78 0 0 0 1.95-1.96C23 15.6 23 12 23 12ZM9.75 15.5v-7l6 3.5-6 3.5Z"/></svg>',
   facebook: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.45 2.89h-2.33v6.99A10 10 0 0 0 22 12Z"/></svg>',
@@ -45,6 +131,7 @@ function dateLabel(iso) { if (!iso) return ''; const d = new Date(iso + 'T12:00:
 function status3(d) { if (d.status === 'published') return 'published'; if (['approved', 'scheduled', 'ready'].includes(d.status)) return 'approved'; return 'pending'; }
 function timeLabel(iso) { try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return iso; } }
 function pIcon(p, size) { return `<span class="picon" style="--pc:${p.color};${size ? 'width:' + size + 'px;height:' + size + 'px' : ''}">${ICONS[p.key]}</span>`; }
+
 
 /* ---------- boot ---------- */
 async function boot() {
@@ -147,9 +234,9 @@ function renderDetail() {
 
   const kpis = shown.map(p => `
     <button class="kpi-card drillable" data-drill="followers:${p.key}">
-      <div class="kpi-top">${pIcon(p)}<span>${p.label}</span></div>
+      <div class="kpi-top">${pIcon(p)}<span>${pLabel(p)}</span></div>
       <strong>${ar(f[p.key])}</strong>
-      <span class="kpi-sub">متابعين · اضغط للتفاصيل</span>
+      <span class="kpi-sub">${T('followers')}</span>
     </button>`).join('');
 
   const vids = latest.videos || [];
@@ -158,11 +245,11 @@ function renderDetail() {
       const m = ((v.platforms || {})[p.key]) || {};
       const none = m.views == null && m.likes == null && m.comments == null;
       return `<div class="plat drillable" data-drill="video:${v.id}:${p.key}">
-        <div class="pn">${pIcon(p)}<span>${p.label}</span></div>
-        ${none ? `<div class="na">${esc(m.note || 'مفيش قراءة')}</div>` : `
-          <div class="row"><span>مشاهدات</span><b>${ar(m.views)}</b></div>
-          <div class="row"><span>لايكات</span><b>${ar(m.likes)}</b></div>
-          <div class="row"><span>كومنتات</span><b>${ar(m.comments)}</b></div>`}
+        <div class="pn">${pIcon(p)}<span>${pLabel(p)}</span></div>
+        ${none ? `<div class="na">${esc(m.note || T('noReads'))}</div>` : `
+          <div class="row"><span>${T('views')}</span><b>${ar(m.views)}</b></div>
+          <div class="row"><span>${T('likes')}</span><b>${ar(m.likes)}</b></div>
+          <div class="row"><span>${T('comments')}</span><b>${ar(m.comments)}</b></div>`}
       </div>`;
     }).join('');
     return `<article class="glass vcard">
@@ -176,29 +263,29 @@ function renderDetail() {
 
   $('#detailMain').innerHTML = `
     <div class="page-head">
-      <div><h1>الداشبورد التفصيلي</h1><p class="muted small">آخر قراءة: ${esc(latest.label || '—')} · كل رقم بيفتح تفاصيله</p></div>
+      <div><h1>${T('perf')} <span class="h-en">Performance Dashboard</span></h1><p class="muted small">${T('lastRead')}: ${esc(latest.label || '—')} · ${T('perfSub')}</p></div>
       <div class="filters">
-        ${['today:النهاردة','week:آخر ٧ أيام','month:آخر ٣٠ يوم','all:كل الفترة'].map(x => { const [k, l] = x.split(':'); return `<button class="fbtn ${state.period === k ? 'active' : ''}" data-period="${k}">${l}</button>`; }).join('')}
+        ${[['today',T('today')],['week',T('week7')],['month',T('month30')],['all',T('allPeriod')]].map(x => { const [k, l] = x; return `<button class="fbtn ${state.period === k ? 'active' : ''}" data-period="${k}">${l}</button>`; }).join('')}
       </div>
     </div>
-    <div class="pfilters">${PLATFORMS.map(p => `<button class="pfilter ${state.platforms.has(p.key) ? 'active' : ''}" style="--pc:${p.color}" data-pfilter="${p.key}" title="${p.label}">${ICONS[p.key]}</button>`).join('')}
+    <div class="pfilters">${PLATFORMS.map(p => `<button class="pfilter ${state.platforms.has(p.key) ? 'active' : ''}" style="--pc:${p.color}" data-pfilter="${p.key}" title="${pLabel(p)}">${ICONS[p.key]}</button>`).join('')}
       <button class="pfilter pfilter-all" data-pfilter="all">الكل</button></div>
     <div class="kpi-grid">${kpis}</div>
-    <div class="glass chart-card"><div class="chart-head"><h3>المشاهدات على مدار اليوم</h3><span class="muted small">لكل منصة</span></div>
+    <div class="glass chart-card"><div class="chart-head"><h3>${T('viewsOverDay')}</h3><span class="muted small">${T('perPlatform')}</span></div>
       <div class="chart-wrap"><canvas id="chartViewsTime"></canvas></div></div>
-    <div class="glass chart-card"><div class="chart-head"><h3>المشاهدات لكل فيديو</h3><span class="muted small">آخر قراءة</span></div>
+    <div class="glass chart-card"><div class="chart-head"><h3>${T('viewsPerVideo')}</h3><span class="muted small">${T('lastRead')}</span></div>
       <div class="chart-wrap"><canvas id="chartViewsVideo"></canvas></div></div>
-    <h2 class="sec-title">الفيديوهات</h2>
-    <div class="videos">${videoCards || '<div class="note">مفيش بيانات فيديوهات.</div>'}</div>
+    <h2 class="sec-title">${T('videos')}</h2>
+    <div class="videos">${videoCards || '<div class="note">'+T('noData')+'</div>'}</div>
     <div class="notes">${state.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}</div>`;
 
   drawChart('chartViewsTime', snaps.map(s => s.label || ''), shown.map(p => ({
-    label: p.label, borderColor: p.color, backgroundColor: p.color + '22',
+    label: pLabel(p), borderColor: p.color, backgroundColor: p.color + '22',
     data: snaps.map(s => sumViews(s, p.key)), tension: .35, pointRadius: 3, borderWidth: 2, spanGaps: true
   })), { legend: shown.length > 1 });
 
   drawChart('chartViewsVideo', vids.map(v => v.label), shown.map(p => ({
-    label: p.label, backgroundColor: p.color + 'cc',
+    label: pLabel(p), backgroundColor: p.color + 'cc',
     data: vids.map(v => (((v.platforms || {})[p.key]) || {}).views || 0)
   })), { bar: true, legend: shown.length > 1 });
 }
@@ -229,13 +316,13 @@ function barCard(title, sub, key, icon, totals) {
   const rows = shown.map(p => {
     const v = totals[p.key][key] || 0;
     return `<div class="bar-row drillable" data-drill="followers:${p.key}">
-      <div class="bar-top"><span class="bar-label">${pIcon(p)} ${p.label}</span><span class="bar-val">${ar(v)} <em>${pct(v, total)}%</em></span></div>
+      <div class="bar-top"><span class="bar-label">${pIcon(p)} ${pLabel(p)}</span><span class="bar-val">${ar(v)} <em>${pct(v, total)}%</em></span></div>
       <div class="bar-track"><div class="bar-fill" style="width:${pct(v, total)}%;background:${p.color}"></div></div>
     </div>`;
   }).join('');
   return `<section class="glass stat-card">
     <header class="stat-head"><div><h3>${title}</h3><p class="muted small">${sub}</p></div><div class="stat-icon">${icon}</div></header>
-    <div class="stat-total"><span>الإجمالي</span><strong>${ar(total)}</strong></div>
+    <div class="stat-total"><span>${T('total')}</span><strong>${ar(total)}</strong></div>
     <div class="bars">${rows}</div>
   </section>`;
 }
@@ -244,35 +331,35 @@ function renderCompare() {
   const totals = compareTotals();
   const shown = shownPlatforms();
   const metrics = [
-    { k: 'views', t: 'المشاهدات', s: 'مقارنة مشمولة المنصات', icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f5c542" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>' },
-    { k: 'followers', t: 'المتابعون', s: 'إجمالي المتابعين', icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f5c542" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M2 20c0-3.3 3.1-5 7-5s7 1.7 7 5"/><circle cx="17.5" cy="9" r="2.4"/><path d="M17 15c2.8 0 5 1.3 5 4"/></svg>' },
-    { k: 'likes', t: 'الإعجابات', s: 'لايكات كل المنصات', icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="#f5c542"><path d="M12 21s-8-4.9-8-10.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 3.6C20 16.1 12 21 12 21Z"/></svg>' },
-    { k: 'comments', t: 'التعليقات', s: 'كومنتات كل المنصات', icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f5c542" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z"/></svg>' }
+    { k: 'views', t: T('viewsT'), s: T('viewsSub'), icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f5c542" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>' },
+    { k: 'followers', t: T('followersT'), s: T('followersSub'), icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f5c542" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M2 20c0-3.3 3.1-5 7-5s7 1.7 7 5"/><circle cx="17.5" cy="9" r="2.4"/><path d="M17 15c2.8 0 5 1.3 5 4"/></svg>' },
+    { k: 'likes', t: T('likesT'), s: T('likesSub'), icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="#f5c542"><path d="M12 21s-8-4.9-8-10.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 3.6C20 16.1 12 21 12 21Z"/></svg>' },
+    { k: 'comments', t: T('commentsT'), s: T('commentsSub'), icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f5c542" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z"/></svg>' }
   ];
   const active = state.metric === 'all' ? metrics : metrics.filter(m => m.k === state.metric);
 
   const table = `<section class="glass">
-    <header class="stat-head"><div><h3>جدول المقارنة</h3><p class="muted small">كل الأرقام من آخر قراءة</p></div></header>
+    <header class="stat-head"><div><h3>${T('compareTable')}</h3><p class="muted small">${T('allNums')}</p></div></header>
     <div class="table-wrap"><table class="ctable">
-      <thead><tr><th>المنصة</th><th>مشاهدات</th><th>لايكات</th><th>كومنتات</th><th>شير</th><th>متابعين</th></tr></thead>
+      <thead><tr><th>${T('platform')}</th><th>${T('views')}</th><th>${T('likes')}</th><th>${T('comments')}</th><th>${T('shares')}</th><th>${T('followers')}</th></tr></thead>
       <tbody>${shown.map(p => { const t = totals[p.key]; return `<tr class="drillable" data-drill="followers:${p.key}">
-        <td class="pcell">${pIcon(p)} ${p.label}</td>
+        <td class="pcell">${pIcon(p)} ${pLabel(p)}</td>
         <td>${ar(t.views)}</td><td>${ar(t.likes)}</td><td>${ar(t.comments)}</td><td>${ar(t.shares)}</td><td>${ar(t.followers)}</td></tr>`; }).join('')}
       </tbody></table></div>
   </section>`;
 
   $('#compareMain').innerHTML = `
-    <div class="page-head"><div><h1>مقارنة المنصات</h1><p class="muted small">٤ منصات · نفس الهوية</p></div></div>
+    <div class="page-head"><div><h1>${T('plat')} <span class="h-en">Platforms Dashboard</span></h1><p class="muted small">${LANG==='en'?'4 platforms · same identity':'٤ منصات · نفس الهوية'}</p></div></div>
     <div class="glass panel">
-      <div class="panel-row"><span class="panel-label">🎯 المنصة</span>
-        <div class="chips">${PLATFORMS.map(p => `<button class="chip-btn ${state.platforms.has(p.key) ? 'on' : ''}" style="--pc:${p.color}" data-pfilter="${p.key}">${pIcon(p)} ${p.label}</button>`).join('')}
-        <button class="chip-btn all ${state.platforms.size === PLATFORMS.length ? 'on' : ''}" data-pfilter="all">مقارنة الكل</button></div>
+      <div class="panel-row"><span class="panel-label">${T('platform')}</span>
+        <div class="chips">${PLATFORMS.map(p => `<button class="chip-btn ${state.platforms.has(p.key) ? 'on' : ''}" style="--pc:${p.color}" data-pfilter="${p.key}">${pIcon(p)} ${pLabel(p)}</button>`).join('')}
+        <button class="chip-btn all ${state.platforms.size === PLATFORMS.length ? 'on' : ''}" data-pfilter="all">${T('compareAll')}</button></div>
       </div>
-      <div class="panel-row"><span class="panel-label">📅 الفترة</span>
-        <div class="chips">${['today:اليوم','week:الأسبوع','month:الشهر'].map(x => { const [k, l] = x.split(':'); return `<button class="chip-btn ${state.period === k ? 'on' : ''}" data-period="${k}">${l}</button>`; }).join('')}</div>
+      <div class="panel-row"><span class="panel-label">${T('period')}</span>
+        <div class="chips">${[['today',T('todayS')],['week',T('weekS')],['month',T('monthS')]].map(x => { const [k, l] = x; return `<button class="chip-btn ${state.period === k ? 'on' : ''}" data-period="${k}">${l}</button>`; }).join('')}</div>
       </div>
-      <div class="panel-row"><span class="panel-label">📊 المؤشر</span>
-        <div class="chips">${[['all', 'الكل'], ['views', 'المشاهدات'], ['followers', 'المتابعون'], ['engagement', 'التفاعل']].map(([k, l]) => `<button class="chip-btn ${state.metric === k ? 'on' : ''}" data-metric="${k}">${l}</button>`).join('')}</div>
+      <div class="panel-row"><span class="panel-label">${T('metric')}</span>
+        <div class="chips">${[['all', T('all')], ['views', T('viewsT')], ['followers', T('followersT')], ['engagement', LANG==='en'?'Engagement':'التفاعل']].map(([k, l]) => `<button class="chip-btn ${state.metric === k ? 'on' : ''}" data-metric="${k}">${l}</button>`).join('')}</div>
       </div>
     </div>
     <div class="stats-grid">${active.map(m => barCard(m.t, m.s, m.k, m.icon, totals)).join('')}</div>
@@ -289,15 +376,17 @@ function renderPlan() {
   const card = d => {
     const st = STATUS3[status3(d)];
     const p = PLATFORMS.find(x => x.label === d.platform) || null;
+    const hook = (d.choices || {}).hook || d.hook || '';
     return `<button class="day-card glass" data-day="${d.day}">
       <div class="poster">${d.imageUrl ? `<img src="${esc(d.imageUrl)}" alt="بوستر اليوم ${d.day}" loading="lazy">` : `<span class="poster-ph">${d.day}</span>`}
         <span class="day-num">${d.day}</span>
+        ${hook ? `<span class="poster-hook">${esc(hook)}</span>` : ''}
       </div>
       <div class="day-meta">
         <h4>${esc(d.title)}</h4>
-        <div class="day-sub">${p ? pIcon(p) + ' ' + p.label : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
-        <span class="status3 ${st.cls}">${st.label}</span>
+        <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
+      <span class="status3 ${st.cls}">${st.label}</span>
     </button>`;
   };
 
@@ -309,15 +398,15 @@ function renderPlan() {
   }).join('');
 
   $('#planMain').innerHTML = `
-    <div class="page-head"><div><h1>خطة ٣٠ يوم</h1>
-      <p class="muted small">${counts.published} تم النشر · ${counts.approved} تمت الموافقة · ${counts.pending} لم يتم التأكيد</p></div></div>
+    <div class="page-head"><div><h1>${T('plan')} <span class="h-en">30-Day Plan</span></h1>
+      <p class="muted small">${counts.published} ${T('published')} · ${counts.approved} ${T('approved')} · ${counts.pending} ${T('pending')}</p></div></div>
     <div class="legend">
-      <span class="status3 st-pub">تم النشر</span>
-      <span class="status3 st-app">تمت الموافقة</span>
-      <span class="status3 st-pend">لم يتم التأكيد</span>
+      <span class="status3 st-pub">${T('published')}</span>
+      <span class="status3 st-app">${T('approved')}</span>
+      <span class="status3 st-pend">${T('pending')}</span>
     </div>
     ${weeksHtml}
-    ${extra.length ? `<div class="week"><div class="week-head"><h3>أيام إضافية</h3><span class="muted small">أفكار بعد ال٣٠ يوم</span></div>
+    ${extra.length ? `<div class="week"><div class="week-head"><h3>${T('extra')}</h3><span class="muted small">${T('extraSub')}</span></div>
       <div class="day-grid">${extra.map(card).join('')}</div></div>` : ''}`;
 }
 
@@ -335,51 +424,51 @@ function renderDay(n) {
         : `<input data-edit="${d.day}" data-field="${name}" data-label="${label}" value="${esc(value)}">`}</label>`;
 
   box.innerHTML = `
-    <button class="btn btn-ghost" data-back="plan">→ رجوع للخطة</button>
-    <div class="page-head" style="margin-top:10px"><div><h1>يوم ${d.day} — ${esc(d.title)}</h1>
+    <button class="btn btn-ghost" data-back="plan">${T('backPlan')}</button>
+    <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p></div>
       <span class="status3 ${st.cls}">${st.label}</span></div>
     <div class="day-cols">
       <div class="glass col">
-        <h4>السكريبت والهوك <span class="hint">اضغط وعدّل، الحفظ تلقائي</span></h4>
-        ${field('العنوان', 'title', d.title)}
-        ${field('الهوك', 'hook', ch.hook || d.hook || '')}
-        ${field('المشكلة', 'problem', d.problem || '', { area: true, rows: 2 })}
-        ${field('الخطوات (سطر لكل خطوة)', 'steps', (d.steps || []).join('\n'), { area: true, rows: 4 })}
-        ${field('الكلام اللي بيتقال', 'narration', d.narration || '', { area: true, rows: 6 })}
-        ${field('CTA', 'cta', d.cta || '')}
+        <h4>${T('script')} <span class="hint">${T('scriptHint')}</span></h4>
+        ${field(T('title'), 'title', d.title)}
+        ${field(T('hook'), 'hook', ch.hook || d.hook || '')}
+        ${field(T('problem'), 'problem', d.problem || '', { area: true, rows: 2 })}
+        ${field(T('steps'), 'steps', (d.steps || []).join('\n'), { area: true, rows: 4 })}
+        ${field(T('narration'), 'narration', d.narration || '', { area: true, rows: 6 })}
+        ${field(T('cta'), 'cta', d.cta || '')}
       </div>
       <div class="glass col">
-        <h4>الصورة</h4>
-        <div class="poster big">${d.imageUrl ? `<img src="${esc(d.imageUrl)}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">لسه مفيش صورة</span>'}</div>
-        ${field('رابط الصورة', 'imageUrl', d.imageUrl || '')}
-        <h4 style="margin-top:14px">الفيديو</h4>
-        <div class="poster big">${d.videoUrl ? `<img src="${esc(d.videoUrl)}" alt="فيديو اليوم ${d.day}">` : '<span class="poster-ph">لسه مفيش فيديو</span>'}</div>
-        ${field('رابط الفيديو', 'videoUrl', d.videoUrl || '')}
+        <h4>${T('image')}</h4>
+        <div class="poster big">${d.imageUrl ? `<img src="${esc(d.imageUrl)}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">'+T('noImage')+'</span>'}</div>
+        ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
+        <h4 style="margin-top:14px">${T('video')}</h4>
+        <div class="poster big">${d.videoUrl ? `<img src="${esc(d.videoUrl)}" alt="فيديو اليوم ${d.day}">` : '<span class="poster-ph">'+T('noVideo')+'</span>'}</div>
+        ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
       </div>
     </div>
     <div class="glass col" style="margin-top:12px">
-      <h4>اللبس والهوك</h4>
+      <h4>${T('clothes')}</h4>
       <div class="ctl-grid">
-        <div class="ctl"><label>نوع اللبس</label><div class="seg">${CLOTHES.map(t => `<button class="seg-btn ${(ch.shirtType || '') === t ? 'on' : ''}" data-type="${d.day}" data-val="${t}">${t}</button>`).join('')}</div></div>
-        <div class="ctl"><label>لون اللبس</label><div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${ch.shirtColor === c.hex ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"></button>`).join('')}</div></div>
-        <div class="ctl"><label>اللحية</label><div class="seg">
-          <button class="seg-btn ${ch.beard !== false ? 'on' : ''}" data-beard="${d.day}" data-val="1">بلحية</button>
-          <button class="seg-btn ${ch.beard === false ? 'on' : ''}" data-beard="${d.day}" data-val="0">بدون</button></div></div>
-        <div class="ctl"><label>الحالة</label><div class="seg">
+        <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => `<button class="seg-btn ${(ch.shirtType || '') === t ? 'on' : ''}" data-type="${d.day}" data-val="${t}">${t}</button>`).join('')}</div></div>
+        <div class="ctl"><label>${T('clothColor')}</label><div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${ch.shirtColor === c.hex ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"></button>`).join('')}</div></div>
+        <div class="ctl"><label>${T('beard')}</label><div class="seg">
+          <button class="seg-btn ${ch.beard !== false ? 'on' : ''}" data-beard="${d.day}" data-val="1">${T('withBeard')}</button>
+          <button class="seg-btn ${ch.beard === false ? 'on' : ''}" data-beard="${d.day}" data-val="0">${T('withoutBeard')}</button></div></div>
+        <div class="ctl"><label>${T('status')}</label><div class="seg">
           ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3(d) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}">${v.label}</button>`).join('')}</div></div>
       </div>
       <div class="dactions">
-        <button class="btn btn-gold" data-gen="${d.day}">جهّز الطلب (Generate)</button>
-        <button class="btn btn-solid" data-pub="${d.day}">اطلب النشر (Publish)</button>
+        <button class="btn btn-gold" data-gen="${d.day}">${T('gen')}</button>
+        <button class="btn btn-solid" data-pub="${d.day}">${T('pub')}</button>
       </div>
     </div>
     <div class="glass col" style="margin-top:12px">
-      <h4>هيستوري التعديلات <span class="hint">${hist.length} تعديل</span></h4>
+      <h4>${T('history')} <span class="hint">${hist.length} ${T('edits')}</span></h4>
       ${hist.length ? `<div class="hist">${hist.map(h => `<div class="hist-row">
         <div class="hist-field">${esc(h.field)}</div>
         <div class="hist-vals"><span class="old">${esc(h.from || '—')}</span><span class="arrow">←</span><span class="new">${esc(h.to || '—')}</span></div>
-        <div class="hist-time">${esc(timeLabel(h.at))}</div></div>`).join('')}</div>` : '<div class="na">لسه مفيش تعديلات مسجلة.</div>'}
+        <div class="hist-time">${esc(timeLabel(h.at))}</div></div>`).join('')}</div>` : '<div class="na">'+T('noHistory')+'</div>'}
     </div>`;
 }
 
@@ -400,12 +489,12 @@ function renderVideoDrill(id, platform) {
     });
     const last = rows.filter(r => r.views != null).slice(-1)[0] || {};
     return `<div class="glass col" style="margin-bottom:12px">
-      <h4>${pIcon(p)} ${p.label}</h4>
+      <h4>${pIcon(p)} ${pLabel(p)}</h4>
       <div class="kpi-grid tight">
-        <div class="kpi-card"><div class="kpi-top">مشاهدات</div><strong>${ar(last.views)}</strong></div>
-        <div class="kpi-card"><div class="kpi-top">لايكات</div><strong>${ar(last.likes)}</strong></div>
-        <div class="kpi-card"><div class="kpi-top">كومنتات</div><strong>${ar(last.comments)}</strong></div>
-        <div class="kpi-card"><div class="kpi-top">شير</div><strong>${ar(last.shares)}</strong></div>
+        <div class="kpi-card"><div class="kpi-top">${T('views')}</div><strong>${ar(last.views)}</strong></div>
+        <div class="kpi-card"><div class="kpi-top">${T('likes')}</div><strong>${ar(last.likes)}</strong></div>
+        <div class="kpi-card"><div class="kpi-top">${T('comments')}</div><strong>${ar(last.comments)}</strong></div>
+        <div class="kpi-card"><div class="kpi-top">${T('shares')}</div><strong>${ar(last.shares)}</strong></div>
       </div>
       <div class="chart-wrap" style="height:150px"><canvas id="dv-${p.key}"></canvas></div>
       <div class="table-wrap"><table class="ctable"><thead><tr><th>الوقت</th><th>مشاهدات</th><th>لايكات</th><th>كومنتات</th></tr></thead>
@@ -413,8 +502,8 @@ function renderVideoDrill(id, platform) {
     </div>`;
   }).join('');
 
-  box.innerHTML = `<button class="btn btn-ghost" data-back="detail">→ رجوع</button>
-    <div class="page-head" style="margin-top:10px"><h1>${esc(vid.label || id)}</h1><span class="muted small">${snaps.length} قراءة</span></div>
+  box.innerHTML = `<button class="btn btn-ghost" data-back="detail">${T('back')}</button>
+    <div class="page-head" style="margin-top:10px"><h1>${esc(vid.label || id)}</h1><span class="muted small">${snaps.length} ${T('readings')}</span></div>
     ${vid.day ? `<div class="dactions" style="margin-bottom:14px"><a class="btn btn-solid" href="#/day/${vid.day}">صفحة اليوم ${vid.day} (السكريبت والاختيارات)</a></div>` : ''}
     ${cards}`;
 
@@ -437,17 +526,17 @@ function renderFollowerDrill(key) {
   const first = rows.length ? rows[0].v : null;
   $('#compareMain').hidden = true;
   const box = $('#compareDrill'); box.hidden = false;
-  box.innerHTML = `<button class="btn btn-ghost" data-back="compare">→ رجوع للمقارنة</button>
-    <div class="page-head" style="margin-top:10px"><h1>${pIcon(p)} ${p.label}</h1><span class="muted small">${rows.length} قراءة</span></div>
+  box.innerHTML = `<button class="btn btn-ghost" data-back="compare">${T('backCompare')}</button>
+    <div class="page-head" style="margin-top:10px"><h1>${pIcon(p)} ${pLabel(p)}</h1><span class="muted small">${rows.length} ${T('readings')}</span></div>
     <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-top">آخر قراءة</div><strong>${ar(last)}</strong></div>
-      <div class="kpi-card"><div class="kpi-top">التغيير في الفترة</div><strong>${last != null && first != null ? (last - first > 0 ? '+' : '') + ar(last - first) : '—'}</strong></div>
+      <div class="kpi-card"><div class="kpi-top">${T('lastRead')}</div><strong>${ar(last)}</strong></div>
+      <div class="kpi-card"><div class="kpi-top">${T('change')}</div><strong>${last != null && first != null ? (last - first > 0 ? '+' : '') + ar(last - first) : '—'}</strong></div>
     </div>
-    <div class="glass chart-card"><div class="chart-head"><h3>${p.label} مع الوقت</h3></div><div class="chart-wrap"><canvas id="chartFollow"></canvas></div></div>
-    <div class="glass col"><h4>القراءات</h4><div class="table-wrap"><table class="ctable"><thead><tr><th>الوقت</th><th>متابعين</th></tr></thead>
+    <div class="glass chart-card"><div class="chart-head"><h3>${pLabel(p)} مع الوقت</h3></div><div class="chart-wrap"><canvas id="chartFollow"></canvas></div></div>
+    <div class="glass col"><h4>${T('readings')}</h4><div class="table-wrap"><table class="ctable"><thead><tr><th>الوقت</th><th>متابعين</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td>${ar(r.v)}</td></tr>`).join('')}</tbody></table></div></div>`;
   drawChart('chartFollow', rows.map(r => r.label), [{
-    label: p.label, borderColor: p.color, backgroundColor: p.color + '22',
+    label: pLabel(p), borderColor: p.color, backgroundColor: p.color + '22',
     data: rows.map(r => r.v), tension: .35, pointRadius: 3, borderWidth: 2, spanGaps: true
   }], {});
 }
@@ -475,9 +564,9 @@ function saveDay(d, quiet) {
   if (state.db && state.user) {
     const { id, ...rest } = d;
     state.db.collection('days').doc('day-' + String(d.day).padStart(2, '0')).set(rest, { merge: true })
-      .then(() => { if (!quiet) toast('اتحفظ ✓'); })
-      .catch(e => { console.warn(e); toast('اتحفظ محلياً — الداتابيز مقفولة دلوقتي'); });
-  } else if (!quiet) { toast('اتحفظ على الشاشة — الداتابيز لسه مقفولة'); }
+      .then(() => { if (!quiet) toast(T('saved')); })
+      .catch(e => { console.warn(e); toast(T('savedDb')); });
+  } else if (!quiet) { toast(T('savedLocal')); }
 }
 function patchDay(d, field, value, label) {
   const before = d[field];
@@ -524,13 +613,13 @@ document.addEventListener('click', e => {
     $('#modalHint').textContent = 'النشر والتوليد بينفذهم Instinct. الطلب بيتسجل والنتيجة بترجع على نفس اليوم.';
     $('#modalBody').textContent = JSON.stringify(payload, null, 2);
     $('#modal').hidden = false;
-    $('#modalCopy').onclick = () => navigator.clipboard.writeText(JSON.stringify(payload, null, 2)).then(() => toast('اتنسخ ✓'), () => toast('النسخ مش متاح'));
+    $('#modalCopy').onclick = () => navigator.clipboard.writeText(JSON.stringify(payload, null, 2)).then(() => toast(T('copied')), () => toast(T('copyFail')));
     $('#modalSend').onclick = () => {
       if (state.db && state.user) {
         state.db.collection('requests').add(Object.assign({ status: 'pending', createdAt: new Date().toISOString() }, payload))
-          .then(() => { $('#modal').hidden = true; toast('الطلب اتسجل ✓'); })
-          .catch(() => { $('#modal').hidden = true; toast('الطلب جاهز للنسخ — الداتابيز مقفولة'); });
-      } else { $('#modal').hidden = true; toast('الطلب جاهز للنسخ — انسخه وابعته'); }
+          .then(() => { $('#modal').hidden = true; toast(T('reqSaved')); })
+          .catch(() => { $('#modal').hidden = true; toast(T('reqCopy')); });
+      } else { $('#modal').hidden = true; toast(T('reqCopy')); }
     };
     return;
   }
@@ -546,9 +635,27 @@ document.addEventListener('change', e => {
 });
 
 $$('.tab').forEach(t => t.addEventListener('click', () => { location.hash = '#/' + t.dataset.tab; }));
+(function initTheme(){
+  const saved = localStorage.getItem('ga-theme') || 'dark';
+  document.body.classList.toggle('light', saved === 'light');
+
+})();
+$('#langBtn').onclick = () => {
+  LANG = LANG === 'ar' ? 'en' : 'ar';
+  localStorage.setItem('ga-lang', LANG);
+  applyLang(); renderAll();
+};
+$('#themeBtn').onclick = () => {
+  const light = !document.body.classList.contains('light');
+  document.body.classList.toggle('light', light);
+  localStorage.setItem('ga-theme', light ? 'light' : 'dark');
+
+  renderDetail(); renderCompare();
+};
 $('#modalClose').onclick = () => $('#modal').hidden = true;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').hidden = true; });
 $('#authBtn').onclick = () => { if (state.db) firebase.auth().signInAnonymously().catch(() => toast('تسجيل الدخول مش متاح')); };
 window.addEventListener('hashchange', route);
 
+applyLang();
 boot();
