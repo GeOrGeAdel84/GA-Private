@@ -209,6 +209,7 @@ function boot() {
         if (needsPasswordChange) { showPasswordForm(true); return; }
         $('#authGate').hidden = true; $('#appShell').hidden = false;
         await loadFirestore();
+        if (state.live) { canRefreshNow._last = Date.now(); await importReadings(true); }
       } catch (e) {
         await auth.signOut();
         loginError('مقدرناش نأكد حالة الحساب. جرّب تاني.');
@@ -244,14 +245,16 @@ async function migratePrivateSeed(database) {
   return true;
 }
 
-async function loadFirestore() {
+async function loadFirestore(quiet = false) {
   const user = state.user;
   if (!user || needsPasswordChange) return;
   const pill = $('#syncPill');
   const notice = $('#dataNotice');
-  notice.hidden = false;
-  notice.textContent = LANG === 'en' ? 'Loading dashboard data…' : 'بنحمّل بيانات اللوحة…';
-  pill.className = 'pill pill-warn'; pill.textContent = LANG === 'en' ? 'Connecting' : 'جاري الاتصال';
+  if (!quiet) {
+    notice.hidden = false;
+    notice.textContent = LANG === 'en' ? 'Loading dashboard data…' : 'بنحمّل بيانات اللوحة…';
+    pill.className = 'pill pill-warn'; pill.textContent = LANG === 'en' ? 'Connecting' : 'جاري الاتصال';
+  }
   try {
     const [days, snaps, meta] = await Promise.all([
       state.db.collection('days').orderBy('day').get({source:'server'}),
@@ -1023,11 +1026,12 @@ async function fetchReadingsFile() {
   }
   throw lastErr || new Error('readings.json not found');
 }
-async function importReadings() {
+async function importReadings(silent = false) {
+  if (!state.live) return;
   const en = LANG === 'en';
   const btn = $('#readingImport');
   if (btn) btn.disabled = true;
-  panelMsg('importMsg', en ? 'Reading readings.json…' : 'بيقرا readings.json…', true);
+  if (!silent) panelMsg('importMsg', en ? 'Reading readings.json…' : 'بيقرا readings.json…', true);
   try {
     const data = await fetchReadingsFile();
     const list = Array.isArray(data) ? data : (Array.isArray(data.readings) ? data.readings : null);
@@ -1043,12 +1047,12 @@ async function importReadings() {
       mergeSnap(reading);
       added++;
     }
-    renderDetail();
-    panelMsg('importMsg', en
+    if (added > 0) renderDetail();
+    if (!silent || added > 0 || bad > 0) panelMsg('importMsg', en
       ? 'Added ' + added + ' · already saved ' + skipped + (bad ? ' · invalid ' + bad : '')
-      : 'اتضاف ' + perfNum(added) + ' قراءة · موجودة قبل كده ' + perfNum(skipped) + (bad ? ' · ' + perfNum(bad) + ' قراءة مش صالحة' : ''), added > 0 || skipped > 0);
+      : 'اتضاف ' + perfNum(added) + ' قراءة · موجودة قبل كده ' + perfNum(skipped) + (bad ? ' · ' + perfNum(bad) + ' قراءة مش صالحة' : ''), added > 0 || (!silent && skipped > 0));
   } catch (err) {
-    panelMsg('importMsg', (en ? 'Import failed — ' : 'الاستيراد فشل — ') + ((err && err.message) || 'error'), false);
+    if (!silent) panelMsg('importMsg', (en ? 'Import failed — ' : 'الاستيراد فشل — ') + ((err && err.message) || 'error'), false);
   } finally {
     const b = $('#readingImport');
     if (b) b.disabled = false;
@@ -1116,6 +1120,29 @@ document.addEventListener('click', e => {
   if (e.target && e.target.id === 'readingSave') { saveReading(); return; }
   if (e.target && e.target.id === 'releaseSave') { saveRelease(Number(e.target.dataset.day)); }
 });
+
+/* ---------- تحديث تلقائي مع كل فتح وكل رجوع للتاب ---------- */
+async function refreshAll() {
+  if (!state.user || needsPasswordChange) return;
+  try { await loadFirestore(true); } catch (_) {}
+  try { await importReadings(true); } catch (_) {}
+}
+function canRefreshNow() {
+  if (!state.user || needsPasswordChange) return false;
+  if (document.visibilityState !== 'visible') return false;
+  const el = document.activeElement;
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
+  const modal = document.getElementById('modal');
+  if (modal && !modal.hidden) return false;
+  const now = Date.now();
+  if (now - (canRefreshNow._last || 0) < 8000) return false;
+  canRefreshNow._last = now;
+  return true;
+}
+function scheduleRefresh() { if (canRefreshNow()) refreshAll(); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRefresh(); });
+window.addEventListener('focus', scheduleRefresh);
+window.addEventListener('pageshow', e => { if (e.persisted) scheduleRefresh(); });
 
 /* ---------- الدخول ---------- */
 $('#loginForm').addEventListener('submit', async e => {

@@ -338,3 +338,10 @@ body.light .logo.channel-mark{border-color:#33445e}
 #readingJson{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;direction:ltr;text-align:left;line-height:1.6}
 .authrow{align-items:center;flex-wrap:wrap}
 body.light .ctl input{background:rgba(255,255,255,.75)}
+/* login lockup: channel mark with the name underneath, like the end card */
+.authlogo.lockup{width:auto;height:auto;margin:0 auto 2px;display:flex;flex-direction:column;align-items:center;gap:9px}
+.authlogo.lockup img{width:106px;height:106px;object-fit:contain;border-radius:20px;background:#0a152c;border:1px solid #2c3a54;padding:4px;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+.authlogo.lockup strong{font-size:21px;font-weight:900;color:var(--gold);line-height:1.2;letter-spacing:.2px}
+body.light .authlogo.lockup img{background:#fff;border-color:#d7dde8;box-shadow:0 6px 18px rgba(15,23,42,.12)}
+body.light .authlogo.lockup strong{color:#a9761a}
+@media(max-width:520px){.authlogo.lockup img{width:84px;height:84px}.authlogo.lockup strong{font-size:19px}}
