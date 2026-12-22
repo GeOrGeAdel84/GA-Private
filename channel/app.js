@@ -211,6 +211,28 @@ function loginError(msg) {
   const el = $('#loginErr'); el.hidden = false; el.textContent = msg; el.classList.remove('ok');
 }
 
+async function migratePrivateSeed(database) {
+  const doc = await database.doc('settings/bootstrap').get({source:'server'});
+  if (!doc.exists) return false;
+  const chunks = [0,1,2,3].map(i => doc.get('part' + i));
+  if (chunks.some(x => typeof x !== 'string' || !x)) throw new Error('Private seed is incomplete');
+  const packed = Uint8Array.from(atob(chunks.join('')), c => c.charCodeAt(0));
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const seed = await new Response(stream).json();
+  if (seed.days.length !== 32 || !seed.days.every((d,i)=>d.day===i+1) || !Array.isArray(seed.snapshots)) throw new Error('Seed shape invalid');
+  const batch = database.batch();
+  for (const day of seed.days) {
+    const scheduledAt = day.scheduledAt?.__ts__ ? firebase.firestore.Timestamp.fromDate(new Date(day.scheduledAt.__ts__)) : null;
+    batch.set(dayRef(day.day), {...day, scheduledAt});
+  }
+  for (const snap of seed.snapshots) {
+    batch.set(database.doc('snapshots/snap-' + snap.ts.replace(/[^0-9]/g,'')),snap);
+  }
+  batch.set(database.doc('settings/dashboard'),{weeks:seed.weeks,notes:seed.notes,intro:seed.intro});
+  await batch.commit();
+  return true;
+}
+
 async function loadFirestore() {
   const user = state.user;
   if (!user || needsPasswordChange) return;
@@ -226,6 +248,10 @@ async function loadFirestore() {
       state.db.doc('settings/dashboard').get({source:'server'})
     ]);
     if (state.user !== user) return;
+    if (days.empty && !meta.exists && await migratePrivateSeed(state.db)) {
+      if (state.user === user) return loadFirestore();
+      return;
+    }
     if (days.empty || !meta.exists) throw new Error('Dashboard data not seeded');
     state.days = days.docs.map(x => x.data()); state.snaps = snaps.docs.map(x => x.data());
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
