@@ -163,6 +163,7 @@ function initFirebase() {
   if (!firebase.apps.length) firebase.initializeApp(cfg);
   state.db = firebase.firestore();
   firebase.auth().onAuthStateChanged(u => {
+    if (u && (u.email || '').toLowerCase() !== LOGIN_EMAIL) { firebase.auth().signOut(); return; }
     state.user = u;
     if (u) {
       $('#authGate').hidden = true; $('#appShell').hidden = false;
