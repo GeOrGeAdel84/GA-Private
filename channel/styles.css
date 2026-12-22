@@ -269,3 +269,43 @@ body.light #themeBtn .ico-sun{display:block}
 @media (max-width:520px){.tab{padding:9px 11px;font-size:12.5px}.tab-en{font-size:8.5px}}
 
 body.en .h-en{display:none}
+
+/* قفل التعديل */
+.lockbanner{display:flex;align-items:center;gap:9px;margin:10px 0 0;padding:11px 14px;border-radius:12px;font-size:13.5px;
+  border:1px solid rgba(148,163,184,.35);background:rgba(148,163,184,.12);color:#cbd5e1}
+.lockbanner.is-pub{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12);color:#6ee7b7}
+.lockbanner.is-soon{border-color:rgba(245,197,66,.45);background:rgba(245,197,66,.12);color:#f5c542}
+.lockbanner .lockicon{font-size:15px}
+.lockbanner .lockwhen{opacity:.8;font-weight:600}
+.lockchip{position:absolute;top:8px;inset-inline-start:8px;font-size:11px;line-height:1;padding:4px 5px;border-radius:8px;
+  background:rgba(6,13,31,.72);border:1px solid rgba(148,163,184,.4)}
+.lockhint{margin:12px 0 0;font-size:12.5px;color:var(--muted)}
+.efield input:disabled,.efield textarea:disabled{opacity:.75;cursor:not-allowed;background:rgba(148,163,184,.08)}
+.seg-btn:disabled,.sw:disabled{cursor:not-allowed;opacity:.55}
+body.light .lockbanner{background:rgba(100,116,139,.1);color:#475569;border-color:rgba(100,116,139,.3)}
+body.light .lockbanner.is-pub{background:rgba(5,150,105,.1);color:#047857;border-color:rgba(5,150,105,.35)}
+body.light .lockbanner.is-soon{background:rgba(245,197,66,.18);color:#8a6a08;border-color:rgba(184,134,11,.4)}
+
+.vlink{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:2px;padding:26px 14px;border-radius:14px;
+  border:1px dashed rgba(148,163,184,.4);background:rgba(148,163,184,.08);color:inherit;text-decoration:none;font-weight:800;font-size:14px}
+.vlink:hover{border-color:rgba(245,197,66,.6);color:var(--gold)}
+.vplay{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--gold);color:#0b1224;font-size:13px}
+.lockchip svg{display:block}
+.lockbanner .lockicon svg{display:block}
+
+.time-in{padding:9px 11px;border-radius:10px;border:1px solid rgba(148,163,184,.35);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px}
+body.light .time-in{background:#fff;border-color:rgba(15,23,42,.15);color:#0f172a}
+
+/* شاشة الدخول */
+.authgate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:22px}
+.authcard{width:100%;max-width:380px;padding:26px 22px;border-radius:18px;display:flex;flex-direction:column;gap:12px}
+.authcard h2{margin:2px 0 0;font-size:22px}
+.authlogo{width:56px;height:56px;margin:0 auto 4px}
+.authlogo svg{width:56px;height:56px}
+.authcard .efield span{font-size:12.5px}
+.authcard .efield input{padding:12px 13px;font-size:15px}
+.authbtn{width:100%;margin-top:6px;padding:13px}
+.authrow{display:flex;gap:10px}
+.authrow .authbtn{flex:1}
+.autherr{margin:2px 0 0;font-size:13px;color:#f87171;font-weight:700}
+.autherr.ok{color:#34d399}
