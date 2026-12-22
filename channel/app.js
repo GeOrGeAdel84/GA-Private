@@ -336,10 +336,28 @@ function renderAll() {
 /* ---------- shared data helpers ---------- */
 function latestSnap() { return state.snaps[state.snaps.length - 1] || {}; }
 function firstSnap() { return state.snaps[0] || {}; }
+function latestVideoId() {
+  const pub = (state.days || []).filter(d => d.status === 'published')
+    .map(d => ({ id: 'day' + d.day, at: d.publishedAt?.toMillis?.() || publishAt(d) || (typeof d.date === 'string' ? Date.parse(d.date + 'T22:00:00+02:00') : NaN) }))
+    .filter(x => Number.isFinite(x.at)).sort((a, b) => b.at - a.at);
+  if (pub.length) return pub[0].id;
+  const last = state.snaps[state.snaps.length - 1];
+  const vids = (last?.videos || []).filter(v => v.id !== 'welcome');
+  return vids.length ? vids[vids.length - 1].id : '';
+}
+function latestVideoStart() {
+  const id = latestVideoId();
+  if (!id) return NaN;
+  const d = (state.days || []).find(x => 'day' + x.day === id);
+  if (d) { const at = d.publishedAt?.toMillis?.() || publishAt(d); if (Number.isFinite(at)) return at; }
+  const first = state.snaps.find(s => (s.videos || []).some(v => v.id === id));
+  return first ? perfDate(first).getTime() : NaN;
+}
 function inRange(s) {
   const p = state.period;
   if (p === 'all') return true;
   const d = s.ts && s.ts.toDate ? s.ts.toDate() : new Date(s.ts || 0);
+  if (p === 'video') { const at = latestVideoStart(); return Number.isFinite(at) ? d.getTime() >= at : true; }
   const now = new Date(), start = new Date(now);
   if (p === 'today') start.setHours(0, 0, 0, 0);
   else if (p === 'week') start.setDate(now.getDate() - 6);
@@ -352,10 +370,10 @@ function sumViews(snap, pk) { return (snap.videos || []).reduce((a, v) => a + ((
 function sumField(snap, pk, field) { return (snap.videos || []).reduce((a, v) => a + ((((v.platforms || {})[pk]) || {})[field] || 0), 0); }
 
 /* Performance: observed readings and a paginated video library. */
-const perf = {period:'today', video:'', chartPlatform:'', libraryPlatform:'youtube', search:'', sort:'newest', ascending:false, page:0, size:10};
+const perf = {period:'video', video:'', chartPlatform:'', libraryPlatform:'youtube', search:'', sort:'newest', ascending:false, page:0, size:10};
 const PERF_WORDS = {
-  ar:{trend:'حركة المشاهدات', trendSub:'اختار الفيديو والمنصة والفترة', library:'مكتبة الفيديوهات', librarySub:'كل صف يفتح تفاصيل الفيديو', allVideos:'كل الفيديوهات', allPlatforms:'كل المنصات', search:'ابحث باسم الفيديو', lastViews:'مشاهدة في آخر قراءة متاحة', changeViews:'تغيّر المشاهدات', dateRead:'وقت القراءة', inPage:'في الصفحة', prev:'السابق', next:'التالي', page:'عرض', from:'من', empty:'مفيش قراءات في الفترة دي', notFound:'مفيش فيديو مطابق للبحث', unknown:'شرطة تعني إن الرقم مش متاح، مش صفر.', recorded:'بنعرض القراءات المسجلة بس. المشاهدات إجمالي تراكمي، مش عدد أشخاص مختلفين.', daily:'للفترات الطويلة بنعرض آخر قراءة في كل يوم بتوقيت القاهرة.', coverage:'لما تختار كل الفيديوهات، الإجمالي بيشمل الفيديوهات اللي ليها قراءات في كل نقطة.', readable:'عرض القراءات بالأرقام', commonInterval:'بنحسب التغيّر بين أول وآخر قراءة للفيديو في الفترة المختارة.', last:'آخر قراءة', browse:'اختار الفيديو', metricSort:'الترتيب', sortedDesc:'تنازلي', sortedAsc:'تصاعدي', noVideos:'مفيش فيديوهات لها قراءات للفترة دي.', sortTitle:'اسم الفيديو', sortViews:'المشاهدات', sortLikes:'الإعجابات', sortComments:'التعليقات', sortDelta:'تغيّر المشاهدات', sortShares:'المشاركات', sortNewest:'الأحدث أولاً', totalViews:'إجمالي المشاهدات', noReading:'لسه مفيش قراءة', platforms:'المنصات'},
-  en:{trend:'Views over time', trendSub:'Choose a video, platform and period', library:'Video library', librarySub:'Open any row for video details', allVideos:'All videos', allPlatforms:'All platforms', search:'Search videos', lastViews:'views at latest available reading', changeViews:'Change in views', dateRead:'Reading time', inPage:'per page', prev:'Previous', next:'Next', page:'Showing', from:'of', empty:'No readings in this period', notFound:'No videos match your search', unknown:'A dash means the figure is unavailable, not zero.', recorded:'Only recorded readings are shown. Views are cumulative, not unique viewers.', daily:'For longer periods, the chart uses the last reading of each Cairo day.', coverage:'All-video totals include only videos with readings at each point.', readable:'Show readings as numbers', commonInterval:'Change is measured between the first and last reading for each video in the selected period.', last:'Latest reading', browse:'Choose a video', metricSort:'Sort by', sortedDesc:'Descending', sortedAsc:'Ascending', noVideos:'No videos have readings in this period.', sortTitle:'Video name', sortViews:'Views', sortLikes:'Likes', sortComments:'Comments', sortDelta:'Change in views', sortShares:'Shares', sortNewest:'Newest first', totalViews:'Total views', noReading:'No reading yet', platforms:'Platforms'}
+  ar:{trend:'حركة المشاهدات', trendSub:'اختار الفيديو والمنصة والفترة', library:'مكتبة الفيديوهات', librarySub:'كل صف يفتح تفاصيل الفيديو', allVideos:'كل الفيديوهات', allPlatforms:'كل المنصات', search:'ابحث باسم الفيديو', lastViews:'مشاهدة في آخر قراءة متاحة', changeViews:'تغيّر المشاهدات', dateRead:'وقت القراءة', inPage:'في الصفحة', prev:'السابق', next:'التالي', page:'عرض', from:'من', empty:'مفيش قراءات في الفترة دي', notFound:'مفيش فيديو مطابق للبحث', unknown:'شرطة تعني إن الرقم مش متاح، مش صفر.', recorded:'بنعرض القراءات المسجلة بس. المشاهدات إجمالي تراكمي، مش عدد أشخاص مختلفين.', daily:'للفترات الطويلة بنعرض آخر قراءة في كل يوم بتوقيت القاهرة.', coverage:'لما تختار كل الفيديوهات، الإجمالي بيشمل الفيديوهات اللي ليها قراءات في كل نقطة.', readable:'عرض القراءات بالأرقام', commonInterval:'بنحسب التغيّر بين أول وآخر قراءة للفيديو في الفترة المختارة.', last:'آخر قراءة', browse:'اختار الفيديو', metricSort:'الترتيب', sortedDesc:'تنازلي', sortedAsc:'تصاعدي', noVideos:'مفيش فيديوهات لها قراءات للفترة دي.', sortTitle:'اسم الفيديو', sortViews:'المشاهدات', sortLikes:'الإعجابات', sortComments:'التعليقات', sortDelta:'تغيّر المشاهدات', sortShares:'المشاركات', latestVideo:'آخر فيديو', sortNewest:'الأحدث أولاً', totalViews:'إجمالي المشاهدات', noReading:'لسه مفيش قراءة', platforms:'المنصات'},
+  en:{trend:'Views over time', trendSub:'Choose a video, platform and period', library:'Video library', librarySub:'Open any row for video details', allVideos:'All videos', allPlatforms:'All platforms', search:'Search videos', lastViews:'views at latest available reading', changeViews:'Change in views', dateRead:'Reading time', inPage:'per page', prev:'Previous', next:'Next', page:'Showing', from:'of', empty:'No readings in this period', notFound:'No videos match your search', unknown:'A dash means the figure is unavailable, not zero.', recorded:'Only recorded readings are shown. Views are cumulative, not unique viewers.', daily:'For longer periods, the chart uses the last reading of each Cairo day.', coverage:'All-video totals include only videos with readings at each point.', readable:'Show readings as numbers', commonInterval:'Change is measured between the first and last reading for each video in the selected period.', last:'Latest reading', browse:'Choose a video', metricSort:'Sort by', sortedDesc:'Descending', sortedAsc:'Ascending', noVideos:'No videos have readings in this period.', sortTitle:'Video name', sortViews:'Views', sortLikes:'Likes', sortComments:'Comments', sortDelta:'Change in views', sortShares:'Shares', latestVideo:'Latest video', sortNewest:'Newest first', totalViews:'Total views', noReading:'No reading yet', platforms:'Platforms'}
 };
 const P = k => (PERF_WORDS[LANG] || PERF_WORDS.ar)[k];
 const perfMetricKeys = ['views','likes','comments','shares'];
@@ -366,6 +384,10 @@ function perfDayKey(d) { const {year,month,day}=perfDay(d);return `${year}-${mon
 function perfRange() {
   const reads = state.snaps.filter(s => Number.isFinite(+perfDate(s))).slice().sort((a,b)=>perfDate(a)-perfDate(b));
   if (perf.period === 'all') return reads;
+  if (perf.period === 'video') {
+    const at = latestVideoStart();
+    return Number.isFinite(at) ? reads.filter(s => perfDate(s).getTime() >= at) : reads;
+  }
   const {year,month,day}=perfDay(new Date());
   const start = new Date(Date.UTC(Number(year),Number(month)-1,Number(day)-(perf.period==='week'?6:perf.period==='month'?29:0))).toISOString().slice(0,10);
   const end = `${year}-${month}-${day}`;
@@ -424,7 +446,7 @@ function perfTitle(v) {
 }
 function renderPerfTable() {
   const target = $('#perfResults'); if(!target)return;
-  const rows=perfRows(perfRange()), query=perf.search.trim().toLocaleLowerCase();
+  const rows=perfRows(state.snaps), query=perf.search.trim().toLocaleLowerCase();
   const filtered=rows.filter(v=>!query || `${v.label} ${perfTitle(v)} ${v.day || ''}`.toLocaleLowerCase().includes(query));
   const key=perf.sort, dir=perf.ascending?1:-1, val=(v,k)=>k==='delta'?v.delta:v[k];
   filtered.sort((a,b)=>{
@@ -456,6 +478,7 @@ function renderPerfTable() {
   $('#perfSortDirection').setAttribute('aria-label',P(perf.ascending?'sortedAsc':'sortedDesc'));
 }
 function renderDetail() {
+  if (perf.period === 'video' && !perf.video) perf.video = latestVideoId();
   const rawReads=perfRange(), all=latestSnap();
   const reads=[...new Map(rawReads.filter(s=>Number.isFinite(perfDate(s).getTime())).map(s=>[perfDate(s).getTime(),s])).values()].sort((a,b)=>perfDate(a)-perfDate(b));
   const dateCount=new Set(reads.map(s=>perfDayKey(perfDate(s)))).size;
@@ -479,7 +502,7 @@ function renderDetail() {
   const root=$('#detailMain');const chart=$('#perfChart');if(chart?._chart)chart._chart.destroy();
   root.innerHTML=head+`<div class="kpi-grid perf-kpis">${kpis}</div>
     <section class="glass perf-panel" aria-labelledby="perfTrendHeading"><div class="perf-heading"><div><h2 id="perfTrendHeading">${P('trend')}</h2><p class="muted small">${P('trendSub')}</p></div>
-      <div class="perf-controls">${[['today',T('todayS')],['week',T('week7')],['month',T('month30')],['all',T('allPeriod')]].map(([key,label])=>`<button type="button" class="perf-chip ${key===perf.period?'on':''}" data-perf-period="${key}" aria-pressed="${key===perf.period}">${label}</button>`).join('')}</div></div>
+      <div class="perf-controls">${[['video',P('latestVideo')],['week',T('week7')],['month',T('month30')],['all',T('allPeriod')]].map(([key,label])=>`<button type="button" class="perf-chip ${key===perf.period?'on':''}" data-perf-period="${key}" aria-pressed="${key===perf.period}">${label}</button>`).join('')}</div></div>
       <div class="perf-trend-controls">${selectors}<div class="perf-controls">${perfPlatforms('chart-platform',perf.chartPlatform,true)}</div></div>
       ${available.length?`${lastOnOne!==null?`<p class="perf-readout"><strong>${perfNum(lastOnOne)}</strong><span>${P('lastViews')}</span></p>`:''}
         <div class="chart-wrap perf-chart-wrap"><canvas id="perfChart" role="img" aria-label="${P('trend')}"></canvas></div><div class="perf-legend">${legend}</div>
@@ -857,10 +880,11 @@ function drawChart(id, labels, datasets, opts = {}) {
         ...(opts.titles ? { tooltip: { callbacks: { title: items => opts.titles[items[0].dataIndex] || items[0].label } } } : {}) },
       scales: {
         x: { ticks: { color: tick, font: { family: 'Cairo', size: 10 } }, grid: { color: grid } },
-        y: { beginAtZero: !opts.performance, ticks: { color: tick, font: { family: 'Cairo', size: 10 }, precision: 0, callback: opts.performance ? (n=>perfNum(n)) : undefined }, grid: { color: grid } }
+        y: { beginAtZero: !opts.performance, afterFit: sc => { sc.width = Math.max(sc.width + 20, 66); }, ticks: { color: tick, font: { family: 'Cairo', size: 10 }, precision: 0, padding: 6, callback: opts.performance ? (n=>perfNum(n)) : undefined }, grid: { color: grid } }
       }
     }
   });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { try { el._chart && el._chart.resize(); } catch (_) {} });
 }
 
 /* ---------- حفظ ---------- */
@@ -1074,7 +1098,7 @@ function periodHasReads(p) {
 }
 function fitPeriod() {
   if (!state.snaps.length) return;
-  const pick = ['today', 'week', 'month'].find(periodHasReads) || 'all';
+  const pick = ['video', 'week', 'month', 'today'].find(periodHasReads) || 'all';
   if (!periodHasReads(perf.period)) perf.period = pick;
   if (!periodHasReads(state.period)) state.period = pick;
 }
