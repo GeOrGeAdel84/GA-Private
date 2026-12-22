@@ -6,7 +6,8 @@
   --r:16px;
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0}
+[hidden]{display:none !important}
+html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}
 body{
   background:var(--bg); color:var(--text);
   font-family:'Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;
@@ -170,3 +171,80 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px 0}
 .empty-script{border:1px dashed #33333d;border-radius:10px;padding:12px;font-size:12.5px;color:var(--gray);text-align:center}
 .addhook{display:flex;gap:6px;margin-top:8px}
 .addhook input{flex:1;background:#101015;border:1px solid var(--line);border-radius:9px;color:var(--text);padding:7px 10px;font-size:12.5px;font-family:inherit}
+
+/* platform icons */
+.pfilters{display:flex;gap:8px;align-items:center;margin:2px 0 14px;flex-wrap:wrap}
+.pfilter{width:44px;height:44px;border-radius:13px;border:1px solid var(--line);background:var(--card);color:#6F6F7B;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s}
+.pfilter svg{width:22px;height:22px}
+.pfilter:hover{color:#B9B9C4}
+.pfilter.active{color:var(--pc);border-color:var(--pc);background:color-mix(in srgb,var(--pc) 12%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--pc) 25%,transparent)}
+.pfilter-all{width:auto;padding:0 14px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.pfilter-all.active{color:var(--gold);border-color:rgba(227,192,90,.5);background:var(--gold-soft)}
+.picon{display:inline-flex;width:15px;height:15px;color:var(--pc);vertical-align:-2px}
+.picon svg{width:15px;height:15px}
+.follower .pf{gap:7px}
+
+/* editable fields */
+.efield{display:block;margin-bottom:9px}
+.efield > span{display:block;font-size:10.5px;color:var(--muted);margin-bottom:3px}
+.efield input,.efield textarea,.efield select{
+  width:100%;background:#101015;border:1px solid var(--line);border-radius:9px;color:var(--text);
+  padding:7px 10px;font-size:12.5px;font-family:inherit;line-height:1.7;resize:vertical;
+}
+.efield input:focus,.efield textarea:focus,.efield select:focus{outline:none;border-color:rgba(227,192,90,.55);background:#14141a}
+.hint{font-size:10px;color:var(--gray);font-weight:400}
+.chip-hist{color:var(--gold);border-color:rgba(227,192,90,.35)}
+
+/* history */
+.hist{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto}
+.hist-row{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:start;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px}
+.hist-field{color:var(--gold);font-weight:700}
+.hist-vals{color:#C9C9D2;word-break:break-word}
+.hist-vals .old{color:#8C8C97;text-decoration:line-through}
+.hist-vals .arrow{color:var(--gold);margin:0 6px}
+.hist-vals .new{color:#E9E9EF}
+.hist-time{color:var(--gray);font-size:10.5px;white-space:nowrap}
+
+/* responsive */
+@media (max-width:900px){
+  .cols{grid-template-columns:1fr !important}
+  .ctl-grid{grid-template-columns:1fr}
+  .chart-wrap{height:180px}
+  main{padding:14px 12px 0}
+  .hist-row{grid-template-columns:1fr}
+}
+@media (max-width:560px){
+  body{font-size:14.5px}
+  .followers{grid-template-columns:1fr 1fr;gap:8px}
+  .follower{padding:11px}
+  .follower .num{font-size:19px}
+  .top-inner{padding:10px 12px}
+  .tabs{padding:0 12px 8px;overflow-x:auto}
+  .tab{padding:6px 13px;font-size:13px}
+  .plats{grid-template-columns:1fr 1fr !important}
+  .plat{padding:10px 11px}
+  .dtitle{font-size:13.5px}
+  .dhook{white-space:normal}
+  .day-top{padding:11px 12px;gap:9px}
+  .day-body{padding:11px}
+  .pfilter{width:40px;height:40px}
+  .chart-wrap{height:160px}
+  .modal-box{max-height:88vh}
+  .dactions .btn,.dactions .status-select{flex:1 1 auto}
+  .thumb{aspect-ratio:auto;min-height:120px;max-height:240px}
+}
+
+img,canvas,svg{max-width:100%}
+@media (max-width:560px){
+  .top-inner{flex-wrap:wrap;gap:8px}
+  .brand{flex:1 1 auto}
+  .top-actions{flex:1 1 100%;justify-content:space-between}
+  .pill{font-size:10.5px;padding:3px 8px}
+  .btn-ghost{padding:7px 11px}
+  .section-head h2{font-size:17px}
+  .filters{gap:5px}
+  .fbtn{padding:6px 10px;font-size:11.5px}
+  .chart-card{padding:11px}
+  .vcard-head h3{font-size:13px}
+  .day-detail .section-head{flex-direction:column;align-items:flex-start;gap:6px}
+}
