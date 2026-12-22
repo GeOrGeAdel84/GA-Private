@@ -277,7 +277,7 @@ async function loadFirestore() {
       if (!res.ok) throw new Error('No fallback');
       const cached = await res.json();
       if (state.user !== user) return;
-      state.days = (cached.days || []).map(({publishTime, ...day}) => ({...day, ...(day.day === 3 && !day.videoUrl ? {status:'draft'} : {})}));
+      state.days = (cached.days || []).map(({publishTime, ...day}) => day);
       state.weeks = cached.weeks || []; state.snaps = cached.snapshots || []; state.notes = cached.notes || [];
       state.live = false; state.ready = true;
       notice.textContent = LANG === 'en' ? 'Read-only preview from the existing data file. Database saving is not active yet.' : 'دي معاينة للقراءة بس من ملف البيانات الموجود. الحفظ لسه مش شغال.';
@@ -357,7 +357,7 @@ function perfRange() {
   return reads.filter(s => {const k=perfDayKey(perfDate(s));return k>=start && k<=end;});
 }
 function perfLabel(s, withDate=false) {
-  const opts = withDate ? {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'} : {hour:'2-digit',minute:'2-digit'};
+  const opts = withDate ? {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false} : {hour:'2-digit',minute:'2-digit',hour12:false};
   try{return new Intl.DateTimeFormat(LANG==='en'?'en-GB':'ar-EG',{timeZone:'Africa/Cairo',...opts}).format(perfDate(s));}catch{return '–';}
 }
 const perfNum=(n)=>Number.isFinite(n)?new Intl.NumberFormat(LANG==='en'?'en-GB':'ar-EG').format(n):'–';
@@ -415,7 +415,9 @@ function renderPerfTable() {
   $('#perfSortDirection').setAttribute('aria-label',P(perf.ascending?'sortedAsc':'sortedDesc'));
 }
 function renderDetail() {
-  const reads=perfRange(), all=latestSnap(), dateCount=new Set(reads.map(s=>perfDayKey(perfDate(s)))).size;
+  const rawReads=perfRange(), all=latestSnap();
+  const reads=[...new Map(rawReads.filter(s=>Number.isFinite(perfDate(s).getTime())).map(s=>[perfDate(s).getTime(),s])).values()].sort((a,b)=>perfDate(a)-perfDate(b));
+  const dateCount=new Set(reads.map(s=>perfDayKey(perfDate(s)))).size;
   const daily=perf.period!=='today'&&dateCount>1;
   const chartReads=daily?[...new Map(reads.map(s=>[perfDayKey(perfDate(s)),s])).values()]:reads;
   const picked=perfReadLibrary(reads).sort((a,b)=>(a.day??0)-(b.day??0)||a.label.localeCompare(b.label,LANG));
@@ -448,7 +450,7 @@ function renderDetail() {
       <div id="perfResults"></div><div class="perf-pager"><span id="perfPageInfo" class="muted small" aria-live="polite"></span><div class="perf-controls"><label class="perf-field perf-page-size"><select id="perfPageSize" aria-label="${P('inPage')}">${[10,20,50].map(n=>`<option value="${n}" ${n===perf.size?'selected':''}>${perfNum(n)} ${P('inPage')}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfPrev">${P('prev')}</button><button type="button" class="perf-chip" id="perfNext">${P('next')}</button></div></div>
       <p class="perf-note">${P('unknown')} ${P('commonInterval')}</p>
     </section><div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
-  if(available.length)drawChart('perfChart',labels,available.map(({p,values})=>({label:pLabel(p),data:values,borderColor:p.color,backgroundColor:p.color+'20',pointRadius:chartReads.length>18?1.5:3.5,pointHoverRadius:5,borderWidth:2.5,tension:0,spanGaps:false,fill:available.length===1})),{performance:true});
+  if(available.length)drawChart('perfChart',labels,available.map(({p,values})=>({label:pLabel(p),data:values,borderColor:p.color,backgroundColor:p.color+'20',pointRadius:chartReads.length>18?1.5:3.5,pointHoverRadius:5,borderWidth:2.5,tension:0,spanGaps:false,fill:available.length===1})),{performance:true,titles:chartReads.map(s=>perfLabel(s,true))});
   renderPerfTable();
 }
 
@@ -671,7 +673,8 @@ function renderDay(n) {
     <button class="btn btn-ghost" data-back="plan">${T('backPlan')}</button>
     ${lockBanner(d, lk)}
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
-      <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p></div>
+      <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
+      ${d.publishedTimes ? `<p class="muted small">${PLATFORMS.filter(p=>d.publishedTimes[p.key]).map(p=>{const t=Date.parse(d.publishedTimes[p.key]);return `${pLabel(p)}: ${Number.isFinite(t)?formatCairoClock(t):esc(d.publishedTimes[p.key])}`;}).join(' · ')}</p>` : ''}</div>
       <span class="status3 ${st.cls}">${d.status==='script_only' ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
     <div class="day-cols">
       <div class="glass col">
@@ -801,7 +804,8 @@ function drawChart(id, labels, datasets, opts = {}) {
     data: { labels, datasets },
     options: {
       responsive: true, maintainAspectRatio: false, rtl: LANG === 'ar', animation: opts.performance ? false : undefined, interaction: opts.performance ? {mode:'index',intersect:false} : undefined,
-      plugins: { legend: { display: !!opts.legend, labels: { color: tick, font: { family: 'Cairo', size: 11 } } } },
+      plugins: { legend: { display: !!opts.legend, labels: { color: tick, font: { family: 'Cairo', size: 11 } } },
+        ...(opts.titles ? { tooltip: { callbacks: { title: items => opts.titles[items[0].dataIndex] || items[0].label } } } : {}) },
       scales: {
         x: { ticks: { color: tick, font: { family: 'Cairo', size: 10 } }, grid: { color: grid } },
         y: { beginAtZero: !opts.performance, ticks: { color: tick, font: { family: 'Cairo', size: 10 }, precision: 0, callback: opts.performance ? (n=>perfNum(n)) : undefined }, grid: { color: grid } }
