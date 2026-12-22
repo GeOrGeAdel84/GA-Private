@@ -1,0 +1,1671 @@
+{
+ "channel": "فكرة وتطبيق",
+ "handle": "@fekratadbe2",
+ "weeks": [
+  {
+   "key": "w1",
+   "label": "الأسبوع الأول",
+   "title": "20 ديسمبر – 26 ديسمبر",
+   "note": "",
+   "days": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  },
+  {
+   "key": "w2",
+   "label": "الأسبوع التاني",
+   "title": "27 ديسمبر – 2 يناير",
+   "note": "",
+   "days": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+   ]
+  },
+  {
+   "key": "w3",
+   "label": "الأسبوع التالت",
+   "title": "3 يناير – 9 يناير",
+   "note": "",
+   "days": [
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21
+   ]
+  },
+  {
+   "key": "w4",
+   "label": "الأسبوع الرابع",
+   "title": "10 يناير – 18 يناير",
+   "note": "",
+   "days": [
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+   ]
+  }
+ ],
+ "days": [
+  {
+   "day": 1,
+   "title": "الذاكرة مليانة: فين بتروح مساحتك وإزاي تفضيها في ٥ دقايق",
+   "hook": "«الموبايل بيقولي الذاكرة مليانة، وأنا مش عارف أحذف إيه»",
+   "hookOptions": [
+    "«الموبايل بيقولي الذاكرة مليانة، وأنا مش عارف أحذف إيه»",
+    "«مساحة الموبايل خلصت ومش عارف تحذف إيه؟ الحل مش في الصور»",
+    "«فيديوهات جروبات واتساب واخدة مساحتك كلها — وده الحل»"
+   ],
+   "platform": "فيسبوك",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2026-12-20",
+   "problem": "المساحة مش واخدها صورك. واخدها فيديوهات جروبات اتفرجت عليها مرة، وملفات كاش، وتطبيقات مش فاتحها من شهور.",
+   "steps": [
+    "الإعدادات، وبعدين التخزين، وشوف أكبر ٣ تطبيقات واخدين مساحة.",
+    "واتساب: التخزين والبيانات، وبعدين إدارة التخزين، وامسح الفيديوهات الكبيرة.",
+    "امسح الكاش من التطبيقات الكبيرة (ده مش بياناتك).",
+    "شيل التطبيقات اللي مش فاتحها من شهر."
+   ],
+   "cta": "اعملها دلوقتي وقولي فضيت كام جيجا. بكرة: مين بياكل شحن موبايلك.",
+   "narration": "موبايلك بيقولك الذاكرة مليانة، وأنت واقف مش عارف تحذف إيه. الحقيقة إن المساحة مش واخدها صورك، واخدها حاجات تانية. أول حاجة، افتح الإعدادات، وادخل على التخزين، وشوف أكبر تلات تطبيقات واخدين مساحة قد إيه. غالبًا هتلاقي واتساب فوق. ادخل على واتساب، التخزين والبيانات، إدارة التخزين، وهتلاقي كل الفيديوهات والصور اللي جاتلك من جروبات، فيديوهات اتفرجت عليها مرة وخلاص. امسح اللي أكبر من خمسة ميجا، وسيب المهم. تاني حاجة، ارجع للتخزين، وامسح الكاش من التطبيقات الكبيرة، ده مش بياناتك، دي ملفات مؤقتة بتتراكم. تالت حاجة، شوف التطبيقات اللي مش فاتحها من شهر، وشيلها. الفكرة بسيطة، والتطبيق هو اللي بيفرق. اعملها دلوقتي وقولي في كومنت فضيت كام جيجا. وبكرة، هنعرف مين بياكل شحن موبايلك.",
+   "narrationWords": 112,
+   "estimatedSeconds": 50,
+   "beats": [
+    {
+     "t": "٠ إلى ٥ ث",
+     "action": "الكاراكتر واقف على كارت البداية، بيمسك الموبايل وبيبصله باندهاش."
+    },
+    {
+     "t": "٥ إلى ١٥ ث",
+     "action": "زوم على وشه، وهو بيقول جملة المشكلة، والموبايل في إيده شاشته لبره."
+    },
+    {
+     "t": "١٥ إلى ٣٥ ث",
+     "action": "تسجيل شاشة: الإعدادات، التخزين، والمؤشر بيتحرك على أكبر تطبيق."
+    },
+    {
+     "t": "٣٥ إلى ٥٥ ث",
+     "action": "تسجيل شاشة: إدارة التخزين في واتساب، تحديد فيديو كبير ومسحه."
+    },
+    {
+     "t": "٥٥ إلى آخر الفيديو",
+     "action": "رجوع للكاراكتر، بيهز راسه موافق، ويشاور على كارت القناة."
+    }
+   ],
+   "status": "published",
+   "publishedAt": "2026-12-20",
+   "choices": {
+    "hook": "«الموبايل بيقولي الذاكرة مليانة، وأنا مش عارف أحذف إيه»",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 2,
+   "title": "البطارية بتخلص بسرعة: مين بياكل الشحن وإزاي توقفه",
+   "hook": "«بشحن الصبح، وبعد الضهر البطارية خلصت»",
+   "hookOptions": [
+    "«بشحن الصبح، وبعد الضهر البطارية خلصت»",
+    "«بطارية الموبايل بتخلص قبل ما توصل البيت؟ مش عيب في البطارية»",
+    "«٥ تطبيقات بتاكل شحن موبايلك وأنت مش واخد بالك»"
+   ],
+   "platform": "يوتيوب",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2026-12-21",
+   "problem": "تطبيقات بتفضل شغالة في الخلفية، وبتاخد إذن الموقع دايمًا، وبتشفط الشحن من غير ما تحس.",
+   "steps": [
+    "الإعدادات، البطارية، استخدام البطارية: شوف أعلى تطبيق في القائمة.",
+    "دوس على التطبيق، واختار تقييد التشغيل في الخلفية.",
+    "الأذونات: غيّر الموقع من دايمًا إلى أثناء استخدام التطبيق.",
+    "اقفل التحديث التلقائي في الخلفية، وقلل سطوع الشاشة."
+   ],
+   "cta": "اعمل الخطوتين دول النهاردة. بكرة: الواي فاي اللي بيقطع.",
+   "narration": "بتشحن موبايلك الصبح، وبعد الضهر البطارية خلصت، وأنت مش بتستخدمه أكتر من العادي. المشكلة مش في البطارية، المشكلة في تطبيقات شغالة في الخلفية وبتشفط الشحن من غير ما تحس. افتح الإعدادات، ادخل على البطارية، وشوف استخدام البطارية. هتلاقي قدامك ترتيب التطبيقات اللي خدت شحن، وأعلى واحد فيهم هو السبب. دوس عليه، واختار تقييد التشغيل في الخلفية. تاني حاجة، افتح الأذونات بتاعته، وشوف إذن الموقع. لو مكتوب دايمًا، غيّره لـ أثناء استخدام التطبيق. مفيش تطبيق محتاج يعرف مكانك وأنت مش فاتحه. تالت حاجة، اقفل التحديث التلقائي في الخلفية للتطبيقات اللي مش محتاجها، وقلل سطوع الشاشة شوية. الفكرة بسيطة، والتطبيق هو اللي بيفرق. جرّبها النهاردة، وبكرة نتكلم عن الواي فاي اللي بيقطع.",
+   "narrationWords": 110,
+   "estimatedSeconds": 50,
+   "beats": [
+    {
+     "t": "٠ إلى ٥ ث",
+     "action": "الكاراكتر على كارت البداية، بيرفع الموبايل وبص على أيقونة البطارية."
+    },
+    {
+     "t": "٥ إلى ١٥ ث",
+     "action": "زوم على وشه وهو بيقول المشكلة، وخلفه شكل بطارية بينزل."
+    },
+    {
+     "t": "١٥ إلى ٣٠ ث",
+     "action": "تسجيل شاشة: قائمة استخدام البطارية، والمؤشر على أعلى تطبيق."
+    },
+    {
+     "t": "٣٠ إلى ٤٥ ث",
+     "action": "تسجيل شاشة: صفحة التطبيق، اختيار تقييد الخلفية."
+    },
+    {
+     "t": "٤٥ إلى ٦٠ ث",
+     "action": "تسجيل شاشة: إذن الموقع، التغيير من دايمًا لأثناء الاستخدام."
+    },
+    {
+     "t": "٦٠ إلى آخر الفيديو",
+     "action": "الكاراكتر بيرفع إيده بعلامة تمام، وكارت القناة يظهر."
+    }
+   ],
+   "status": "published",
+   "publishedAt": "2026-12-21",
+   "choices": {
+    "hook": "«بشحن الصبح، وبعد الضهر البطارية خلصت»",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 3,
+   "title": "مين دخل بروفايلك؟",
+   "hook": "فيه حد بيدخل بروفايلك كل يوم، وفيه طريقة تعرف مين.",
+   "hookOptions": [
+    "فيه حد بيدخل بروفايلك كل يوم، وفيه طريقة تعرف مين."
+   ],
+   "platform": "فيسبوك",
+   "category": "فيسبوك",
+   "extra": false,
+   "date": "2026-12-22",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "published",
+   "publishedAt": "2026-12-22",
+   "choices": {
+    "hook": "فيه حد بيدخل بروفايلك كل يوم، وفيه طريقة تعرف مين.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 4,
+   "title": "ازاي تعرف إن موبايلك متراقب",
+   "hook": "موبايلك بيسخن من غير سبب؟ دي أول علامة إنه متراقب.",
+   "hookOptions": [
+    "موبايلك بيسخن من غير سبب؟ دي أول علامة إنه متراقب."
+   ],
+   "platform": "فيسبوك",
+   "category": "أمان",
+   "extra": false,
+   "date": "2026-12-23",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "موبايلك بيسخن من غير سبب؟ دي أول علامة إنه متراقب.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 5,
+   "title": "خمس حاجات اوعى تعملها على موبايلك",
+   "hook": "خمس حاجات لو عملتهم في موبايلك هتندم، وأولهم بتعملها كل يوم.",
+   "hookOptions": [
+    "خمس حاجات لو عملتهم في موبايلك هتندم، وأولهم بتعملها كل يوم."
+   ],
+   "platform": "تيك توك",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2026-12-24",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "خمس حاجات لو عملتهم في موبايلك هتندم، وأولهم بتعملها كل يوم.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 6,
+   "title": "ازاي ترجع رسالة واتساب اتمسحت",
+   "hook": "اتمسحت رسالة قبل ما تقراها؟ فيه طريقة ترجّعها.",
+   "hookOptions": [
+    "اتمسحت رسالة قبل ما تقراها؟ فيه طريقة ترجّعها."
+   ],
+   "platform": "يوتيوب",
+   "category": "واتساب",
+   "extra": false,
+   "date": "2026-12-25",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "اتمسحت رسالة قبل ما تقراها؟ فيه طريقة ترجّعها.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 7,
+   "title": "أكواد سرية في موبايلك محدش يعرفها",
+   "hook": "اكتب الكود ده في موبايلك وشوف هيحصل إيه.",
+   "hookOptions": [
+    "اكتب الكود ده في موبايلك وشوف هيحصل إيه."
+   ],
+   "platform": "تيك توك",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2026-12-26",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "اكتب الكود ده في موبايلك وشوف هيحصل إيه.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 8,
+   "title": "ازاي ترجع صورك اللي اتمسحت",
+   "hook": "مسحت صور؟ متشتريش برنامج، جرّب ده الأول.",
+   "hookOptions": [
+    "مسحت صور؟ متشتريش برنامج، جرّب ده الأول."
+   ],
+   "platform": "يوتيوب",
+   "category": "صور",
+   "extra": false,
+   "date": "2026-12-27",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "مسحت صور؟ متشتريش برنامج، جرّب ده الأول.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 9,
+   "title": "ازاي تزود مساحة الموبايل من غير ما تمسح حاجة",
+   "hook": "موبايلك بيقول المساحة خلصت وانت مش عارف تمسح إيه؟",
+   "hookOptions": [
+    "موبايلك بيقول المساحة خلصت وانت مش عارف تمسح إيه؟"
+   ],
+   "platform": "يوتيوب",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2026-12-28",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "موبايلك بيقول المساحة خلصت وانت مش عارف تمسح إيه؟",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 10,
+   "title": "الرسايل اللي لو دُست على اللينك فيها تخسر فلوسك",
+   "hook": "وصلتك رسالة فيها لينك؟ قبل ما تدوس، بص على الحاجة دي.",
+   "hookOptions": [
+    "وصلتك رسالة فيها لينك؟ قبل ما تدوس، بص على الحاجة دي."
+   ],
+   "platform": "فيسبوك",
+   "category": "أمان",
+   "extra": false,
+   "date": "2026-12-29",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "وصلتك رسالة فيها لينك؟ قبل ما تدوس، بص على الحاجة دي.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 11,
+   "title": "ازاي تقرا الرسالة من غير ما يبان صحين زرق",
+   "hook": "عايز تقرا الرسالة من غير ما اللي بعتها يعرف؟",
+   "hookOptions": [
+    "عايز تقرا الرسالة من غير ما اللي بعتها يعرف؟"
+   ],
+   "platform": "تيك توك",
+   "category": "واتساب",
+   "extra": false,
+   "date": "2026-12-30",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "عايز تقرا الرسالة من غير ما اللي بعتها يعرف؟",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 12,
+   "title": "ازاي تعرف مين بيستهلك النت بتاعك",
+   "hook": "النت بيخلص قبل آخر الشهر ومش عارف مين بياكله؟",
+   "hookOptions": [
+    "النت بيخلص قبل آخر الشهر ومش عارف مين بياكله؟"
+   ],
+   "platform": "يوتيوب",
+   "category": "إنترنت",
+   "extra": false,
+   "date": "2026-12-31",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "النت بيخلص قبل آخر الشهر ومش عارف مين بياكله؟",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 13,
+   "title": "ازاي ترجع حسابك لو اتسرق",
+   "hook": "اتسرق حسابك وبيطلبوا منك فلوس ترجعه؟ دي الخطوات الصح.",
+   "hookOptions": [
+    "اتسرق حسابك وبيطلبوا منك فلوس ترجعه؟ دي الخطوات الصح."
+   ],
+   "platform": "يوتيوب",
+   "category": "فيسبوك",
+   "extra": false,
+   "date": "2027-01-01",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "اتسرق حسابك وبيطلبوا منك فلوس ترجعه؟ دي الخطوات الصح.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 14,
+   "title": "ازاي تسرّع موبايلك القديم من غير فورمات",
+   "hook": "موبايلك بقى بطيء؟ جرّب ده قبل ما تفكر في فورمات.",
+   "hookOptions": [
+    "موبايلك بقى بطيء؟ جرّب ده قبل ما تفكر في فورمات."
+   ],
+   "platform": "يوتيوب",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2027-01-02",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "موبايلك بقى بطيء؟ جرّب ده قبل ما تفكر في فورمات.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 15,
+   "title": "ازاي تخفي إنك أونلاين",
+   "hook": "عايز تفتح واتساب وانت مش باين؟ إعداد واحد.",
+   "hookOptions": [
+    "عايز تفتح واتساب وانت مش باين؟ إعداد واحد."
+   ],
+   "platform": "تيك توك",
+   "category": "واتساب",
+   "extra": false,
+   "date": "2027-01-03",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "عايز تفتح واتساب وانت مش باين؟ إعداد واحد.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 16,
+   "title": "ازاي تمسح بحث الفيسبوك كله",
+   "hook": "كل حاجة بحثت عنها على فيسبوك لسه متسجلة. امسحها.",
+   "hookOptions": [
+    "كل حاجة بحثت عنها على فيسبوك لسه متسجلة. امسحها."
+   ],
+   "platform": "فيسبوك",
+   "category": "فيسبوك",
+   "extra": false,
+   "date": "2027-01-04",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "كل حاجة بحثت عنها على فيسبوك لسه متسجلة. امسحها.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 17,
+   "title": "٧ تطبيقات مجانية تستاهل تكون على موبايلك",
+   "hook": "سبع تطبيقات مجانية، واحدة فيهم هتستخدمها كل يوم.",
+   "hookOptions": [
+    "سبع تطبيقات مجانية، واحدة فيهم هتستخدمها كل يوم."
+   ],
+   "platform": "يوتيوب",
+   "category": "تطبيقات",
+   "extra": false,
+   "date": "2027-01-05",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "سبع تطبيقات مجانية، واحدة فيهم هتستخدمها كل يوم.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 18,
+   "title": "ازاي تخفي قايمة أصحابك",
+   "hook": "قايمة أصحابك مكشوفة لأي حد. اقفلها في دقيقة.",
+   "hookOptions": [
+    "قايمة أصحابك مكشوفة لأي حد. اقفلها في دقيقة."
+   ],
+   "platform": "فيسبوك",
+   "category": "فيسبوك",
+   "extra": false,
+   "date": "2027-01-06",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "قايمة أصحابك مكشوفة لأي حد. اقفلها في دقيقة.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 19,
+   "title": "ازاي تنقل كل حاجة من موبايل لموبايل",
+   "hook": "جبت موبايل جديد؟ انقل كل حاجة من غير ما تخسر حاجة.",
+   "hookOptions": [
+    "جبت موبايل جديد؟ انقل كل حاجة من غير ما تخسر حاجة."
+   ],
+   "platform": "يوتيوب",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2027-01-07",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "جبت موبايل جديد؟ انقل كل حاجة من غير ما تخسر حاجة.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 20,
+   "title": "ازاي تقفل صفحتك وتخليها مقفولة",
+   "hook": "صفحتك عليها صورك وبياناتك؟ اقفلها صح.",
+   "hookOptions": [
+    "صفحتك عليها صورك وبياناتك؟ اقفلها صح."
+   ],
+   "platform": "فيسبوك",
+   "category": "فيسبوك",
+   "extra": false,
+   "date": "2027-01-08",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "صفحتك عليها صورك وبياناتك؟ اقفلها صح.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 21,
+   "title": "ازاي تشغّل واتساب على جهازين في نفس الوقت",
+   "hook": "واتساب واحد على موبايلين، من غير حساب تاني.",
+   "hookOptions": [
+    "واتساب واحد على موبايلين، من غير حساب تاني."
+   ],
+   "platform": "يوتيوب",
+   "category": "واتساب",
+   "extra": false,
+   "date": "2027-01-09",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "واتساب واحد على موبايلين، من غير حساب تاني.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 22,
+   "title": "ازاي تخفي التطبيقات والصور",
+   "hook": "فيه تطبيقات وصور على موبايلك محدش لازم يشوفها.",
+   "hookOptions": [
+    "فيه تطبيقات وصور على موبايلك محدش لازم يشوفها."
+   ],
+   "platform": "تيك توك",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2027-01-10",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "فيه تطبيقات وصور على موبايلك محدش لازم يشوفها.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 23,
+   "title": "ازاي تمسح بياناتك من موبايلك قبل ما تبيعه",
+   "hook": "بتبيع موبايلك؟ لو مسحت الصور بس، اللي هيشتريه هيرجعها.",
+   "hookOptions": [
+    "بتبيع موبايلك؟ لو مسحت الصور بس، اللي هيشتريه هيرجعها."
+   ],
+   "platform": "يوتيوب",
+   "category": "أمان",
+   "extra": false,
+   "date": "2027-01-11",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "بتبيع موبايلك؟ لو مسحت الصور بس، اللي هيشتريه هيرجعها.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 24,
+   "title": "ازاي تعمل قفل للواتساب ببصمة صباعك",
+   "hook": "حد بيمسك موبايلك ويقرا واتسابك؟ اقفله بصباعك.",
+   "hookOptions": [
+    "حد بيمسك موبايلك ويقرا واتسابك؟ اقفله بصباعك."
+   ],
+   "platform": "تيك توك",
+   "category": "واتساب",
+   "extra": false,
+   "date": "2027-01-12",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "حد بيمسك موبايلك ويقرا واتسابك؟ اقفله بصباعك.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 25,
+   "title": "ازاي تصور الشاشة فيديو",
+   "hook": "عايز تصور اللي على الشاشة؟ من غير تطبيق.",
+   "hookOptions": [
+    "عايز تصور اللي على الشاشة؟ من غير تطبيق."
+   ],
+   "platform": "يوتيوب",
+   "category": "موبايل",
+   "extra": false,
+   "date": "2027-01-13",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "عايز تصور اللي على الشاشة؟ من غير تطبيق.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 26,
+   "title": "ازاي تمنع التطبيقات من تتبع مكانك",
+   "hook": "موبايلك عارف انت فين ٢٤ ساعة، ومين بيعرف كمان؟",
+   "hookOptions": [
+    "موبايلك عارف انت فين ٢٤ ساعة، ومين بيعرف كمان؟"
+   ],
+   "platform": "فيسبوك",
+   "category": "أمان",
+   "extra": false,
+   "date": "2027-01-14",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "موبايلك عارف انت فين ٢٤ ساعة، ومين بيعرف كمان؟",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 27,
+   "title": "ازاي تعمل باك أب لصورك مجانًا",
+   "hook": "لو موبايلك وقع بكرة، صورك فين؟",
+   "hookOptions": [
+    "لو موبايلك وقع بكرة، صورك فين؟"
+   ],
+   "platform": "يوتيوب",
+   "category": "صور",
+   "extra": false,
+   "date": "2027-01-15",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "لو موبايلك وقع بكرة، صورك فين؟",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 28,
+   "title": "ازاي تبعت صورة مرة واحدة بس",
+   "hook": "صورة تتبعت وتتشال لوحدها، من غير ما تمسحها بإيدك.",
+   "hookOptions": [
+    "صورة تتبعت وتتشال لوحدها، من غير ما تمسحها بإيدك."
+   ],
+   "platform": "تيك توك",
+   "category": "واتساب",
+   "extra": false,
+   "date": "2027-01-16",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "صورة تتبعت وتتشال لوحدها، من غير ما تمسحها بإيدك.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 29,
+   "title": "ازاي تعرف مين سارق الواي فاي بتاعك",
+   "hook": "الواي فاي بقى بطيء؟ يمكن فيه حد تاني شغال عليه.",
+   "hookOptions": [
+    "الواي فاي بقى بطيء؟ يمكن فيه حد تاني شغال عليه."
+   ],
+   "platform": "تيك توك",
+   "category": "إنترنت",
+   "extra": false,
+   "date": "2027-01-17",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "الواي فاي بقى بطيء؟ يمكن فيه حد تاني شغال عليه.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 30,
+   "title": "ازاي تستخدم جوجل ماب من غير نت",
+   "hook": "جوجل ماب بيوقف لما النت يقطع؟ نزّل الخريطة قبل ما تخرج.",
+   "hookOptions": [
+    "جوجل ماب بيوقف لما النت يقطع؟ نزّل الخريطة قبل ما تخرج."
+   ],
+   "platform": "يوتيوب",
+   "category": "تطبيقات",
+   "extra": false,
+   "date": "2027-01-18",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "جوجل ماب بيوقف لما النت يقطع؟ نزّل الخريطة قبل ما تخرج.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 31,
+   "title": "ازاي تحول أي صورة لـ PDF من موبايلك",
+   "hook": "محتاج تبعت ورقة PDF ومش عندك كمبيوتر؟",
+   "hookOptions": [
+    "محتاج تبعت ورقة PDF ومش عندك كمبيوتر؟"
+   ],
+   "platform": "تيك توك",
+   "category": "صور",
+   "extra": true,
+   "date": "2027-01-19",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "محتاج تبعت ورقة PDF ومش عندك كمبيوتر؟",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  },
+  {
+   "day": 32,
+   "title": "ازاي تسجل مكالمة على موبايلك",
+   "hook": "مكالمة مهمة وعايز تحتفظ بيها؟ موبايلك بيسجلها.",
+   "hookOptions": [
+    "مكالمة مهمة وعايز تحتفظ بيها؟ موبايلك بيسجلها."
+   ],
+   "platform": "يوتيوب",
+   "category": "موبايل",
+   "extra": true,
+   "date": "2027-01-20",
+   "problem": "",
+   "steps": [],
+   "cta": "",
+   "narration": "",
+   "narrationWords": 0,
+   "estimatedSeconds": 0,
+   "beats": [],
+   "status": "draft",
+   "publishedAt": null,
+   "choices": {
+    "hook": "مكالمة مهمة وعايز تحتفظ بيها؟ موبايلك بيسجلها.",
+    "shirtColor": "#1F2937",
+    "shirtType": "هودي",
+    "beard": true
+   },
+   "imageUrl": "",
+   "videoUrl": "",
+   "notes": ""
+  }
+ ],
+ "stats": {
+  "lastUpdated": "2026-12-22T18:57:00+02:00",
+  "lastUpdatedLabel": "٦:٥٧ مساءً · ٢٢ ديسمبر ٢٠٢٦",
+  "followers": {
+   "youtube": 28,
+   "tiktok": 12,
+   "instagram": 26,
+   "facebook": 5100
+  },
+  "followersNote": {
+   "tiktok": "قراءة قديمة"
+  },
+  "videos": [
+   {
+    "id": "welcome",
+    "label": "فيديو الترحيب (١٥ث)",
+    "platforms": {
+     "youtube": {
+      "views": 528,
+      "likes": 14,
+      "comments": 7,
+      "shares": null
+     },
+     "tiktok": {
+      "views": 15,
+      "likes": 7,
+      "comments": 1,
+      "shares": null,
+      "note": "قراءة قديمة"
+     },
+     "instagram": {
+      "views": null,
+      "likes": 11,
+      "comments": 10,
+      "shares": 2
+     },
+     "facebook": {
+      "views": 1156,
+      "likes": 34,
+      "comments": 18,
+      "shares": 15
+     }
+    }
+   },
+   {
+    "id": "day1",
+    "label": "الذاكرة مليانة — يوم ١ (0:55)",
+    "platforms": {
+     "youtube": {
+      "views": 51,
+      "likes": 9,
+      "comments": 0,
+      "shares": null
+     },
+     "tiktok": {
+      "views": 67,
+      "likes": 4,
+      "comments": 1,
+      "shares": null,
+      "note": "قراءة قديمة"
+     },
+     "instagram": {
+      "views": null,
+      "likes": 6,
+      "comments": 4,
+      "shares": 1
+     },
+     "facebook": {
+      "views": 848,
+      "likes": 368,
+      "comments": 23,
+      "shares": 11
+     }
+    }
+   },
+   {
+    "id": "day2",
+    "label": "البطارية — يوم ٢",
+    "platforms": {
+     "youtube": {
+      "views": 155,
+      "likes": 8,
+      "comments": 7,
+      "shares": null
+     },
+     "tiktok": {
+      "views": null,
+      "likes": null,
+      "comments": null,
+      "shares": null,
+      "note": "مفيش قراءة"
+     },
+     "instagram": {
+      "views": null,
+      "likes": 7,
+      "comments": 5,
+      "shares": null
+     },
+     "facebook": {
+      "views": null,
+      "likes": null,
+      "comments": null,
+      "shares": null,
+      "note": "لسه"
+     }
+    }
+   }
+  ],
+  "notes": [
+   "لايكات فيسبوك على «الذاكرة مليانة» و«البطارية» قفزت بشكل غير طبيعي يوم ٢٢ ديسمبر — مش متأكد إنها حقيقية."
+  ]
+ },
+ "snapshots": [
+  {
+   "label": "٣:٥٧ م",
+   "ts": "2026-12-22T15:57:00+02:00",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 525,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1144,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 817,
+       "likes": 354,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 153,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 580,
+       "likes": 337,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    }
+   ],
+   "notes": []
+  },
+  {
+   "label": "٤:٥٧ م",
+   "ts": "2026-12-22T16:57:00+02:00",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 522,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1147,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 845,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 154,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 590,
+       "likes": 337,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    }
+   ],
+   "notes": []
+  },
+  {
+   "label": "٥:٥٧ م",
+   "ts": "2026-12-22T17:57:00+02:00",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 526,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1151,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 846,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 154,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 600,
+       "likes": 338,
+       "comments": 20,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    }
+   ],
+   "notes": []
+  },
+  {
+   "label": "٦:٥٧ م",
+   "ts": "2026-12-22T18:57:00+02:00",
+   "followers": {
+    "youtube": 28,
+    "tiktok": 12,
+    "instagram": 26,
+    "facebook": 5100
+   },
+   "videos": [
+    {
+     "id": "welcome",
+     "label": "فيديو الترحيب (١٥ث)",
+     "platforms": {
+      "youtube": {
+       "views": 528,
+       "likes": 14,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 1156,
+       "likes": 34,
+       "comments": 18,
+       "shares": 15
+      },
+      "instagram": {
+       "views": null,
+       "likes": 11,
+       "comments": 10,
+       "shares": 2
+      },
+      "tiktok": {
+       "views": 15,
+       "likes": 7,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day1",
+     "label": "الذاكرة مليانة — يوم ١",
+     "day": 1,
+     "platforms": {
+      "youtube": {
+       "views": 51,
+       "likes": 9,
+       "comments": 0,
+       "shares": null
+      },
+      "facebook": {
+       "views": 848,
+       "likes": 368,
+       "comments": 23,
+       "shares": 11
+      },
+      "instagram": {
+       "views": null,
+       "likes": 6,
+       "comments": 4,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": 67,
+       "likes": 4,
+       "comments": 1,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day2",
+     "label": "البطارية — يوم ٢",
+     "day": 2,
+     "platforms": {
+      "youtube": {
+       "views": 155,
+       "likes": 8,
+       "comments": 7,
+       "shares": null
+      },
+      "facebook": {
+       "views": 610,
+       "likes": 340,
+       "comments": 21,
+       "shares": 9
+      },
+      "instagram": {
+       "views": null,
+       "likes": 7,
+       "comments": 5,
+       "shares": 1
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    },
+    {
+     "id": "day3",
+     "label": "مين دخل بروفايلك؟ — يوم ٣",
+     "day": 3,
+     "platforms": {
+      "youtube": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      },
+      "facebook": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      },
+      "instagram": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null
+      },
+      "tiktok": {
+       "views": null,
+       "likes": null,
+       "comments": null,
+       "shares": null,
+       "note": "قراءة قديمة"
+      }
+     }
+    }
+   ],
+   "notes": []
+  }
+ ],
+ "notes": [
+  "لايكات فيسبوك على «الذاكرة مليانة» و«البطارية» قفزت في ساعة واحدة يوم ٢٢ ديسمبر — محتاجة تأكيد."
+ ]
+}
