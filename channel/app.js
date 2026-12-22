@@ -171,7 +171,7 @@ function showPasswordForm(required) {
   $('#pwForm').reset();
 }
 function showLogin() {
-  state.days = []; state.weeks = []; state.snaps = []; state.notes = []; state.live = false; state.ready = false;
+  state.days = []; state.weeks = []; state.snaps = []; state.notes = []; state.intro = null; state.live = false; state.ready = false;
   needsPasswordChange = false;
   $('#modal').hidden = true; $('#modalBody').textContent = '';
   for (const id of ['detailMain','detailDrill','compareMain','compareDrill','planMain','dayDetail']) $('#' + id).replaceChildren();
@@ -228,7 +228,7 @@ async function loadFirestore() {
     if (state.user !== user) return;
     if (days.empty || !meta.exists) throw new Error('Dashboard data not seeded');
     state.days = days.docs.map(x => x.data()); state.snaps = snaps.docs.map(x => x.data());
-    state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || [];
+    state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
     state.live = true; state.ready = true; notice.hidden = true;
     pill.className = 'pill pill-on'; pill.textContent = T('online');
     renderAll(); route();
@@ -479,6 +479,7 @@ function renderPlan() {
       <span class="status3 st-app">${T('approved')}</span>
       <span class="status3 st-pend">${T('pending')}</span>
     </div>
+    ${state.intro ? `<section class="glass intro-row"><div><div class="muted small">${LANG === 'en' ? 'Channel intro · separate from the plan' : 'فيديو التعريف · خارج خطة الـ٣٠ يوم'}</div><strong>${esc(state.intro.title)}</strong> <span class="muted small">${state.intro.seconds} ${LANG === 'en' ? 'sec' : 'ثانية'}</span></div>${platformLinks(state.intro.links)}</section>` : ''}
     ${weeksHtml}
     ${extra.length ? `<div class="week"><div class="week-head"><h3>${T('extra')}</h3><span class="muted small">${T('extraSub')}</span></div>
       <div class="day-grid">${extra.map(card).join('')}</div></div>` : ''}`;
@@ -488,7 +489,14 @@ function renderPlan() {
 const LOCK_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm0 2a3 3 0 0 1 3 3v2H9V7a3 3 0 0 1 3-3Zm0 10a1.8 1.8 0 0 1 1 3.3V19a1 1 0 0 1-2 0v-1.7A1.8 1.8 0 0 1 12 14Z"/></svg>';
 function safeUrl(raw) { try { const u = new URL(raw); return ['https:','http:'].includes(u.protocol) ? u.href : ''; } catch (_) { return ''; } }
 function posterFor(d) { return /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '') ? d.posterData : safeUrl(d.imageUrl); }
+function platformLinks(links) {
+  const items = PLATFORMS.filter(p => safeUrl(links?.[p.key]));
+  return items.length ? `<div class="platform-links">${items.map(p => `<a class="btn btn-ghost" href="${esc(safeUrl(links[p.key]))}" target="_blank" rel="noopener noreferrer">${pIcon(p)} <span>${pLabel(p)}</span></a>`).join('')}</div>` : '';
+}
 function videoBlock(d) {
+  const links = platformLinks(d.links);
+  if (links) return links;
+
   const u = safeUrl(d.videoUrl);
   if (!u) return '<div class="poster big"><span class="poster-ph">' + (d.day === 3 && d.status !== 'published' ? (LANG === 'en' ? 'Not published' : 'مش منشور') : T('noVideo')) + '</span></div>';
   const isYt = /youtube\.com|youtu\.be/.test(u);
@@ -745,7 +753,7 @@ document.addEventListener('click', e => {
     const d = state.days.find(x => x.day === n);
     if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
     const type = t.dataset.gen ? 'generate' : 'publish';
-    const payload = { type, day: d.day, title: d.title, hook: (d.choices || {}).hook || d.hook,
+    const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook,
       look: { shirtType: (d.choices || {}).shirtType, shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false },
       script: { narration: d.narration, steps: d.steps, cta: d.cta }, platform: d.platform, date: d.date,
       requestedAt: new Date().toISOString() };
