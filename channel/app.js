@@ -569,7 +569,7 @@ function renderPlan() {
         <h4>${esc(d.title)}</h4>
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
-      <div class="day-state-chips"><span class="status3 ${st.cls}">${statusLabel(status3(d))}</span>${editChip}</div>
+      <div class="day-state-chips"><span class="status3 ${st.cls}">${d.status==='script_only' ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span>${editChip}</div>
     </button>`;
   };
 
@@ -672,7 +672,7 @@ function renderDay(n) {
     ${lockBanner(d, lk)}
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p></div>
-      <span class="status3 ${st.cls}">${statusLabel(status3(d))}</span></div>
+      <span class="status3 ${st.cls}">${d.status==='script_only' ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
     <div class="day-cols">
       <div class="glass col">
         <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
@@ -689,7 +689,7 @@ function renderDay(n) {
         <div class="poster big">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">'+T('noImage')+'</span>'}</div>
         ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
         <h4 style="margin-top:14px">${T('video')}</h4>
-        ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}</p>` : ''}
+        ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}${d.duration_estimated===true ? ` · ${LANG === 'en' ? 'estimated' : 'تقديري'}` : ''}</p>` : ''}
         ${videoBlock(d)}
         ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
       </div>
@@ -869,7 +869,7 @@ document.addEventListener('click', e => {
   if (t.dataset.status3) {
     const d = state.days.find(x => x.day === Number(t.dataset.status3));
     const v = t.dataset.val;
-    patchDay(d, 'status', v === 'published' ? 'published' : (v === 'approved' ? 'approved' : 'draft'), 'الحالة');
+    patchDay(d, 'status', v === 'published' ? 'published' : (v === 'approved' ? 'approved' : (d?.status==='script_only' ? 'script_only' : 'draft')), 'الحالة');
     renderPlan(); return;
   }
   if (t.dataset.gen || t.dataset.pub) {
