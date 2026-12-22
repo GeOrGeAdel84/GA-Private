@@ -583,6 +583,7 @@ function renderDay(n) {
     <div class="day-cols">
       <div class="glass col">
         <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
+        ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
         ${field(T('title'), 'title', d.title)}
         ${field(T('hook'), 'hook', ch.hook || d.hook || '')}
         ${field(T('problem'), 'problem', d.problem || '', { area: true, rows: 2 })}
@@ -595,6 +596,7 @@ function renderDay(n) {
         <div class="poster big">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">'+T('noImage')+'</span>'}</div>
         ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
         <h4 style="margin-top:14px">${T('video')}</h4>
+        ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}</p>` : ''}
         ${videoBlock(d)}
         ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
       </div>
