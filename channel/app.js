@@ -33,7 +33,7 @@ const state = {
   days: [], snapshots: [], meta: {},
   user: null, db: null, ready: false,
   period: 'today', platforms: new Set(PLATFORM_KEYS),
-  openDay: null, saveTimer: null
+  openDay: null, saveTimer: null, drill: null
 };
 
 /* ---------- helpers ---------- */
@@ -163,6 +163,10 @@ function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const m = h.match(/^day\/(\d+)$/);
   if (m) { showTab('plan'); renderDay(Number(m[1])); return; }
+  const dv = h.match(/^video\/([^/]+)(?:\/([a-z]+))?$/);
+  const df = h.match(/^followers\/([a-z]+)$/);
+  if (dv) { showTab('dashboard'); renderDrill({ kind: 'video', id: dv[1], platform: dv[2] || null }); return; }
+  if (df) { showTab('dashboard'); renderDrill({ kind: 'followers', platform: df[1] }); return; }
   if (h === 'plan') showTab('plan');
   else showTab('dashboard');
   if (state.ready) { renderDashboard(); renderPlan(); }
@@ -174,6 +178,11 @@ function showTab(name) {
     const w = $('#weeks'), dd = $('#dayDetail');
     if (w) w.hidden = false;
     if (dd) dd.hidden = true;
+  }
+  if (name === 'dashboard' && !/^#\/?(video|followers)\//.test(location.hash)) {
+    const dm = $('#dashMain'), dr = $('#drill');
+    if (dm) dm.hidden = false;
+    if (dr) { dr.hidden = true; dr.innerHTML = ''; }
   }
 }
 
@@ -212,7 +221,7 @@ function renderDashboard() {
   const growth = k => (f[k] != null && f0[k] != null && f[k] !== f0[k]) ? (f[k] - f0[k]) : null;
   $('#followers').innerHTML = shown.map(p => {
     const g = growth(p.key);
-    return `<div class="follower">
+    return `<div class="follower drillable" data-drill="followers:${p.key}">
       <div class="pf"><span class="picon" style="--pc:${p.color}">${ICONS[p.key]}</span>${p.label}</div>
       <div class="num">${f[p.key] == null ? '—' : ar(f[p.key])}</div>
       <div class="sub">${g === null ? '&nbsp;' : (g > 0 ? '+' + ar(g) + ' في الفترة' : ar(g) + ' في الفترة')}</div>
@@ -228,12 +237,12 @@ function renderDashboard() {
   const vids = latest.videos || [];
   $('#videoCards').innerHTML = vids.length ? vids.map(v => `
     <div class="vcard">
-      <div class="vcard-head"><h3>${esc(v.label)}</h3>${v.day ? `<span class="status st-published">يوم ${v.day}</span>` : ''}</div>
+      <div class="vcard-head drillable" data-drill="video:${v.id}"><h3>${esc(v.label)}</h3>${v.day ? `<span class="status st-published">يوم ${v.day}</span>` : ''}</div>
       <div class="plats" style="grid-template-columns:repeat(${shown.length},1fr)">
         ${shown.map(p => {
           const m = (v.platforms || {})[p.key] || {};
           const none = m.views == null && m.likes == null && m.comments == null;
-          return `<div class="plat">
+          return `<div class="plat drillable" data-drill="video:${v.id}:${p.key}">
             <div class="pn"><span class="picon" style="--pc:${p.color}">${ICONS[p.key]}</span> ${p.label}</div>
             ${none ? `<div class="na">${esc(m.note || 'مفيش قراءة')}</div>` : `
               <div class="row"><span>مشاهدات</span><span>${ar(m.views)}</span></div>
@@ -265,10 +274,92 @@ function drawChart(canvasId, labels, datasets, opts) {
       plugins: { legend: { display: !!opts.legend, labels: { color: '#9A9AA5', font: { family: 'Cairo', size: 11 } } } },
       scales: {
         x: { ticks: { color: '#9A9AA5', font: { family: 'Cairo', size: 10 }, maxRotation: 0, autoSkip: true }, grid: { color: '#1E1E26' } },
-        y: { beginAtZero: true, ticks: { color: '#9A9AA5', font: { family: 'Cairo', size: 10 } }, grid: { color: '#1E1E26' } }
+        y: { beginAtZero: true, ticks: { color: '#9A9AA5', font: { family: 'Cairo', size: 10 }, precision: 0 }, grid: { color: '#1E1E26' } }
       }
     }
   });
+}
+
+/* ---------- drill down ---------- */
+function renderDrill(opts) {
+  const box = $('#drill'), main = $('#dashMain');
+  if (!box) return;
+  main.hidden = true; box.hidden = false;
+  const snaps = state.snapshots.slice();
+  const back = `<button class="btn btn-ghost" onclick="location.hash='#/dashboard'">→ رجوع للداشبورد</button>`;
+
+  if (opts.kind === 'followers') {
+    const p = PLATFORMS.find(x => x.key === opts.platform) || PLATFORMS[0];
+    const rows = snaps.map(s => ({ label: s.label, v: (s.followers || {})[p.key] }));
+    const last = rows.length ? rows[rows.length - 1].v : null;
+    const firstV = rows.length ? rows[0].v : null;
+    const diff = (last != null && firstV != null) ? last - firstV : null;
+    box.innerHTML = `${back}
+      <div class="section-head"><h2><span class="picon" style="--pc:${p.color}">${ICONS[p.key]}</span> متابعين ${p.label}</h2>
+        <span class="muted small">${rows.length} قراءة</span></div>
+      <div class="kpis">
+        <div class="kpi"><span>آخر قراءة</span><strong>${ar(last)}</strong></div>
+        <div class="kpi"><span>التغيير في الفترة</span><strong>${diff == null ? '—' : (diff > 0 ? '+' : '') + ar(diff)}</strong></div>
+      </div>
+      <div class="chart-card"><div class="chart-head"><h3>المتابعين مع الوقت</h3></div>
+        <div class="chart-wrap"><canvas id="chartDrill"></canvas></div></div>
+      <div class="col"><h4>القراءات</h4>${table(['الوقت', 'متابعين'], rows.map(r => [r.label, ar(r.v)]))}</div>`;
+    drawChart('chartDrill', rows.map(r => r.label), [{
+      label: p.label, borderColor: p.color, backgroundColor: p.color + '22',
+      data: rows.map(r => r.v), tension: .35, spanGaps: true, pointRadius: 3, borderWidth: 2
+    }], {});
+    return;
+  }
+
+  const vid = snaps.reduce((acc, s) => acc || (s.videos || []).find(v => v.id === opts.id), null) || {};
+  const day = vid.day;
+  const plat = opts.platform ? PLATFORMS.find(p => p.key === opts.platform) : null;
+  const plats = plat ? [plat] : PLATFORMS;
+
+  const cards = plats.map(p => {
+    const rows = snaps.map(s => {
+      const v = (s.videos || []).find(x => x.id === opts.id) || {};
+      const m = (v.platforms || {})[p.key] || {};
+      return { label: s.label, views: m.views, likes: m.likes, comments: m.comments, shares: m.shares };
+    });
+    const lastRow = rows.filter(r => r.views != null).slice(-1)[0] || {};
+    return `<div class="col" style="margin-bottom:12px">
+      <h4><span class="picon" style="--pc:${p.color}">${ICONS[p.key]}</span> ${p.label}</h4>
+      <div class="kpis small-kpis">
+        <div class="kpi"><span>مشاهدات</span><strong>${ar(lastRow.views)}</strong></div>
+        <div class="kpi"><span>لايكات</span><strong>${ar(lastRow.likes)}</strong></div>
+        <div class="kpi"><span>كومنتات</span><strong>${ar(lastRow.comments)}</strong></div>
+        <div class="kpi"><span>شير</span><strong>${ar(lastRow.shares)}</strong></div>
+      </div>
+      <div class="chart-wrap" style="height:160px"><canvas id="dv-${p.key}"></canvas></div>
+      <div class="muted small" style="margin-top:6px">القراءات بالساعة</div>
+      ${table(['الوقت', 'مشاهدات', 'لايكات', 'كومنتات'], rows.map(r => [r.label, ar(r.views), ar(r.likes), ar(r.comments)]))}
+    </div>`;
+  }).join('');
+
+  box.innerHTML = `${back}
+    <div class="section-head"><h2>${esc(vid.label || opts.id)}</h2>
+      <span class="muted small">${snaps.length} قراءة</span></div>
+    ${day ? `<div class="dactions" style="margin-bottom:14px">
+        <a class="btn btn-solid" href="#/day/${day}">افتح صفحة اليوم ${day} (السكريبت والاختيارات)</a>
+      </div>` : ''}
+    <div class="cols" style="grid-template-columns:1fr">${cards}</div>`;
+
+  plats.forEach(p => {
+    const rows = snaps.map(s => {
+      const v = (s.videos || []).find(x => x.id === opts.id) || {};
+      return { label: s.label, v: ((v.platforms || {})[p.key] || {}).views };
+    });
+    drawChart('dv-' + p.key, rows.map(r => r.label), [{
+      label: 'مشاهدات', borderColor: p.color, backgroundColor: p.color + '22',
+      data: rows.map(r => r.v), tension: .35, spanGaps: true, pointRadius: 3, borderWidth: 2
+    }], {});
+  });
+}
+
+function table(headers, rows) {
+  return `<table class="dtable"><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 /* ---------- plan ---------- */
@@ -438,7 +529,7 @@ function renderDayDetail(n) {
       <div class="col"><h4>أرقام اليوم على المنصات</h4>
         ${vid ? `<div class="plats" style="grid-template-columns:1fr 1fr">${shown.map(p => {
           const m = (vid.platforms || {})[p.key] || {};
-          return `<div class="plat"><div class="pn"><span class="picon" style="--pc:${p.color}">${ICONS[p.key]}</span> ${p.label}</div>
+          return `<div class="plat drillable" data-drill="video:${v.id}:${p.key}"><div class="pn"><span class="picon" style="--pc:${p.color}">${ICONS[p.key]}</span> ${p.label}</div>
             <div class="row"><span>مشاهدات</span><span>${ar(m.views)}</span></div>
             <div class="row"><span>لايكات</span><span>${ar(m.likes)}</span></div>
             <div class="row"><span>كومنتات</span><span>${ar(m.comments)}</span></div></div>`;
@@ -491,6 +582,8 @@ function openModal(title, hint, body, onSend) {
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', e => {
+  const dr = e.target.closest('[data-drill]');
+  if (dr) { location.hash = '#/' + dr.dataset.drill.replace(/:/g, '/'); return; }
   const pf = e.target.closest('[data-pfilter]');
   if (pf) {
     const k = pf.dataset.pfilter;
