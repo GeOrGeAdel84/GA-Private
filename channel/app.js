@@ -35,7 +35,7 @@ const I18N = {
     copied: 'اتنسخ ✓', copyFail: 'النسخ مش متاح', local: 'بيانات محلية', online: 'متصل بقاعدة البيانات',
     login: 'تسجيل الدخول',
     lockPub: 'منشور — التعديل مقفول',
-    lockSoon: 'مقفول قبل النشر بساعة',
+    lockSoon: 'مقفول قبل النشر بساعة', editingNow: 'جاري التعديل', editingUntil: 'يقفل', noSchedule: 'مش مجدول', lockedEdit: 'التعديل مقفول',
     lockToast: 'اليوم ده مقفول للتعديل',
     publishAt: 'موعد النشر',
     lockHint: 'الفتح للتعديل بيقفل ساعة قبل معاد النشر'
@@ -73,7 +73,7 @@ const I18N = {
     copied: 'Copied ✓', copyFail: 'Copy not available', local: 'Local data', online: 'Connected to database',
     login: 'Sign in',
     lockPub: 'Published — editing locked',
-    lockSoon: 'Locked one hour before publish',
+    lockSoon: 'Locked one hour before publish', editingNow: 'Editing open', editingUntil: 'Closes at', noSchedule: 'Not scheduled', lockedEdit: 'Editing locked',
     lockToast: 'This day is locked for editing',
     publishAt: 'Publish time',
     lockHint: 'Editing locks one hour before the publish time'
@@ -86,6 +86,16 @@ function applyLang() {
   document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
   document.body.classList.toggle('en', LANG === 'en');
   const b = document.getElementById('langBtn'); if (b) b.textContent = LANG === 'en' ? 'ع' : 'EN';
+  const en = LANG === 'en';
+  if(b){b.setAttribute('aria-label',en?'العربية':'English'); b.title=en?'العربية':'English';}
+  const theme=document.getElementById('themeBtn');if(theme){theme.title=en?'Color theme':'ألوان الواجهة';theme.setAttribute('aria-label',theme.title);}
+  document.getElementById('pwBtn').textContent=en?'Password':'كلمة السر';
+  document.getElementById('signOutBtn').textContent=en?'Sign out':'خروج';
+  document.querySelector('.brand-text span').textContent=en?'Channel dashboard':'لوحة إدارة المنصات';
+  const sync=document.getElementById('syncPill');
+  if(sync.classList.contains('pill-on'))sync.textContent=T('online');
+  else if(sync.classList.contains('pill-warn'))sync.textContent=en?'Not connected':'مش متصل';
+
   const tabs = { detail: 'tabPerf', compare: 'tabPlat', plan: 'tabPlan' };
   document.querySelectorAll('.tab').forEach(t => {
     const k = tabs[t.dataset.tab]; if (!k) return;
@@ -138,6 +148,7 @@ const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
 function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, ms); }
 function dateLabel(iso) { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+function statusLabel(key) { return T(key); }
 function status3(d) { if (d.status === 'published') return 'published'; if (['approved', 'scheduled', 'ready'].includes(d.status)) return 'approved'; return 'pending'; }
 function timeLabel(iso) { try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return iso; } }
 function pIcon(p, size) { return `<span class="picon" style="--pc:${p.color};${size ? 'width:' + size + 'px;height:' + size + 'px' : ''}">${ICONS[p.key]}</span>`; }
@@ -279,12 +290,13 @@ async function loadFirestore() {
 }
 
 /* ---------- routing ---------- */
+function routeKey(key) { try { return decodeURIComponent(key); } catch { return key; } }
 function route() {
   if (!state.ready) return;
   const h = location.hash.replace(/^#\/?/, '');
   let m;
   if ((m = h.match(/^day\/(\d+)$/))) { showTab('plan'); renderDay(Number(m[1])); return; }
-  if ((m = h.match(/^video\/([^/]+)(?:\/([a-z]+))?$/))) { showTab('detail'); renderVideoDrill(m[1], m[2] || null); return; }
+  if ((m = h.match(/^video\/([^/]+)(?:\/([a-z]+))?$/))) { showTab('detail'); renderVideoDrill(routeKey(m[1]), m[2] || null); return; }
   if ((m = h.match(/^followers\/([a-z]+)$/))) { showTab('compare'); renderFollowerDrill(m[1]); return; }
   if (h === 'compare' || h === 'plan' || h === 'detail') showTab(h);
   else showTab('detail');
@@ -302,7 +314,7 @@ function renderAll() {
   const h = location.hash.replace(/^#\/?/, '');
   let m;
   if ((m = h.match(/^day\/(\d+)$/))) renderDay(Number(m[1]));
-  else if ((m = h.match(/^video\/([^/]+)(?:\/([a-z]+))?$/))) renderVideoDrill(m[1], m[2] || null);
+  else if ((m = h.match(/^video\/([^/]+)(?:\/([a-z]+))?$/))) renderVideoDrill(routeKey(m[1]), m[2] || null);
   else if ((m = h.match(/^followers\/([a-z]+)$/))) renderFollowerDrill(m[1]);
 }
 
@@ -324,70 +336,138 @@ function shownPlatforms() { return PLATFORMS.filter(p => state.platforms.has(p.k
 function sumViews(snap, pk) { return (snap.videos || []).reduce((a, v) => a + ((((v.platforms || {})[pk]) || {}).views || 0), 0); }
 function sumField(snap, pk, field) { return (snap.videos || []).reduce((a, v) => a + ((((v.platforms || {})[pk]) || {})[field] || 0), 0); }
 
-/* ---------- 1) الداشبورد التفصيلي ---------- */
-function renderDetail() {
-  const snaps = snapsRange();
-  const latest = snaps[snaps.length - 1] || latestSnap();
-  const shown = shownPlatforms();
-  const f = latest.followers || {};
-
-  const kpis = shown.map(p => `
-    <button class="kpi-card drillable" data-drill="followers:${p.key}">
-      <div class="kpi-top">${pIcon(p)}<span>${pLabel(p)}</span></div>
-      <strong>${ar(f[p.key])}</strong>
-      <span class="kpi-sub">${T('followers')}</span>
-    </button>`).join('');
-
-  const vids = latest.videos || [];
-  const videoCards = vids.map(v => {
-    const cells = shown.map(p => {
-      const m = ((v.platforms || {})[p.key]) || {};
-      const none = m.views == null && m.likes == null && m.comments == null;
-      return `<div class="plat drillable" data-drill="video:${v.id}:${p.key}">
-        <div class="pn">${pIcon(p)}<span>${pLabel(p)}</span></div>
-        ${none ? `<div class="na">${esc(m.note || T('noReads'))}</div>` : `
-          <div class="row"><span>${T('views')}</span><b>${ar(m.views)}</b></div>
-          <div class="row"><span>${T('likes')}</span><b>${ar(m.likes)}</b></div>
-          <div class="row"><span>${T('comments')}</span><b>${ar(m.comments)}</b></div>`}
-      </div>`;
-    }).join('');
-    return `<article class="glass vcard">
-      <header class="vcard-head drillable" data-drill="video:${v.id}">
-        <h3>${esc(v.label)}</h3>
-        ${v.day ? `<span class="chip">يوم ${v.day}</span>` : ''}
-      </header>
-      <div class="plats" style="grid-template-columns:repeat(${shown.length},1fr)">${cells}</div>
-    </article>`;
-  }).join('');
-
-  $('#detailMain').innerHTML = `
-    <div class="page-head">
-      <div><h1>${T('perf')}</h1><p class="muted small">${T('lastRead')}: ${esc(latest.label || '—')} · ${T('perfSub')}</p></div>
-      <div class="filters">
-        ${[['today',T('today')],['week',T('week7')],['month',T('month30')],['all',T('allPeriod')]].map(x => { const [k, l] = x; return `<button class="fbtn ${state.period === k ? 'active' : ''}" data-period="${k}">${l}</button>`; }).join('')}
-      </div>
-    </div>
-    <div class="pfilters">${PLATFORMS.map(p => `<button class="pfilter ${state.platforms.has(p.key) ? 'active' : ''}" style="--pc:${p.color}" data-pfilter="${p.key}" title="${pLabel(p)}">${ICONS[p.key]}</button>`).join('')}
-      <button class="pfilter pfilter-all" data-pfilter="all">الكل</button></div>
-    <div class="kpi-grid">${kpis}</div>
-    <div class="glass chart-card"><div class="chart-head"><h3>${T('viewsOverDay')}</h3><span class="muted small">${T('perPlatform')}</span></div>
-      <div class="chart-wrap"><canvas id="chartViewsTime"></canvas></div></div>
-    <div class="glass chart-card"><div class="chart-head"><h3>${T('viewsPerVideo')}</h3><span class="muted small">${T('lastRead')}</span></div>
-      <div class="chart-wrap"><canvas id="chartViewsVideo"></canvas></div></div>
-    <h2 class="sec-title">${T('videos')}</h2>
-    <div class="videos">${videoCards || '<div class="note">'+T('noData')+'</div>'}</div>
-    <div class="notes">${state.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}</div>`;
-
-  drawChart('chartViewsTime', snaps.map(s => s.label || ''), shown.map(p => ({
-    label: pLabel(p), borderColor: p.color, backgroundColor: p.color + '22',
-    data: snaps.map(s => sumViews(s, p.key)), tension: .35, pointRadius: 3, borderWidth: 2, spanGaps: true
-  })), { legend: shown.length > 1 });
-
-  drawChart('chartViewsVideo', vids.map(v => v.label), shown.map(p => ({
-    label: pLabel(p), backgroundColor: p.color + 'cc',
-    data: vids.map(v => (((v.platforms || {})[p.key]) || {}).views || 0)
-  })), { bar: true, legend: shown.length > 1 });
+/* Performance: observed readings and a paginated video library. */
+const perf = {period:'today', video:'', chartPlatform:'', libraryPlatform:'youtube', search:'', sort:'views', ascending:false, page:0, size:10};
+const PERF_WORDS = {
+  ar:{trend:'حركة المشاهدات', trendSub:'اختار الفيديو والمنصة والفترة', library:'مكتبة الفيديوهات', librarySub:'كل صف يفتح تفاصيل الفيديو', allVideos:'كل الفيديوهات', allPlatforms:'كل المنصات', search:'ابحث باسم الفيديو', lastViews:'مشاهدة في آخر قراءة متاحة', changeViews:'تغيّر المشاهدات', dateRead:'وقت القراءة', inPage:'في الصفحة', prev:'السابق', next:'التالي', page:'عرض', from:'من', empty:'مفيش قراءات في الفترة دي', notFound:'مفيش فيديو مطابق للبحث', unknown:'شرطة تعني إن الرقم مش متاح، مش صفر.', recorded:'بنعرض القراءات المسجلة بس. المشاهدات إجمالي تراكمي، مش عدد أشخاص مختلفين.', daily:'للفترات الطويلة بنعرض آخر قراءة في كل يوم بتوقيت القاهرة.', coverage:'لما تختار كل الفيديوهات، الإجمالي بيشمل الفيديوهات اللي ليها قراءات في كل نقطة.', readable:'عرض القراءات بالأرقام', commonInterval:'بنحسب التغيّر بين أول وآخر قراءة للفيديو في الفترة المختارة.', last:'آخر قراءة', browse:'اختار الفيديو', metricSort:'الترتيب', sortedDesc:'تنازلي', sortedAsc:'تصاعدي', noVideos:'مفيش فيديوهات لها قراءات للفترة دي.', sortTitle:'اسم الفيديو', sortViews:'المشاهدات', sortLikes:'الإعجابات', sortComments:'التعليقات', sortDelta:'تغيّر المشاهدات', sortShares:'المشاركات'},
+  en:{trend:'Views over time', trendSub:'Choose a video, platform and period', library:'Video library', librarySub:'Open any row for video details', allVideos:'All videos', allPlatforms:'All platforms', search:'Search videos', lastViews:'views at latest available reading', changeViews:'Change in views', dateRead:'Reading time', inPage:'per page', prev:'Previous', next:'Next', page:'Showing', from:'of', empty:'No readings in this period', notFound:'No videos match your search', unknown:'A dash means the figure is unavailable, not zero.', recorded:'Only recorded readings are shown. Views are cumulative, not unique viewers.', daily:'For longer periods, the chart uses the last reading of each Cairo day.', coverage:'All-video totals include only videos with readings at each point.', readable:'Show readings as numbers', commonInterval:'Change is measured between the first and last reading for each video in the selected period.', last:'Latest reading', browse:'Choose a video', metricSort:'Sort by', sortedDesc:'Descending', sortedAsc:'Ascending', noVideos:'No videos have readings in this period.', sortTitle:'Video name', sortViews:'Views', sortLikes:'Likes', sortComments:'Comments', sortDelta:'Change in views', sortShares:'Shares'}
+};
+const P = k => (PERF_WORDS[LANG] || PERF_WORDS.ar)[k];
+const perfMetricKeys = ['views','likes','comments','shares'];
+const perfDayFmt = new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'});
+function perfDate(s) { return s?.ts?.toDate?.() || new Date(s?.ts || NaN); }
+function perfDay(d) { return Object.fromEntries(perfDayFmt.formatToParts(d).map(t=>[t.type,t.value])); }
+function perfDayKey(d) { const {year,month,day}=perfDay(d);return `${year}-${month}-${day}`; }
+function perfRange() {
+  const reads = state.snaps.filter(s => Number.isFinite(+perfDate(s))).slice().sort((a,b)=>perfDate(a)-perfDate(b));
+  if (perf.period === 'all') return reads;
+  const {year,month,day}=perfDay(new Date());
+  const start = new Date(Date.UTC(Number(year),Number(month)-1,Number(day)-(perf.period==='week'?6:perf.period==='month'?29:0))).toISOString().slice(0,10);
+  const end = `${year}-${month}-${day}`;
+  return reads.filter(s => {const k=perfDayKey(perfDate(s));return k>=start && k<=end;});
 }
+function perfLabel(s, withDate=false) {
+  const opts = withDate ? {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'} : {hour:'2-digit',minute:'2-digit'};
+  try{return new Intl.DateTimeFormat(LANG==='en'?'en-GB':'ar-EG',{timeZone:'Africa/Cairo',...opts}).format(perfDate(s));}catch{return '–';}
+}
+const perfNum=(n)=>Number.isFinite(n)?new Intl.NumberFormat(LANG==='en'?'en-GB':'ar-EG').format(n):'–';
+const perfDelta=n=>Number.isFinite(n)?`${n>0?'+':n<0?'−':''}${perfNum(Math.abs(n))}`:'–';
+const perfAvail=m=>perfMetricKeys.some(k=>Number.isFinite(m?.[k]));
+function perfPlatforms(type, current, all) {
+  const buttons = all ? [{key:'',label:P('allPlatforms'),color:'var(--gold)'},...PLATFORMS] : PLATFORMS;
+  return buttons.map(p=>{const label=p.key?pLabel(p):p.label;return `<button class="perf-chip ${current===p.key?'on':''}" type="button" data-perf-${type}="${p.key}" aria-pressed="${current===p.key}" title="${esc(label)}" aria-label="${esc(label)}">${p.key?pIcon(p,19):esc(label)}${p.key&&current===p.key?`<span>${esc(label)}</span>`:''}</button>`;}).join('');
+}
+function perfReadLibrary(reads) {
+  const index = new Map();
+  for(const snap of reads) for(const v of snap.videos || []) {
+    if(!v?.id || !PLATFORMS.some(p=>perfAvail(v.platforms?.[p.key]))) continue;
+    const r=index.get(v.id) || {id:v.id, firstViews:null, viewReadings:0};
+    r.label=v.label || r.label || v.id; r.day=v.day || r.day || null;
+    const m=v.platforms?.[perf.libraryPlatform];
+    if(perfAvail(m)) {
+      r.metrics=m; r.snap=snap;
+      if(Number.isFinite(m.views)) { r.firstViews ??= m.views; r.viewReadings++; }
+    }
+    index.set(v.id,r);
+  }
+  const list=[...index.values()].map(r=>({...r,delta:r.viewReadings>1&&Number.isFinite(r.metrics?.views)?r.metrics.views-r.firstViews:null}));
+  return list;
+}
+function perfTitle(v) {
+  if (v.day) return LANG==='en' ? `Day ${v.day}` : 'اليوم '+perfNum(v.day);
+  return v.id==='welcome' ? (LANG==='en'?'Channel intro':'فيديو التعريف') : '';
+}
+function renderPerfTable() {
+  const target = $('#perfResults'); if(!target)return;
+  const list=perfReadLibrary(perfRange()), query=perf.search.trim().toLocaleLowerCase();
+  const filtered=list.filter(v=>!query || `${v.label} ${perfTitle(v)} ${v.day || ''}`.toLocaleLowerCase().includes(query));
+  const columns=[['title','sortTitle'],['views','sortViews'],['likes','sortLikes'],['comments','sortComments'],['shares','sortShares'],['delta','sortDelta']];
+  const dir=perf.ascending?1:-1, val=(v,k)=>k==='delta'?v.delta:v.metrics?.[k];
+  filtered.sort((a,b)=>{
+    if(perf.sort==='title')return dir*a.label.localeCompare(b.label,LANG);
+    const x=val(a,perf.sort),y=val(b,perf.sort);
+    if(!Number.isFinite(x)||!Number.isFinite(y))return (Number.isFinite(y)?1:0)-(Number.isFinite(x)?1:0) || a.label.localeCompare(b.label,LANG);
+    return dir*(x-y) || a.label.localeCompare(b.label,LANG);
+  });
+  const max=Math.max(0,Math.ceil(filtered.length/perf.size)-1);perf.page=Math.max(0,Math.min(max,perf.page));
+  const start=perf.page*perf.size, batch=filtered.slice(start,start+perf.size);
+  const p=PLATFORMS.find(p=>p.key===perf.libraryPlatform);
+  target.innerHTML=batch.length?`<table class="perf-table">
+    <thead><tr>${columns.map(([key,label])=>`<th scope="col" ${perf.sort===key?`aria-sort="${perf.ascending?'ascending':'descending'}"`:''}><button type="button" data-perf-sort="${key}" class="${perf.sort===key?'chosen':''}">${P(label)}${perf.sort===key?(perf.ascending?' ↑':' ↓'):''}</button></th>`).join('')}</tr></thead>
+    <tbody>${batch.map(r=>{ const route=`#/video/${encodeURIComponent(r.id)}${r.snap?'/'+p.key:''}`;return `<tr>
+      <th scope="row"><a class="perf-video-link" href="${route}">${esc(r.label)} <span aria-hidden="true">${LANG==='en'?'›':'‹'}</span></a><small>${[perfTitle(r),r.snap?perfLabel(r.snap,true):'',r.metrics?.note || ''].filter(Boolean).map(esc).join(' · ')}</small></th>
+      ${columns.slice(1).map(([key,label])=>`<td><span class="perf-mobile-label">${P(label)}</span><bdi class="${key==='delta' && r.delta>0?'perf-positive':key===perf.sort?'perf-selected-metric':''}" dir="ltr">${key==='delta'?perfDelta(r.delta):perfNum(val(r,key))}</bdi></td>`).join('')}
+    </tr>`;}).join('')}</tbody></table>`:`<p class="perf-empty">${P(query?'notFound':'noVideos')}</p>`;
+  $('#perfPageInfo').textContent=filtered.length?`${P('page')} ${perfNum(start+1)}–${perfNum(start+batch.length)} ${P('from')} ${perfNum(filtered.length)}`:perfNum(0);
+  $('#perfPrev').disabled=perf.page===0;$('#perfNext').disabled=perf.page>=max;
+  $('#perfSortMobile').value=perf.sort;
+  $('#perfSortDirection').textContent=perf.ascending?'↑':'↓';$('#perfSortDirection').title=P(perf.ascending?'sortedAsc':'sortedDesc');
+  $('#perfSortDirection').setAttribute('aria-label',P(perf.ascending?'sortedAsc':'sortedDesc'));
+}
+function renderDetail() {
+  const reads=perfRange(), all=latestSnap(), dateCount=new Set(reads.map(s=>perfDayKey(perfDate(s)))).size;
+  const daily=perf.period!=='today'&&dateCount>1;
+  const chartReads=daily?[...new Map(reads.map(s=>[perfDayKey(perfDate(s)),s])).values()]:reads;
+  const picked=perfReadLibrary(reads).sort((a,b)=>(a.day??0)-(b.day??0)||a.label.localeCompare(b.label,LANG));
+  if(perf.video&&!picked.some(v=>v.id===perf.video))perf.video='';
+  const shown=perf.chartPlatform?PLATFORMS.filter(p=>p.key===perf.chartPlatform):PLATFORMS;
+  const data=shown.map(p=>({p,values:chartReads.map(s=>{
+    const videos=perf.video?(s.videos||[]).filter(v=>v.id===perf.video):(s.videos||[]);
+    const known=videos.map(v=>v.platforms?.[p.key]?.views).filter(Number.isFinite);
+    return known.length?known.reduce((a,b)=>a+b,0):null;
+  })}));
+  const available=data.filter(d=>d.values.some(Number.isFinite));
+  const labels=chartReads.map(s=>daily?new Intl.DateTimeFormat(LANG==='en'?'en-GB':'ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'short'}).format(perfDate(s)):perfLabel(s));
+  const kpis=PLATFORMS.map(p=>`<button class="kpi-card drillable perf-kpi" data-drill="followers:${p.key}" type="button" aria-label="${esc(`${pLabel(p)} · ${T('followers')}`)}"><span class="perf-icon">${pIcon(p,19)}</span><span><strong>${perfNum(all.followers?.[p.key])}</strong><span class="kpi-sub">${pLabel(p)} · ${T('followers')}</span></span></button>`).join('');
+  const legend=available.map(({p,values})=>{const idx=values.findLastIndex(Number.isFinite);return `<span title="${esc(perfLabel(chartReads[idx],true))}">${pIcon(p,14)} ${pLabel(p)} <strong>${perfNum(values[idx])}</strong></span>`;}).join('');
+  const lastOnOne=available.length===1&&perf.chartPlatform?available[0].values.filter(Number.isFinite).at(-1):null;
+  const selectors=`<label class="perf-field"><span>${P('browse')}</span><select id="perfVideo"><option value="">${P('allVideos')}</option>${picked.map(v=>`<option value="${esc(v.id)}" ${perf.video===v.id?'selected':''}>${esc(v.label)}</option>`).join('')}</select></label>`;
+  const head=`<header class="page-head perf-head"><div><h1>${T('perf')}</h1><p class="muted small">${T('lastRead')}: ${all.ts?perfLabel(all,true):'–'}</p></div></header>`;
+  const root=$('#detailMain');const chart=$('#perfChart');if(chart?._chart)chart._chart.destroy();
+  root.innerHTML=head+`<div class="kpi-grid perf-kpis">${kpis}</div>
+    <section class="glass perf-panel" aria-labelledby="perfTrendHeading"><div class="perf-heading"><div><h2 id="perfTrendHeading">${P('trend')}</h2><p class="muted small">${P('trendSub')}</p></div>
+      <div class="perf-controls">${[['today',T('todayS')],['week',T('week7')],['month',T('month30')],['all',T('allPeriod')]].map(([key,label])=>`<button type="button" class="perf-chip ${key===perf.period?'on':''}" data-perf-period="${key}" aria-pressed="${key===perf.period}">${label}</button>`).join('')}</div></div>
+      <div class="perf-trend-controls">${selectors}<div class="perf-controls">${perfPlatforms('chart-platform',perf.chartPlatform,true)}</div></div>
+      ${available.length?`${lastOnOne!==null?`<p class="perf-readout"><strong>${perfNum(lastOnOne)}</strong><span>${P('lastViews')}</span></p>`:''}
+        <div class="chart-wrap perf-chart-wrap"><canvas id="perfChart" role="img" aria-label="${P('trend')}"></canvas></div><div class="perf-legend">${legend}</div>
+        <details class="perf-readings"><summary>${P('readable')}</summary><div class="perf-readings-list"><table class="perf-reading-table"><thead><tr><th>${P('dateRead')}</th>${available.map(d=>`<th>${pLabel(d.p)}</th>`).join('')}</tr></thead><tbody>${chartReads.map((snap,i)=>`<tr><td>${esc(perfLabel(snap,true))}</td>${available.map(d=>`<td>${perfNum(d.values[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`:`<p class="perf-empty">${P('empty')}</p>`}
+      <p class="perf-note">${P('recorded')} ${!perf.video?P('coverage'):''} ${daily?P('daily'):''}</p>
+    </section>
+    <section class="glass perf-panel perf-library" aria-labelledby="perfLibraryHeading"><div class="perf-heading"><div><h2 id="perfLibraryHeading">${P('library')}</h2><p class="muted small">${P('librarySub')}</p></div><label class="perf-field perf-search"><span class="perf-visually-hidden">${P('search')}</span><input type="search" id="perfSearch" placeholder="${P('search')}" value="${esc(perf.search)}"></label></div>
+      <div class="perf-trend-controls"><div class="perf-controls">${perfPlatforms('library-platform',perf.libraryPlatform,false)}</div><div class="perf-mobile-sort"><label class="perf-field"><span>${P('metricSort')}</span><select id="perfSortMobile">${[['title','sortTitle'],['views','sortViews'],['likes','sortLikes'],['comments','sortComments'],['shares','sortShares'],['delta','sortDelta']].map(([k,v])=>`<option value="${k}">${P(v)}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfSortDirection"></button></div></div>
+      <div id="perfResults"></div><div class="perf-pager"><span id="perfPageInfo" class="muted small" aria-live="polite"></span><div class="perf-controls"><label class="perf-field perf-page-size"><select id="perfPageSize" aria-label="${P('inPage')}">${[10,20,50].map(n=>`<option value="${n}" ${n===perf.size?'selected':''}>${perfNum(n)} ${P('inPage')}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfPrev">${P('prev')}</button><button type="button" class="perf-chip" id="perfNext">${P('next')}</button></div></div>
+      <p class="perf-note">${P('unknown')} ${P('commonInterval')}</p>
+    </section><div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
+  if(available.length)drawChart('perfChart',labels,available.map(({p,values})=>({label:pLabel(p),data:values,borderColor:p.color,backgroundColor:p.color+'20',pointRadius:chartReads.length>18?1.5:3.5,pointHoverRadius:5,borderWidth:2.5,tension:0,spanGaps:false,fill:available.length===1})),{performance:true});
+  renderPerfTable();
+}
+
+$('#detailMain').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.perfPeriod){perf.period=b.dataset.perfPeriod;perf.page=0;renderDetail();}
+  else if('perfChartPlatform' in b.dataset){perf.chartPlatform=b.dataset.perfChartPlatform;renderDetail();}
+  else if(b.dataset.perfLibraryPlatform){perf.libraryPlatform=b.dataset.perfLibraryPlatform;perf.page=0;renderDetail();}
+  else if(b.dataset.perfSort){const key=b.dataset.perfSort;perf.ascending=perf.sort===key?!perf.ascending:key==='title';perf.sort=key;perf.page=0;renderPerfTable();$(`[data-perf-sort="${key}"]`)?.focus();}
+  else if(b.id==='perfPrev'||b.id==='perfNext'){perf.page+=b.id==='perfPrev'?-1:1;renderPerfTable();}
+  else if(b.id==='perfSortDirection'){perf.ascending=!perf.ascending;perf.page=0;renderPerfTable();}
+});
+$('#detailMain').addEventListener('input',e=>{if(e.target.id==='perfSearch'){perf.search=e.target.value;perf.page=0;renderPerfTable();}});
+$('#detailMain').addEventListener('change',e=>{
+  const el=e.target;
+  if(el.id==='perfVideo'){perf.video=el.value;renderDetail();$('#perfVideo')?.focus();}
+  else if(el.id==='perfPageSize'){perf.size=Number(el.value);perf.page=0;renderPerfTable();}
+  else if(el.id==='perfSortMobile'){perf.sort=el.value;perf.ascending=el.value==='title';perf.page=0;renderPerfTable();}
+});
 
 /* ---------- 2) مقارنة المنصات (تصميم جورج) ---------- */
 function compareTotals() {
@@ -476,17 +556,20 @@ function renderPlan() {
     const st = STATUS3[status3(d)];
     const p = PLATFORMS.find(x => x.label === d.platform) || null;
     const hook = (d.choices || {}).hook || d.hook || '';
+    const lk = lockInfo(d);
+    const closed = lk.locked || !state.live;
+    const editChip = !closed ? `<span class="edit-chip">${editStateText(lk)}</span>` : lk.reason==='soon' ? `<span class="edit-chip edit-chip-locked">${T('lockedEdit')}</span>` : '';
     return `<button class="day-card glass" data-day="${d.day}">
       <div class="poster">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}" loading="lazy">` : `<span class="poster-ph">${d.day}</span>`}
         <span class="day-num">${d.day}</span>
-        ${lockInfo(d).locked ? '<span class="lockchip" title="' + (lockInfo(d).reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
+        ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
         ${hook ? `<span class="poster-hook">${esc(hook)}</span>` : ''}
       </div>
       <div class="day-meta">
         <h4>${esc(d.title)}</h4>
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
-      <span class="status3 ${st.cls}">${st.label}</span>
+      <div class="day-state-chips"><span class="status3 ${st.cls}">${statusLabel(status3(d))}</span>${editChip}</div>
     </button>`;
   };
 
@@ -504,6 +587,7 @@ function renderPlan() {
       <span class="status3 st-pub">${T('published')}</span>
       <span class="status3 st-app">${T('approved')}</span>
       <span class="status3 st-pend">${T('pending')}</span>
+      ${state.live ? `<span class="edit-chip">${T('editingNow')}</span>` : ''}
     </div>
     ${state.intro ? `<section class="glass intro-row"><div><div class="muted small">${LANG === 'en' ? 'Channel intro · separate from the plan' : 'فيديو التعريف · خارج خطة الـ٣٠ يوم'}</div><strong>${esc(state.intro.title)}</strong> <span class="muted small">${state.intro.seconds} ${LANG === 'en' ? 'sec' : 'ثانية'}</span></div>${platformLinks(state.intro.links)}</section>` : ''}
     ${weeksHtml}
@@ -546,17 +630,26 @@ function cairoTime(date, time) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 function lockInfo(d) {
-  if (!d) return { locked: false };
-  if (d.status === 'published') return { locked: true, reason: 'published' };
+  if (!d) return { locked: false, closesAt:null };
+  if (d.status === 'published') return { locked: true, reason:'published', closesAt:null };
   const at = publishAt(d);
-  if (at && Date.now() >= at - LOCK_MINUTES * 60000) return { locked: true, reason: 'soon', at: at };
-  return { locked: false };
+  const closesAt = at ? at - LOCK_MINUTES * 60000 : null;
+  if (closesAt && Date.now() >= closesAt) return { locked:true, reason:'soon', at, closesAt };
+  return { locked:false, closesAt };
+}
+function formatCairoClock(ms, withDate=false) {
+  const opts={timeZone:CAIRO,hour:'numeric',minute:'2-digit',hour12:true};
+  if(withDate)Object.assign(opts,{day:'numeric',month:'short'});
+  return new Intl.DateTimeFormat(LANG==='en'?'en-GB':'ar-EG',opts).format(new Date(ms));
+}
+function editStateText(lk) {
+  return esc(T('editingNow') + (lk.closesAt ? ' · '+T('editingUntil')+' '+formatCairoClock(lk.closesAt) : ''));
 }
 function lockBanner(d, lk) {
-  if (!lk.locked) return '';
-  const txt = lk.reason === 'published' ? T('lockPub') : T('lockSoon');
-  const when = lk.reason === 'soon' && lk.at ? ' · ' + new Date(lk.at).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-EG', { timeZone:CAIRO, hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : '';
-  return '<div class="lockbanner ' + (lk.reason === 'published' ? 'is-pub' : 'is-soon') + '"><span class="lockicon">' + LOCK_SVG + '</span><strong>' + txt + '</strong><span class="lockwhen">' + when + '</span></div>';
+  if(!lk.locked) return state.live ? `<div class="lockbanner is-open"><strong>${editStateText(lk)}</strong>${!lk.closesAt?`<span class="lockwhen">${T('noSchedule')}</span>`:''}</div>` : '';
+  const txt=lk.reason==='published'?T('lockPub'):T('lockSoon');
+  const when=lk.reason==='soon'&&lk.closesAt?'<span class="lockwhen">'+esc(formatCairoClock(lk.closesAt,true))+'</span>':'';
+  return '<div class="lockbanner ' + (lk.reason==='published'?'is-pub':'is-soon') + '"><span class="lockicon">'+LOCK_SVG+'</span><strong>'+txt+'</strong>'+when+'</div>';
 }
 
 /* ---------- صفحة اليوم ---------- */
@@ -579,7 +672,7 @@ function renderDay(n) {
     ${lockBanner(d, lk)}
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p></div>
-      <span class="status3 ${st.cls}">${st.label}</span></div>
+      <span class="status3 ${st.cls}">${statusLabel(status3(d))}</span></div>
     <div class="day-cols">
       <div class="glass col">
         <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
@@ -611,7 +704,7 @@ function renderDay(n) {
           <button class="seg-btn ${ch.beard === false ? 'on' : ''}" data-beard="${d.day}" data-val="0"${DIS}>${T('withoutBeard')}</button></div></div>
         <div class="ctl"><label>${T('publishAt')}</label><input class="time-in" type="time" data-edit="${d.day}" data-field="publishTime" data-label="${T('publishAt')}" value="${esc(d.publishTime || '')}"${DIS}><small class="muted">${d.publishTime ? (LANG === 'en' ? 'Cairo time' : 'بتوقيت القاهرة') : (LANG === 'en' ? 'Not scheduled' : 'مش مجدول')}</small></div>
         <div class="ctl"><label>${T('status')}</label><div class="seg">
-          ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3(d) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}"${DIS}>${v.label}</button>`).join('')}</div></div>
+          ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3(d) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}"${DIS}>${statusLabel(k)}</button>`).join('')}</div></div>
       </div>
       ${lk.locked ? '' : !state.live ? '' : `<div class="dactions">
         <button class="btn btn-gold" data-gen="${d.day}">${T('gen')}</button>
@@ -642,7 +735,7 @@ function renderVideoDrill(id, platform) {
       const m = (v.platforms || {})[p.key] || {};
       return { label: s.label, views: m.views, likes: m.likes, comments: m.comments, shares: m.shares };
     });
-    const last = rows.filter(r => r.views != null).slice(-1)[0] || {};
+    const last = rows.filter(perfAvail).at(-1) || {};
     return `<div class="glass col" style="margin-bottom:12px">
       <h4>${pIcon(p)} ${pLabel(p)}</h4>
       <div class="kpi-grid tight">
@@ -652,14 +745,14 @@ function renderVideoDrill(id, platform) {
         <div class="kpi-card"><div class="kpi-top">${T('shares')}</div><strong>${ar(last.shares)}</strong></div>
       </div>
       <div class="chart-wrap" style="height:150px"><canvas id="dv-${p.key}"></canvas></div>
-      <div class="table-wrap"><table class="ctable"><thead><tr><th>الوقت</th><th>مشاهدات</th><th>إعجابات</th><th>تعليقات</th></tr></thead>
+      <div class="table-wrap"><table class="ctable"><thead><tr><th>${T('time')}</th><th>${T('views')}</th><th>${T('likes')}</th><th>${T('comments')}</th></tr></thead>
         <tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td>${ar(r.views)}</td><td>${ar(r.likes)}</td><td>${ar(r.comments)}</td></tr>`).join('')}</tbody></table></div>
     </div>`;
   }).join('');
 
   box.innerHTML = `<button class="btn btn-ghost" data-back="detail">${T('back')}</button>
     <div class="page-head" style="margin-top:10px"><h1>${esc(vid.label || id)}</h1><span class="muted small">${snaps.length} ${T('readings')}</span></div>
-    ${vid.day ? `<div class="dactions" style="margin-bottom:14px"><a class="btn btn-solid" href="#/day/${vid.day}">صفحة اليوم ${vid.day} (نص الفيديو والاختيارات)</a></div>` : ''}
+    ${vid.day ? `<div class="dactions" style="margin-bottom:14px"><a class="btn btn-solid" href="#/day/${vid.day}">${LANG==='en' ? 'Open day '+vid.day+' in the plan' : 'صفحة اليوم '+perfNum(vid.day)+' في الخطة'}</a></div>` : ''}
     ${cards}`;
 
   plats.forEach(p => {
@@ -668,7 +761,7 @@ function renderVideoDrill(id, platform) {
       return { label: s.label, v: ((v.platforms || {})[p.key] || {}).views };
     });
     drawChart('dv-' + p.key, rows.map(r => r.label), [{
-      label: 'مشاهدات', borderColor: p.color, backgroundColor: p.color + '22',
+      label: T('views'), borderColor: p.color, backgroundColor: p.color + '22',
       data: rows.map(r => r.v), tension: .35, pointRadius: 3, borderWidth: 2, spanGaps: true
     }], {});
   });
@@ -700,15 +793,18 @@ function drawChart(id, labels, datasets, opts = {}) {
   const el = document.getElementById(id);
   if (!el || typeof Chart === 'undefined') return;
   if (el._chart) el._chart.destroy();
+  const light = document.body.classList.contains('light');
+  const tick = light ? '#475569' : '#aab9d2';
+  const grid = light ? 'rgba(15,23,42,.10)' : 'rgba(255,255,255,.085)';
   el._chart = new Chart(el, {
     type: opts.bar ? 'bar' : 'line',
     data: { labels, datasets },
     options: {
-      responsive: true, maintainAspectRatio: false, rtl: true,
-      plugins: { legend: { display: !!opts.legend, labels: { color: '#94a3b8', font: { family: 'Cairo', size: 11 } } } },
+      responsive: true, maintainAspectRatio: false, rtl: LANG === 'ar', animation: opts.performance ? false : undefined, interaction: opts.performance ? {mode:'index',intersect:false} : undefined,
+      plugins: { legend: { display: !!opts.legend, labels: { color: tick, font: { family: 'Cairo', size: 11 } } } },
       scales: {
-        x: { ticks: { color: '#94a3b8', font: { family: 'Cairo', size: 10 } }, grid: { color: 'rgba(255,255,255,.06)' } },
-        y: { beginAtZero: true, ticks: { color: '#94a3b8', font: { family: 'Cairo', size: 10 }, precision: 0 }, grid: { color: 'rgba(255,255,255,.06)' } }
+        x: { ticks: { color: tick, font: { family: 'Cairo', size: 10 } }, grid: { color: grid } },
+        y: { beginAtZero: !opts.performance, ticks: { color: tick, font: { family: 'Cairo', size: 10 }, precision: 0, callback: opts.performance ? (n=>perfNum(n)) : undefined }, grid: { color: grid } }
       }
     }
   });
@@ -834,12 +930,15 @@ $('#modalClose').onclick = () => $('#modal').hidden = true;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').hidden = true; });
 window.addEventListener('hashchange', route);
 setInterval(() => {
+  if (!state.ready || needsPasswordChange || $('#appShell').hidden) return;
   const id = Number(location.hash.match(/^#\/day\/(\d+)$/)?.[1]);
-  if (!state.ready || needsPasswordChange || $('#appShell').hidden || !id) return;
-  const d = state.days.find(x => x.day === id);
-  if (d && lockInfo(d).locked && !$('#dayDetail .lockbanner')) renderDay(id);
+  const d = id ? state.days.find(x => x.day === id) : null;
+  if (d && lockInfo(d).locked && !$('#dayDetail .lockbanner.is-pub, #dayDetail .lockbanner.is-soon')) renderDay(id);
+  if ($('#tab-plan.active') && !$('#planMain').hidden) {
+    const changed=state.days.some(day=>{const card=$(`#planMain [data-day="${day.day}"]`);return card && lockInfo(day).locked !== Boolean(card.querySelector('.lockchip'));});
+    if(changed)renderPlan();
+  }
 }, 1000);
-
 
 /* ---------- الدخول ---------- */
 $('#loginForm').addEventListener('submit', async e => {
@@ -885,7 +984,7 @@ $('#pwForm').addEventListener('submit', async e => {
   } catch (err) {
     const c = (err && err.code) || '';
     if (c.includes('wrong-password') || c.includes('invalid-credential')) setMsg('كلمة السر الحالية غلط');
-    else if (c.includes('weak-password')) setMsg('كلمة السر ضعيفة — ٦ حروف على الأقل');
+    else if (c.includes('weak-password')) setMsg('اختار كلمة سر أقوى');
     else if (c.includes('requires-recent-login')) setMsg('سجّل خروج ودخول تاني وبعدها غيّرها');
     else setMsg('التغيير مش متاح دلوقتي');
   } finally { $('#pwSave').disabled = false; }
