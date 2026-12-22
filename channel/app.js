@@ -275,6 +275,7 @@ async function loadFirestore(quiet = false) {
   } catch (e) {
     if (state.user !== user) return;
     pill.textContent = LANG === 'en' ? 'Not connected' : 'مش متصل';
+    if (quiet) return;
     try {
       const res = await fetch('data.json', {cache:'no-store'});
       if (!res.ok) throw new Error('No fallback');
@@ -340,10 +341,10 @@ function sumViews(snap, pk) { return (snap.videos || []).reduce((a, v) => a + ((
 function sumField(snap, pk, field) { return (snap.videos || []).reduce((a, v) => a + ((((v.platforms || {})[pk]) || {})[field] || 0), 0); }
 
 /* Performance: observed readings and a paginated video library. */
-const perf = {period:'today', video:'', chartPlatform:'', libraryPlatform:'youtube', search:'', sort:'views', ascending:false, page:0, size:10};
+const perf = {period:'today', video:'', chartPlatform:'', libraryPlatform:'youtube', search:'', sort:'newest', ascending:false, page:0, size:10};
 const PERF_WORDS = {
-  ar:{trend:'حركة المشاهدات', trendSub:'اختار الفيديو والمنصة والفترة', library:'مكتبة الفيديوهات', librarySub:'كل صف يفتح تفاصيل الفيديو', allVideos:'كل الفيديوهات', allPlatforms:'كل المنصات', search:'ابحث باسم الفيديو', lastViews:'مشاهدة في آخر قراءة متاحة', changeViews:'تغيّر المشاهدات', dateRead:'وقت القراءة', inPage:'في الصفحة', prev:'السابق', next:'التالي', page:'عرض', from:'من', empty:'مفيش قراءات في الفترة دي', notFound:'مفيش فيديو مطابق للبحث', unknown:'شرطة تعني إن الرقم مش متاح، مش صفر.', recorded:'بنعرض القراءات المسجلة بس. المشاهدات إجمالي تراكمي، مش عدد أشخاص مختلفين.', daily:'للفترات الطويلة بنعرض آخر قراءة في كل يوم بتوقيت القاهرة.', coverage:'لما تختار كل الفيديوهات، الإجمالي بيشمل الفيديوهات اللي ليها قراءات في كل نقطة.', readable:'عرض القراءات بالأرقام', commonInterval:'بنحسب التغيّر بين أول وآخر قراءة للفيديو في الفترة المختارة.', last:'آخر قراءة', browse:'اختار الفيديو', metricSort:'الترتيب', sortedDesc:'تنازلي', sortedAsc:'تصاعدي', noVideos:'مفيش فيديوهات لها قراءات للفترة دي.', sortTitle:'اسم الفيديو', sortViews:'المشاهدات', sortLikes:'الإعجابات', sortComments:'التعليقات', sortDelta:'تغيّر المشاهدات', sortShares:'المشاركات'},
-  en:{trend:'Views over time', trendSub:'Choose a video, platform and period', library:'Video library', librarySub:'Open any row for video details', allVideos:'All videos', allPlatforms:'All platforms', search:'Search videos', lastViews:'views at latest available reading', changeViews:'Change in views', dateRead:'Reading time', inPage:'per page', prev:'Previous', next:'Next', page:'Showing', from:'of', empty:'No readings in this period', notFound:'No videos match your search', unknown:'A dash means the figure is unavailable, not zero.', recorded:'Only recorded readings are shown. Views are cumulative, not unique viewers.', daily:'For longer periods, the chart uses the last reading of each Cairo day.', coverage:'All-video totals include only videos with readings at each point.', readable:'Show readings as numbers', commonInterval:'Change is measured between the first and last reading for each video in the selected period.', last:'Latest reading', browse:'Choose a video', metricSort:'Sort by', sortedDesc:'Descending', sortedAsc:'Ascending', noVideos:'No videos have readings in this period.', sortTitle:'Video name', sortViews:'Views', sortLikes:'Likes', sortComments:'Comments', sortDelta:'Change in views', sortShares:'Shares'}
+  ar:{trend:'حركة المشاهدات', trendSub:'اختار الفيديو والمنصة والفترة', library:'مكتبة الفيديوهات', librarySub:'كل صف يفتح تفاصيل الفيديو', allVideos:'كل الفيديوهات', allPlatforms:'كل المنصات', search:'ابحث باسم الفيديو', lastViews:'مشاهدة في آخر قراءة متاحة', changeViews:'تغيّر المشاهدات', dateRead:'وقت القراءة', inPage:'في الصفحة', prev:'السابق', next:'التالي', page:'عرض', from:'من', empty:'مفيش قراءات في الفترة دي', notFound:'مفيش فيديو مطابق للبحث', unknown:'شرطة تعني إن الرقم مش متاح، مش صفر.', recorded:'بنعرض القراءات المسجلة بس. المشاهدات إجمالي تراكمي، مش عدد أشخاص مختلفين.', daily:'للفترات الطويلة بنعرض آخر قراءة في كل يوم بتوقيت القاهرة.', coverage:'لما تختار كل الفيديوهات، الإجمالي بيشمل الفيديوهات اللي ليها قراءات في كل نقطة.', readable:'عرض القراءات بالأرقام', commonInterval:'بنحسب التغيّر بين أول وآخر قراءة للفيديو في الفترة المختارة.', last:'آخر قراءة', browse:'اختار الفيديو', metricSort:'الترتيب', sortedDesc:'تنازلي', sortedAsc:'تصاعدي', noVideos:'مفيش فيديوهات لها قراءات للفترة دي.', sortTitle:'اسم الفيديو', sortViews:'المشاهدات', sortLikes:'الإعجابات', sortComments:'التعليقات', sortDelta:'تغيّر المشاهدات', sortShares:'المشاركات', sortNewest:'الأحدث أولاً', totalViews:'إجمالي المشاهدات', noReading:'لسه مفيش قراءة', platforms:'المنصات'},
+  en:{trend:'Views over time', trendSub:'Choose a video, platform and period', library:'Video library', librarySub:'Open any row for video details', allVideos:'All videos', allPlatforms:'All platforms', search:'Search videos', lastViews:'views at latest available reading', changeViews:'Change in views', dateRead:'Reading time', inPage:'per page', prev:'Previous', next:'Next', page:'Showing', from:'of', empty:'No readings in this period', notFound:'No videos match your search', unknown:'A dash means the figure is unavailable, not zero.', recorded:'Only recorded readings are shown. Views are cumulative, not unique viewers.', daily:'For longer periods, the chart uses the last reading of each Cairo day.', coverage:'All-video totals include only videos with readings at each point.', readable:'Show readings as numbers', commonInterval:'Change is measured between the first and last reading for each video in the selected period.', last:'Latest reading', browse:'Choose a video', metricSort:'Sort by', sortedDesc:'Descending', sortedAsc:'Ascending', noVideos:'No videos have readings in this period.', sortTitle:'Video name', sortViews:'Views', sortLikes:'Likes', sortComments:'Comments', sortDelta:'Change in views', sortShares:'Shares', sortNewest:'Newest first', totalViews:'Total views', noReading:'No reading yet', platforms:'Platforms'}
 };
 const P = k => (PERF_WORDS[LANG] || PERF_WORDS.ar)[k];
 const perfMetricKeys = ['views','likes','comments','shares'];
@@ -370,21 +371,41 @@ function perfPlatforms(type, current, all) {
   const buttons = all ? [{key:'',label:P('allPlatforms'),color:'var(--gold)'},...PLATFORMS] : PLATFORMS;
   return buttons.map(p=>{const label=p.key?pLabel(p):p.label;return `<button class="perf-chip ${current===p.key?'on':''}" type="button" data-perf-${type}="${p.key}" aria-pressed="${current===p.key}" title="${esc(label)}" aria-label="${esc(label)}">${p.key?pIcon(p,19):esc(label)}${p.key&&current===p.key?`<span>${esc(label)}</span>`:''}</button>`;}).join('');
 }
-function perfReadLibrary(reads) {
+function perfRows(reads) {
   const index = new Map();
-  for(const snap of reads) for(const v of snap.videos || []) {
-    if(!v?.id || !PLATFORMS.some(p=>perfAvail(v.platforms?.[p.key]))) continue;
-    const r=index.get(v.id) || {id:v.id, firstViews:null, viewReadings:0};
-    r.label=v.label || r.label || v.id; r.day=v.day || r.day || null;
-    const m=v.platforms?.[perf.libraryPlatform];
-    if(perfAvail(m)) {
-      r.metrics=m; r.snap=snap;
-      if(Number.isFinite(m.views)) { r.firstViews ??= m.views; r.viewReadings++; }
-    }
-    index.set(v.id,r);
+  const ensure = (id, label, day) => {
+    if (!index.has(id)) index.set(id, { id, label: label || id, day: day || null, publishedAt: null, platforms: {}, first: {}, readings: 0, latest: null });
+    const r = index.get(id);
+    if (label) r.label = label;
+    if (day) r.day = day;
+    return r;
+  };
+  for (const d of state.days || []) {
+    if (d.status !== 'published') continue;
+    const r = ensure('day' + d.day, d.title, d.day);
+    const at = d.publishedAt?.toMillis?.() || publishAt(d) || (typeof d.date === 'string' ? Date.parse(d.date + 'T22:00:00+02:00') : null);
+    if (Number.isFinite(at)) r.publishedAt = at;
   }
-  const list=[...index.values()].map(r=>({...r,delta:r.viewReadings>1&&Number.isFinite(r.metrics?.views)?r.metrics.views-r.firstViews:null}));
-  return list;
+  for (const snap of reads) for (const v of snap.videos || []) {
+    if (!v?.id) continue;
+    const r = ensure(v.id, v.label, v.day);
+    r.latest = snap;
+    let counted = false;
+    for (const p of PLATFORMS) {
+      const m = v.platforms?.[p.key];
+      if (!perfAvail(m)) continue;
+      r.platforms[p.key] = m;
+      if (Number.isFinite(m.views)) { if (r.first[p.key] == null) r.first[p.key] = m.views; counted = true; }
+    }
+    if (counted) r.readings++;
+  }
+  return [...index.values()].map(r => {
+    const sum = k => PLATFORMS.reduce((a, p) => a + (Number.isFinite(r.platforms[p.key]?.[k]) ? r.platforms[p.key][k] : 0), 0);
+    const firstSum = PLATFORMS.reduce((a, p) => a + (Number.isFinite(r.first[p.key]) ? r.first[p.key] : 0), 0);
+    const hasViews = PLATFORMS.some(p => Number.isFinite(r.platforms[p.key]?.views));
+    const views = sum('views');
+    return { ...r, views, likes: sum('likes'), comments: sum('comments'), shares: sum('shares'), hasViews, delta: r.readings > 1 && hasViews ? views - firstSum : null };
+  });
 }
 function perfTitle(v) {
   if (v.day) return LANG==='en' ? `Day ${v.day}` : 'اليوم '+perfNum(v.day);
@@ -392,24 +413,30 @@ function perfTitle(v) {
 }
 function renderPerfTable() {
   const target = $('#perfResults'); if(!target)return;
-  const list=perfReadLibrary(perfRange()), query=perf.search.trim().toLocaleLowerCase();
-  const filtered=list.filter(v=>!query || `${v.label} ${perfTitle(v)} ${v.day || ''}`.toLocaleLowerCase().includes(query));
-  const columns=[['title','sortTitle'],['views','sortViews'],['likes','sortLikes'],['comments','sortComments'],['shares','sortShares'],['delta','sortDelta']];
-  const dir=perf.ascending?1:-1, val=(v,k)=>k==='delta'?v.delta:v.metrics?.[k];
+  const rows=perfRows(perfRange()), query=perf.search.trim().toLocaleLowerCase();
+  const filtered=rows.filter(v=>!query || `${v.label} ${perfTitle(v)} ${v.day || ''}`.toLocaleLowerCase().includes(query));
+  const key=perf.sort, dir=perf.ascending?1:-1, val=(v,k)=>k==='delta'?v.delta:v[k];
   filtered.sort((a,b)=>{
-    if(perf.sort==='title')return dir*a.label.localeCompare(b.label,LANG);
-    const x=val(a,perf.sort),y=val(b,perf.sort);
+    if(key==='title')return dir*a.label.localeCompare(b.label,LANG);
+    if(key==='newest')return ((b.publishedAt||0)-(a.publishedAt||0)) || ((b.day||0)-(a.day||0)) || a.label.localeCompare(b.label,LANG);
+    const x=val(a,key),y=val(b,key);
     if(!Number.isFinite(x)||!Number.isFinite(y))return (Number.isFinite(y)?1:0)-(Number.isFinite(x)?1:0) || a.label.localeCompare(b.label,LANG);
     return dir*(x-y) || a.label.localeCompare(b.label,LANG);
   });
   const max=Math.max(0,Math.ceil(filtered.length/perf.size)-1);perf.page=Math.max(0,Math.min(max,perf.page));
   const start=perf.page*perf.size, batch=filtered.slice(start,start+perf.size);
-  const p=PLATFORMS.find(p=>p.key===perf.libraryPlatform);
+  const dateFmt=new Intl.DateTimeFormat(LANG==='en'?'en-GB':'ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'short'});
+  const head=`<tr><th scope="col"><button type="button" data-perf-sort="title" class="${key==='title'?'chosen':''}">${P('sortTitle')}${key==='title'?(perf.ascending?' ↑':' ↓'):''}</button></th>
+    ${PLATFORMS.map(p=>`<th scope="col" class="perf-pl-head">${pIcon(p,15)}<span class="perf-pl-name">${esc(pLabel(p))}</span></th>`).join('')}
+    <th scope="col"><button type="button" data-perf-sort="views" class="${key==='views'?'chosen':''}">${P('totalViews')}${key==='views'?(perf.ascending?' ↑':' ↓'):''}</button></th></tr>`;
   target.innerHTML=batch.length?`<table class="perf-table">
-    <thead><tr>${columns.map(([key,label])=>`<th scope="col" ${perf.sort===key?`aria-sort="${perf.ascending?'ascending':'descending'}"`:''}><button type="button" data-perf-sort="${key}" class="${perf.sort===key?'chosen':''}">${P(label)}${perf.sort===key?(perf.ascending?' ↑':' ↓'):''}</button></th>`).join('')}</tr></thead>
-    <tbody>${batch.map(r=>{ const route=`#/video/${encodeURIComponent(r.id)}${r.snap?'/'+p.key:''}`;return `<tr>
-      <th scope="row"><a class="perf-video-link" href="${route}">${esc(r.label)} <span aria-hidden="true">${LANG==='en'?'›':'‹'}</span></a><small>${[perfTitle(r),r.snap?perfLabel(r.snap,true):'',r.metrics?.note || ''].filter(Boolean).map(esc).join(' · ')}</small></th>
-      ${columns.slice(1).map(([key,label])=>`<td><span class="perf-mobile-label">${P(label)}</span><bdi class="${key==='delta' && r.delta>0?'perf-positive':key===perf.sort?'perf-selected-metric':''}" dir="ltr">${key==='delta'?perfDelta(r.delta):perfNum(val(r,key))}</bdi></td>`).join('')}
+    <thead>${head}</thead>
+    <tbody>${batch.map(r=>{
+      const meta=[perfTitle(r), r.publishedAt?dateFmt.format(new Date(r.publishedAt)):'', r.latest?perfLabel(r.latest,true):P('noReading')].filter(Boolean).map(esc).join(' · ');
+      return `<tr>
+      <th scope="row"><a class="perf-video-link" href="#/video/${encodeURIComponent(r.id)}">${esc(r.label)} <span aria-hidden="true">${LANG==='en'?'›':'‹'}</span></a><small>${meta}</small></th>
+      ${PLATFORMS.map(p=>{const m=r.platforms[p.key]; const v=m&&Number.isFinite(m.views)?m.views:null; return `<td class="${v==null?'perf-na':''}"><span class="perf-mobile-label">${esc(pLabel(p))}</span><bdi dir="ltr">${v==null?'–':perfNum(v)}</bdi></td>`;}).join('')}
+      <td><span class="perf-mobile-label">${P('totalViews')}</span><bdi class="perf-total" dir="ltr">${r.hasViews?perfNum(r.views):'–'}</bdi></td>
     </tr>`;}).join('')}</tbody></table>`:`<p class="perf-empty">${P(query?'notFound':'noVideos')}</p>`;
   $('#perfPageInfo').textContent=filtered.length?`${P('page')} ${perfNum(start+1)}–${perfNum(start+batch.length)} ${P('from')} ${perfNum(filtered.length)}`:perfNum(0);
   $('#perfPrev').disabled=perf.page===0;$('#perfNext').disabled=perf.page>=max;
@@ -423,7 +450,7 @@ function renderDetail() {
   const dateCount=new Set(reads.map(s=>perfDayKey(perfDate(s)))).size;
   const daily=perf.period!=='today'&&dateCount>1;
   const chartReads=daily?[...new Map(reads.map(s=>[perfDayKey(perfDate(s)),s])).values()]:reads;
-  const picked=perfReadLibrary(reads).sort((a,b)=>(a.day??0)-(b.day??0)||a.label.localeCompare(b.label,LANG));
+  const picked=perfRows(reads).sort((a,b)=>(a.day??0)-(b.day??0)||a.label.localeCompare(b.label,LANG));
   if(perf.video&&!picked.some(v=>v.id===perf.video))perf.video='';
   const shown=perf.chartPlatform?PLATFORMS.filter(p=>p.key===perf.chartPlatform):PLATFORMS;
   const data=shown.map(p=>({p,values:chartReads.map(s=>{
@@ -449,7 +476,7 @@ function renderDetail() {
       <p class="perf-note">${P('recorded')} ${!perf.video?P('coverage'):''} ${daily?P('daily'):''}</p>
     </section>
     <section class="glass perf-panel perf-library" aria-labelledby="perfLibraryHeading"><div class="perf-heading"><div><h2 id="perfLibraryHeading">${P('library')}</h2><p class="muted small">${P('librarySub')}</p></div><label class="perf-field perf-search"><span class="perf-visually-hidden">${P('search')}</span><input type="search" id="perfSearch" placeholder="${P('search')}" value="${esc(perf.search)}"></label></div>
-      <div class="perf-trend-controls"><div class="perf-controls">${perfPlatforms('library-platform',perf.libraryPlatform,false)}</div><div class="perf-mobile-sort"><label class="perf-field"><span>${P('metricSort')}</span><select id="perfSortMobile">${[['title','sortTitle'],['views','sortViews'],['likes','sortLikes'],['comments','sortComments'],['shares','sortShares'],['delta','sortDelta']].map(([k,v])=>`<option value="${k}">${P(v)}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfSortDirection"></button></div></div>
+      <div class="perf-trend-controls"><div class="perf-controls"><span class="perf-field"><span>${P('platforms')}</span><span class="perf-pl-note">${PLATFORMS.map(p=>pIcon(p,15)).join(' ')}</span></span></div><div class="perf-mobile-sort"><label class="perf-field"><span>${P('metricSort')}</span><select id="perfSortMobile">${[['newest','sortNewest'],['views','sortViews'],['likes','sortLikes'],['comments','sortComments'],['shares','sortShares'],['delta','sortDelta'],['title','sortTitle']].map(([k,v])=>`<option value="${k}" ${perf.sort===k?'selected':''}>${P(v)}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfSortDirection"></button></div></div>
       <div id="perfResults"></div><div class="perf-pager"><span id="perfPageInfo" class="muted small" aria-live="polite"></span><div class="perf-controls"><label class="perf-field perf-page-size"><select id="perfPageSize" aria-label="${P('inPage')}">${[10,20,50].map(n=>`<option value="${n}" ${n===perf.size?'selected':''}>${perfNum(n)} ${P('inPage')}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfPrev">${P('prev')}</button><button type="button" class="perf-chip" id="perfNext">${P('next')}</button></div></div>
       <p class="perf-note">${P('unknown')} ${P('commonInterval')}</p>
     </section>${readingPanelHtml()}<div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;

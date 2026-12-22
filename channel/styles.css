@@ -345,3 +345,12 @@ body.light .ctl input{background:rgba(255,255,255,.75)}
 body.light .authlogo.lockup img{background:#fff;border-color:#d7dde8;box-shadow:0 6px 18px rgba(15,23,42,.12)}
 body.light .authlogo.lockup strong{color:#a9761a}
 @media(max-width:520px){.authlogo.lockup img{width:84px;height:84px}.authlogo.lockup strong{font-size:19px}}
+/* library: all four platforms per row */
+.perf-pl-head{text-align:center}
+.perf-pl-head .picon{vertical-align:middle}
+.perf-pl-name{display:none}
+.perf-pl-note{display:inline-flex;align-items:center;gap:5px}
+.perf-table td.perf-na bdi{color:var(--muted);font-weight:600}
+.perf-total{color:var(--gold);font-weight:800}
+.perf-table thead th:first-child{width:31%}
+@media(max-width:620px){.perf-table thead{display:none}.perf-table tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
