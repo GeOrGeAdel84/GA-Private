@@ -834,7 +834,10 @@ function watchRenders() {
     }, () => {});
   } catch (e) { /* realtime not available */ }
 }
-const PLAYABLE_MEDIA = { 'day-04': { video: 'media/day-04/v5-37763a30.mp4', poster: 'media/day-04/poster-v5-b80c5dea.png', version: 5, durationSec: 55.116, renderedAt: '2026-12-23T02:20:00+02:00' } };
+const PLAYABLE_MEDIA = {
+  'day-04': { video: 'media/day-04/v5-37763a30.mp4', poster: 'media/day-04/poster-v5-b80c5dea.png', version: 5, durationSec: 55.116, renderedAt: '2026-12-23T02:20:00+02:00' },
+  'day-05': { video: 'media/day-05/v1-21d4486d.mp4', poster: 'media/day-05/poster-v1-ebd5859f.png', version: 1, durationSec: 62.977, renderedAt: '2026-12-23T05:37:00+02:00' }
+};
 function playableUrl(dayId, kind, url) {
   const m = PLAYABLE_MEDIA[String(dayId)];
   if (m && m[kind] && /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '')) return m[kind];
