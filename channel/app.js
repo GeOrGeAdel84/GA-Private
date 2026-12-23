@@ -795,6 +795,25 @@ function lockBanner(d, lk) {
 /* ---------- فيديو اليوم ---------- */
 const dayDocId = n => 'day-' + String(n).padStart(2, '0');
 function currentRender(n) { return state.renders[dayDocId(n)] || null; }
+const SCRIPT_STRIPPED = {};
+function deleteFieldValue() {
+  try {
+    if (window.firebase && firebase.firestore && firebase.firestore.FieldValue && firebase.firestore.FieldValue.delete) return firebase.firestore.FieldValue.delete();
+  } catch (e) {}
+  return null;
+}
+function stripRenderScript(id, status) {
+  if (!state.live || !state.db) return;
+  if (status !== 'done' && status !== 'failed') return;
+  if (SCRIPT_STRIPPED[id]) return;
+  const del = deleteFieldValue();
+  if (!del) return;
+  SCRIPT_STRIPPED[id] = true;
+  try {
+    Promise.resolve(state.db.collection('renders').doc(id).update({ script: del }))
+      .catch(() => { delete SCRIPT_STRIPPED[id]; });
+  } catch (e) { delete SCRIPT_STRIPPED[id]; }
+}
 function watchRenders() {
   if (!state.live || !state.db || state.renderUnsub) return;
   try {
@@ -806,6 +825,7 @@ function watchRenders() {
         if (!prev || prev.status !== data.status || prev.progress !== data.progress || prev.version !== data.version) changed = true;
         state.renders[doc.id] = data;
         if (data.status === 'done' && data.videoUrl) applyRender(data);
+        if ((data.status === 'done' || data.status === 'failed') && data.script) stripRenderScript(doc.id, data.status);
         if (prev && prev.status !== 'done' && data.status === 'done') toast((LANG === 'en' ? 'The video is ready' : 'الفيديو جاهز') + (data.version ? ' · ' + (LANG === 'en' ? 'v' : 'نسخة ') + perfNum(data.version) : ''));
       });
       const m = (location.hash || '').match(/^#\/day\/(\d+)/);
@@ -814,7 +834,7 @@ function watchRenders() {
     }, () => {});
   } catch (e) { /* realtime not available */ }
 }
-const PLAYABLE_MEDIA = { 'day-04': { video: 'media/day-04/v5.mp4', poster: 'media/day-04/poster-v5.png', version: 5, durationSec: 55.116, renderedAt: '2026-12-23T02:20:00+02:00' } };
+const PLAYABLE_MEDIA = { 'day-04': { video: 'media/day-04/v5-37763a30.mp4', poster: 'media/day-04/poster-v5-b80c5dea.png', version: 5, durationSec: 55.116, renderedAt: '2026-12-23T02:20:00+02:00' } };
 function playableUrl(dayId, kind, url) {
   const m = PLAYABLE_MEDIA[String(dayId)];
   if (m && m[kind] && /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '')) return m[kind];
@@ -836,6 +856,7 @@ function mergeRenderRow(row) {
   if (next.day === undefined) next.day = Number(id.replace(/\D+/g, '')) || cur.day || 0;
   state.renders[id] = next;
   if (next.status === 'done' && (next.videoUrl || (PLAYABLE_MEDIA[id] && PLAYABLE_MEDIA[id].video))) applyRender(next);
+  if (next.status === 'done' || next.status === 'failed') stripRenderScript(id, next.status);
 }
 async function loadRenderBus() {
   try {
@@ -1378,6 +1399,23 @@ async function runSelfTest() {
       if (!pay) throw new Error('request doc missing');
       if (!pay.script || !pay.script.outfit || !pay.script.outfit.color) throw new Error('script.outfit missing');
       if (!pay.outfit || !pay.outfit.colorName) throw new Error('outfit missing');
+    });
+    await step('strip render script', async () => {
+      const seen = [];
+      if (!deleteFieldValue()) {
+        window.firebase = window.firebase || {};
+        firebase.firestore = firebase.firestore || {};
+        firebase.firestore.FieldValue = firebase.firestore.FieldValue || {};
+        if (!firebase.firestore.FieldValue.delete) firebase.firestore.FieldValue.delete = () => ({ __delete: true });
+      }
+      if (!deleteFieldValue()) throw new Error('FieldValue.delete unavailable');
+      const saved = state.db;
+      state.db = { collection: () => ({ doc: () => ({ update: async ch => { seen.push(ch); } }) }) };
+      try {
+        stripRenderScript('zz-selftest', 'done');
+        await new Promise(res => setTimeout(res, 80));
+        if (!seen.length || !('script' in seen[0])) throw new Error('script not deleted');
+      } finally { state.db = saved; }
     });
     await step('tabs + language + theme', async () => {
       for (const t of document.querySelectorAll('.tab')) { t.click(); await new Promise(res => setTimeout(res, 200)); }
