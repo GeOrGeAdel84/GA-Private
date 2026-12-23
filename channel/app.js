@@ -944,10 +944,39 @@ function hsvToRgb(h, s, v) {
   else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
   return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
 }
-/* the engine tints in HSV and keeps the garment's own shading; the mask decides where */
-function tintLayer(neutral, mask, color) {
+/* the fabric the mask stops short of (collar band, shoulder tops, placket):
+   flood the mask out through fabric-coloured body pixels only. Skin, hair,
+   glasses and trousers are saturated or dark, so the fill cannot cross them. */
+function growFabric(inc, body, w, h) {
+  const N = w * h;
+  const fab = new Uint8Array(N);
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    if (body[p + 3] < 160) continue;
+    const r = body[p], g = body[p + 1], b = body[p + 2];
+    const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    if (mx < 90) continue;
+    if ((mx - mn) / mx > 0.18) continue;
+    fab[i] = 1;
+  }
+  const stack = new Int32Array(N);
+  let sp = 0, added = 0;
+  for (let i = 0; i < N; i++) if (inc[i] && fab[i]) stack[sp++] = i;
+  while (sp > 0) {
+    const i = stack[--sp];
+    const y = (i / w) | 0, xx = i - y * w;
+    if (xx > 0 && !inc[i - 1] && fab[i - 1]) { inc[i - 1] = 1; stack[sp++] = i - 1; added++; }
+    if (xx < w - 1 && !inc[i + 1] && fab[i + 1]) { inc[i + 1] = 1; stack[sp++] = i + 1; added++; }
+    if (y > 0 && !inc[i - w] && fab[i - w]) { inc[i - w] = 1; stack[sp++] = i - w; added++; }
+    if (y < h - 1 && !inc[i + w] && fab[i + w]) { inc[i + w] = 1; stack[sp++] = i + w; added++; }
+  }
+  return added;
+}
+function tintLayer(neutral, mask, color, bodySrc, targetW) {
   const t = hexToHsv(color);
-  const w = neutral.naturalWidth || neutral.width, h = neutral.naturalHeight || neutral.height;
+  const nw = neutral.naturalWidth || neutral.width, nh = neutral.naturalHeight || neutral.height;
+  const w = targetW && targetW > 0 && targetW < nw ? Math.round(targetW) : nw;
+  const h = Math.round(nh * w / nw);
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const x = c.getContext('2d');
@@ -960,31 +989,56 @@ function tintLayer(neutral, mask, color) {
   const mx = mc.getContext('2d');
   mx.drawImage(mask, 0, 0, w, h);
   const mData = mx.getImageData(0, 0, w, h).data;
-  for (let i = 0; i < d.length; i += 4) {
-    const m = mData[i + 3] ? (mData[i] * 0.299 + mData[i + 1] * 0.587 + mData[i + 2] * 0.114) / 255 : 0;
-    if (m <= 0.004) { d[i + 3] = 0; continue; }
-    const px = hexToHsv('#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''));
-    const s = Math.max(0, Math.min(1, t.s * (0.62 + 0.38 * px.v)));
-    const v = t.v >= 0.45 ? px.v * (0.94 + 0.08 * t.v) : px.v * (0.34 + 0.66 * t.v);
+  const N = w * h;
+  const inc = new Uint8Array(N);
+  let topRow = h;
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    if (mData[p + 3] && mData[p] > 4) {
+      inc[i] = 1;
+      const y = (i / w) | 0;
+      if (y < topRow) topRow = y;
+    }
+  }
+  let body = null;
+  if (bodySrc && topRow > 0 && topRow < h) {
+    const bc = document.createElement('canvas');
+    bc.width = w; bc.height = h;
+    const bx = bc.getContext('2d');
+    bx.drawImage(bodySrc, 0, 0, w, h);
+    body = bx.getImageData(0, 0, w, h).data;
+    c.fabricAdded = growFabric(inc, body, w, h);
+  }
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    const mIn = mData[p + 3] ? (mData[p] * 0.299 + mData[p + 1] * 0.587 + mData[p + 2] * 0.114) / 255 : 0;
+    if (mIn <= 0.004 && !inc[i]) { d[p + 3] = 0; continue; }
+    const m = mIn > 0.004 ? mIn : 1;
+    /* the engine tints the shirt's own pixels (orig) - same source everywhere,
+       so the collar fill and the masked body share one brightness curve */
+    const sr = body ? body[p] : d[p], sg = body ? body[p + 1] : d[p + 1], sb = body ? body[p + 2] : d[p + 2];
+    const pv = (sr > sg ? (sr > sb ? sr : sb) : (sg > sb ? sg : sb)) / 255;
+    const s = Math.max(0, Math.min(1, t.s * (0.62 + 0.38 * pv)));
+    const v = t.v >= 0.45 ? pv * (0.94 + 0.08 * t.v) : pv * (0.34 + 0.66 * t.v);
     const rgb = hsvToRgb(t.h, s, Math.max(0, Math.min(1, v)));
-    d[i] = d[i] * (1 - m) + rgb[0] * m;
-    d[i + 1] = d[i + 1] * (1 - m) + rgb[1] * m;
-    d[i + 2] = d[i + 2] * (1 - m) + rgb[2] * m;
-    d[i + 3] = 255 * m;
+    d[p] = sr * (1 - m) + rgb[0] * m;
+    d[p + 1] = sg * (1 - m) + rgb[1] * m;
+    d[p + 2] = sb * (1 - m) + rgb[2] * m;
+    d[p + 3] = 255 * m;
   }
   x.putImageData(nData, 0, 0);
   return c;
 }
-function tintedGarment(poseId, kind, g, color) {
+function tintedGarment(poseId, kind, g, color, targetW) {
   if (!g || !g.neutral) return null;
-  const key = 'tint:' + poseId + ':' + kind + ':' + String(color || '').toLowerCase();
+  const key = 'tint:' + poseId + ':' + kind + ':' + String(color || '').toLowerCase() + ':' + (targetW || 0);
   const hit = state.imgCache[key];
   if (hit && hit.done) return hit.el;
   const neutral = img(POSE_DIR + g.neutral);
   const mask = g.mask ? img(POSE_DIR + g.mask) : null;
+  const bodyEl = g.body ? img(POSE_DIR + g.body) : null;
   if (!neutral) return null;
-  const cv = color && mask ? tintLayer(neutral, mask, color) : neutral;
-  if (color && mask) state.imgCache[key] = { el: cv, done: true };
+  const cv = color && mask ? tintLayer(neutral, mask, color, bodyEl, targetW) : neutral;
+  /* cache only once the body layer is decoded, so the collar fill is never lost */
+  if (color && mask && (bodyEl || !g.body)) state.imgCache[key] = { el: cv, done: true };
   return cv;
 }
 
@@ -1008,7 +1062,7 @@ function drawPose(ctx, canvas, pose, o, m) {
   if (!g) return;
   const body = img(POSE_DIR + g.body);
   if (body) ctx.drawImage(body, 0, 0, W, H);
-  const painted = tintedGarment(pose.id, o.garment, g, o.color);
+  const painted = tintedGarment(pose.id, o.garment, g, o.color, W);
   if (painted) ctx.drawImage(painted, 0, 0, W, H);
   if (o.logoId) {
     const large = o.logoSize === 'large';
