@@ -961,9 +961,11 @@ function paintRender(n) {
   const en = LANG === 'en';
   const baseMeta = PLAYABLE_MEDIA[id] || {};
   const meta = Object.assign({ version: baseMeta.version, durationSec: baseMeta.durationSec, renderedAt: baseMeta.renderedAt, posterUrl: baseMeta.poster }, (d.choices || {}).renderMeta || {});
-  const running = r.status === 'queued' || r.status === 'running';
+  const isQueued = r.status === 'queued';
+  const isRunning = r.status === 'running';
+  const running = isQueued || isRunning;
   const pct = Math.max(0, Math.min(100, Math.round(Number(r.progress) || 0)));
-  const video = (r.status === 'done' && r.videoUrl) ? playableUrl(id, 'video', r.videoUrl) : (d.videoUrl || '');
+  const video = (r.status === 'done' && r.videoUrl) ? playableUrl(id, 'video', r.videoUrl) : (d.videoUrl || repoMedia(n).video || '');
   const poster = (r.status === 'done' && r.posterUrl) ? playableUrl(id, 'poster', r.posterUrl) : (meta.posterUrl || posterFor(d) || '');
   const locked = !state.live || lockInfo(d).locked;
   const label = video ? (en ? 'Render again' : 'جهّز تاني') : (en ? 'Render the video' : 'جهّز الفيديو');
@@ -976,11 +978,16 @@ function paintRender(n) {
   const stage = renderStage(pct);
   const st = startMs(r);
   const seen = state.renderSeen[id] || {};
-  const stalled = running && seen.at && (Date.now() - seen.at) > 6 * 60000;
+  const stalled = isRunning && seen.at && (Date.now() - seen.at) > 6 * 60000;
   const remain = st ? Math.max(0, RENDER_TOTAL - Math.max((Date.now() - st) / 1000, stage.estSec)) : null;
   const stageName = en ? stage.en : stage.ar;
   box.innerHTML = `<h4>${en ? 'Today\u2019s video' : 'فيديو اليوم'}</h4>
-    ${running ? `<div class="rprog">
+    ${isQueued ? `<div class="rprog">
+        <div class="rbar indet"><span style="width:12%"></span></div>
+        <div class="rrow"><strong>${en ? 'In the queue' : 'في الطابور'}</strong><span class="rstage">${en ? 'Starts within 5 minutes' : 'بيبدأ خلال ٥ دقايق'}</span></div>
+        <div class="rrow"><span class="muted small">${st ? (en ? 'Requested ' : 'الطلب اتبعت ') + formatCairoClock(st) : (en ? 'Waiting for the renderer' : 'مستني الريندرر')}</span><span class="muted small">${en ? 'The renderer checks for new requests every 5 minutes' : 'الريندرر بيفحص الطلبات كل ٥ دقايق'}</span></div>
+      </div>` : ''}
+    ${isRunning ? `<div class="rprog">
         <div class="rbar${pct < 1 ? ' indet' : ''}"><span style="width:${Math.max(pct, 1)}%"></span></div>
         <div class="rrow"><strong>${perfNum(pct)}%</strong><span class="rstage">${esc(stalled ? (en ? 'Stalled — we are following up' : 'واقف — هيتابع') : stageName)}</span>
           <span class="reta" id="rEta" data-start="${st || ''}" data-est="${stage.estSec}">${stalled ? '' : (remain !== null ? fmtRemain(remain) : (en ? 'Starting…' : 'بيبدأ…'))}</span></div>
@@ -990,7 +997,7 @@ function paintRender(n) {
     ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}"></div>` : ''}
     ${video ? `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
-    ${running ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
+    ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
     <p class="muted small">${en ? 'Requested outfit' : 'اللبس المطلوب'}: ${esc((d.choices || {}).shirtType || '—')}${(d.choices || {}).shirtColor ? ' · ' + esc(((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || (d.choices || {}).shirtColor) : ''}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
 }
