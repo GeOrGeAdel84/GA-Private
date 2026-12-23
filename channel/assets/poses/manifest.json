@@ -1,0 +1,384 @@
+{
+ "canvas": {
+  "w": 1086,
+  "h": 1448
+ },
+ "note": "All PNGs are 1086x1448 RGBA, same canvas, origin top-left. Composite in layer_order. The mask PNGs are 8-bit grayscale tint masks.",
+ "layer_order": [
+  "body-{pose}.png  - character base (head, hands, trousers, shirt art)",
+  "shirt-{pose}.png | hoodie-{pose}.png  - garment layer, tinted, alpha = fabric mask",
+  "logo  - chest print",
+  "hand-{pose}.png  - hands, drawn ABOVE the logo (the engine zeroes the logo alpha on skin)"
+ ],
+ "logo": {
+  "id": "new-balance",
+  "aspect": 1.8221,
+  "artwork": {
+   "white": "new-balance-white.webp",
+   "black": "new-balance-black.webp",
+   "color": "new-balance-color.webp"
+  },
+  "ink_rule": "black ink when the fabric under the print is brighter than 0.55 luma, white ink when darker",
+  "size_rule": "logo box WIDTH = 15% (small) or 30% (large) of the chest width w; the artwork carries a 6% transparent pad inside that box, so the visible print is about 28% of w; box HEIGHT = box WIDTH / 1.8221",
+  "chest_width_w": "mean of the fabric-mask spans at y = box.y + 0.30*box.h and y = box.y + 0.56*box.h",
+  "large_anchor": "centred: cx = mean of the four span edges; TOP of the logo box = collar_row + 0.49 * logo box height",
+  "small_anchor": "wearer's left chest: cx = left_span_at_36% + 0.70 * w; cy = ty + 0.20 * (by - ty) with ty = box.y+0.36h, by = box.y+0.62h; half-height = 0.42 * half-width",
+  "collar_row": "first row at the chest centre where skin ends and fabric begins",
+  "reference_photo": {
+   "shirt_box": [
+    49,
+    204,
+    701,
+    792
+   ],
+   "print_block": [
+    249,
+    328,
+    510,
+    471
+   ],
+   "fractions_of_shirt_box": {
+    "left": 0.307,
+    "right": 0.707,
+    "top": 0.211,
+    "bottom": 0.454,
+    "cx": 0.507,
+    "cy": 0.332,
+    "w": 0.4,
+    "h": 0.243
+   },
+   "why_not_transferred": "our collar sits about 28% down the garment box (9% in the photo) and the hoodie box starts at the hood, so only the gap rule transfers: gap under the collar = 0.49 x print height"
+  },
+  "frame_note": "the frame numbers per pose are measured on the neutral base art; the render engine recomputes the fabric mask from the tinted image, which shifts the chest width by up to ~9% between colours. For exact parity use the same mask rule: pixels within 95 RGB distance of the fabric colour inside the torso band 28-82% of the canvas height, closed with a 9 px kernel."
+ },
+ "tint": {
+  "shirt_exact": {
+   "mask": "shirt-mask-{pose}.png (alpha>0.85, y>28% of canvas, saturation<0.17, value>0.35, blurred 1.4 px, minus skin, minus everything above collar_row+2)",
+   "per_pixel": "H=target_H; S=clip(S_t*(0.62+0.38*V_px)); V = V_px*(0.94+0.08*V_t) if V_t>=0.45 else V_px*(0.34+0.66*V_t)",
+   "blend": "out = orig*(1-mask) + HSV2RGB(H,S,V)*mask",
+   "note": "this is not a plain multiply: the original brightness is kept and only hue/saturation come from the target"
+  },
+  "hoodie_exact": {
+   "mask": "hoodie-mask-{pose}.png (desaturated luma>0.42 fabric inside 30-97% height, minus skin, 13 px close)",
+   "per_pixel": "luma=0.299R+0.587G+0.114B; rel=clip(luma/median_luma,0.35,1.35); tinted=colour*rel",
+   "blend": "out = orig*(1-0.92) + tinted*0.92",
+   "strength": 0.92
+  },
+  "multiply_layer": "shirt-{pose}.png / hoodie-{pose}.png are ready-made neutral layers (RGB = clip(luma/median,0.35,1.35), alpha = the mask): multiply by the colour. Close, not identical, to the exact shirt formula."
+ },
+ "poses": {
+  "1": {
+   "shirt": {
+    "body": "body-1.webp",
+    "mask": "shirt-mask-1.webp",
+    "neutral_layer": "shirt-1.webp",
+    "hand": "hand-shirt-1.webp",
+    "logo_frame_box": {
+     "x": 31,
+     "y": 405,
+     "w": 1024,
+     "h": 781
+    },
+    "tint_mask_px": 636295,
+    "chest_width_w": 849.5,
+    "collar_row": 649,
+    "logo_box_px": {
+     "small_15": [
+      127.4,
+      69.9
+     ],
+     "large_30": [
+      254.8,
+      139.9
+     ]
+    },
+    "large_logo_top_y": 717.5,
+    "large_logo_centre_x": 538.8,
+    "small_logo_centre": {
+     "x": 745.6,
+     "y": 679.9
+    },
+    "engine_printed_box_px": {
+     "x": 399,
+     "y": 741,
+     "w": 278,
+     "h": 149
+    },
+    "hand_pixels": 52776
+   },
+   "hoodie": {
+    "body": "body-1.webp",
+    "mask": "hoodie-mask-1.webp",
+    "neutral_layer": "hoodie-1.webp",
+    "hand": "hand-hoodie-1.webp",
+    "logo_frame_box": {
+     "x": 38,
+     "y": 405,
+     "w": 1010,
+     "h": 781
+    },
+    "tint_mask_px": 622214,
+    "chest_width_w": 836.0,
+    "collar_row": 631,
+    "logo_box_px": {
+     "small_15": [
+      125.4,
+      68.8
+     ],
+     "large_30": [
+      250.8,
+      137.6
+     ]
+    },
+    "large_logo_top_y": 698.4,
+    "large_logo_centre_x": 544.0,
+    "small_logo_centre": {
+     "x": 748.2,
+     "y": 679.9
+    },
+    "engine_printed_box_px": {
+     "x": 410,
+     "y": 716,
+     "w": 266,
+     "h": 143
+    },
+    "hand_pixels": 61136
+   }
+  },
+  "2": {
+   "shirt": {
+    "body": "body-2.webp",
+    "mask": "shirt-mask-2.webp",
+    "neutral_layer": "shirt-2.webp",
+    "hand": "hand-shirt-2.webp",
+    "logo_frame_box": {
+     "x": 12,
+     "y": 405,
+     "w": 1073,
+     "h": 781
+    },
+    "tint_mask_px": 595913,
+    "chest_width_w": 866.0,
+    "collar_row": 645,
+    "logo_box_px": {
+     "small_15": [
+      129.9,
+      71.3
+     ],
+     "large_30": [
+      259.8,
+      142.6
+     ]
+    },
+    "large_logo_top_y": 714.9,
+    "large_logo_centre_x": 546.0,
+    "small_logo_centre": {
+     "x": 760.2,
+     "y": 679.9
+    },
+    "engine_printed_box_px": {
+     "x": 409,
+     "y": 735,
+     "w": 275,
+     "h": 148
+    },
+    "hand_pixels": 56101
+   },
+   "hoodie": {
+    "body": "body-2.webp",
+    "mask": "hoodie-mask-2.webp",
+    "neutral_layer": "hoodie-2.webp",
+    "hand": "hand-hoodie-2.webp",
+    "logo_frame_box": {
+     "x": 24,
+     "y": 405,
+     "w": 1052,
+     "h": 781
+    },
+    "tint_mask_px": 608580,
+    "chest_width_w": 852.5,
+    "collar_row": 646,
+    "logo_box_px": {
+     "small_15": [
+      127.9,
+      70.2
+     ],
+     "large_30": [
+      255.8,
+      140.4
+     ]
+    },
+    "large_logo_top_y": 714.8,
+    "large_logo_centre_x": 545.2,
+    "small_logo_centre": {
+     "x": 757.8,
+     "y": 679.9
+    },
+    "engine_printed_box_px": {
+     "x": 409,
+     "y": 732,
+     "w": 271,
+     "h": 146
+    },
+    "hand_pixels": 69239
+   }
+  },
+  "3": {
+   "shirt": {
+    "body": "body-3.webp",
+    "mask": "shirt-mask-3.webp",
+    "neutral_layer": "shirt-3.webp",
+    "hand": "hand-shirt-3.webp",
+    "logo_frame_box": {
+     "x": 46,
+     "y": 405,
+     "w": 996,
+     "h": 781
+    },
+    "tint_mask_px": 601805,
+    "chest_width_w": 832.5,
+    "collar_row": 649,
+    "logo_box_px": {
+     "small_15": [
+      124.9,
+      68.5
+     ],
+     "large_30": [
+      249.8,
+      137.1
+     ]
+    },
+    "large_logo_top_y": 716.2,
+    "large_logo_centre_x": 543.2,
+    "small_logo_centre": {
+     "x": 746.8,
+     "y": 679.9
+    },
+    "engine_printed_box_px": {
+     "x": 413,
+     "y": 746,
+     "w": 263,
+     "h": 141
+    },
+    "hand_pixels": 65522
+   },
+   "hoodie": {
+    "body": "body-3.webp",
+    "mask": "hoodie-mask-3.webp",
+    "neutral_layer": "hoodie-3.webp",
+    "hand": "hand-hoodie-3.webp",
+    "logo_frame_box": {
+     "x": 48,
+     "y": 405,
+     "w": 991,
+     "h": 781
+    },
+    "tint_mask_px": 584425,
+    "chest_width_w": 834.5,
+    "collar_row": 627,
+    "logo_box_px": {
+     "small_15": [
+      125.2,
+      68.7
+     ],
+     "large_30": [
+      250.3,
+      137.4
+     ]
+    },
+    "large_logo_top_y": 694.3,
+    "large_logo_centre_x": 542.8,
+    "small_logo_centre": {
+     "x": 745.1,
+     "y": 679.9
+    },
+    "engine_printed_box_px": {
+     "x": 410,
+     "y": 712,
+     "w": 264,
+     "h": 142
+    },
+    "hand_pixels": 81233
+   }
+  },
+  "4": {
+   "shirt": {
+    "body": "body-4.webp",
+    "mask": "shirt-mask-4.webp",
+    "neutral_layer": "shirt-4.webp",
+    "hand": "hand-shirt-4.webp",
+    "logo_frame_box": {
+     "x": 41,
+     "y": 405,
+     "w": 1044,
+     "h": 781
+    },
+    "tint_mask_px": 585551,
+    "chest_width_w": 819.5,
+    "collar_row": 644,
+    "logo_box_px": {
+     "small_15": [
+      122.9,
+      67.5
+     ],
+     "large_30": [
+      245.8,
+      134.9
+     ]
+    },
+    "large_logo_top_y": 710.1,
+    "large_logo_centre_x": 563.8,
+    "small_logo_centre": {
+     "x": 727.6,
+     "y": 679.9
+    },
+    "engine_printed_box_px": {
+     "x": 443,
+     "y": 731,
+     "w": 255,
+     "h": 137
+    },
+    "hand_pixels": 54825
+   },
+   "hoodie": {
+    "body": "body-4.webp",
+    "mask": "hoodie-mask-4.webp",
+    "neutral_layer": "hoodie-4.webp",
+    "hand": "hand-hoodie-4.webp",
+    "logo_frame_box": {
+     "x": 44,
+     "y": 405,
+     "w": 1035,
+     "h": 781
+    },
+    "tint_mask_px": 610955,
+    "chest_width_w": 813.5,
+    "collar_row": 643,
+    "logo_box_px": {
+     "small_15": [
+      122.0,
+      67.0
+     ],
+     "large_30": [
+      244.0,
+      133.9
+     ]
+    },
+    "large_logo_top_y": 708.6,
+    "large_logo_centre_x": 558.8,
+    "small_logo_centre": {
+     "x": 729.4,
+     "y": 679.9
+    },
+    "engine_printed_box_px": {
+     "x": 410,
+     "y": 729,
+     "w": 268,
+     "h": 144
+    },
+    "hand_pixels": 66431
+   }
+  }
+ },
+ "format": "WebP lossless with alpha, canvas 1086x1448, identical pixels to the PNG pack."
+}
