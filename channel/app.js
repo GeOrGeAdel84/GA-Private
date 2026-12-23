@@ -187,7 +187,7 @@ const state = {
   data: null, days: [], weeks: [], snaps: [], notes: [],
   user: null, db: null, live: false,
   period: 'today', metric: 'all', platforms: new Set(PLATFORMS.map(p => p.key)),
-  editing: {}, statusFilter: new Set(), renders: {}, drafts: {}, custom: {}, renderSeen: {}, logos: [],
+  editing: {}, statusFilter: new Set(), renders: {}, rendersDone: {}, drafts: {}, custom: {}, renderSeen: {}, logos: [],
   poses: null, poseId: 1, imgCache: {}, shown: {}
 };
 
@@ -1084,11 +1084,13 @@ function paintPoster(n) {
    caught here instead of after a broken image flashes, and the answer is cached
    per url so one check is enough. */
 const POSTER_CHECK = new Map();
+function sameOriginUrl(u) { try { return new URL(u, location.href).origin === location.origin; } catch (e) { return false; } }
 function verifyPosterNodes(root) {
   const nodes = (root || document).querySelectorAll('img[data-poster-day]');
   Array.prototype.forEach.call(nodes, img => {
     const src = img.getAttribute('src') || '';
     if (!src || /^data:/.test(src)) return;
+    if (!sameOriginUrl(src)) return;   /* a remote host answers its own 404s */
     const known = POSTER_CHECK.get(src);
     if (known === 'missing') { posterFallback(img); return; }
     if (known) return;
@@ -1107,6 +1109,7 @@ function posterFallback(img) {
   try {
     const day = Number(img.dataset.posterDay || 0);
     const src = String(img.getAttribute('src') || '');
+    if (src && !sameOriginUrl(src)) return;
     const repo = (repoMedia(day) || {}).poster || '';
     if (repo && src && !src.endsWith(repo) && !img.dataset.fell) {
       img.dataset.fell = '1';
@@ -1648,6 +1651,10 @@ function watchRenders() {
         const data = doc.data() || {};
         if (!prev || prev.status !== data.status || prev.progress !== data.progress || prev.version !== data.version) changed = true;
         state.renders[doc.id] = data;
+        if (data.status === 'done') {
+          const pv = Number((state.rendersDone[doc.id] || {}).version) || 0;
+          if (!state.rendersDone[doc.id] || (Number(data.version) || 0) >= pv) state.rendersDone[doc.id] = Object.assign({ dayId: doc.id }, data);
+        }
         if (data.status === 'done' && data.videoUrl) applyRender(data);
         if ((data.status === 'done' || data.status === 'failed') && data.script) stripRenderScript(doc.id, data.status);
         if (prev && prev.status !== 'done' && data.status === 'done') toast((LANG === 'en' ? 'The video is ready' : 'الفيديو جاهز') + (data.version ? ' · ' + (LANG === 'en' ? 'v' : 'نسخة ') + perfNum(data.version) : ''));
@@ -1663,12 +1670,23 @@ function watchRenders() {
 }
 const PLAYABLE_MEDIA = {
   'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
-  'day-05': { video: 'media/day-05/v1-21d4486d.mp4', poster: 'media/day-05/poster-v1-ebd5859f.png', version: 1, durationSec: 62.977, renderedAt: '2026-12-23T05:37:00+02:00', outfit: { colorName: 'تركواز' } }
+  'day-05': { video: 'media/day-05/v4-142ea04d.mp4', poster: 'media/day-05/poster-v4-94b571b4.png', version: 4, durationSec: 62.967, renderedAt: '2026-12-24T01:20:00+02:00', outfit: { color: '#111111', colorName: 'أسود' } }
 };
-function playableUrl(dayId, kind, url) {
+function playableUrl(dayId, kind, url, version) {
   const m = PLAYABLE_MEDIA[String(dayId)];
-  if (m && m[kind] && /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '')) return m[kind];
-  return url || '';
+  /* the repo copy is used only when it is at least as new as the render it
+     replaces; otherwise an older repo file would hide a newer finished render */
+  const rv = Number(version) || 0;
+  const mv = Number(m && m.version) || 0;
+  if (m && m[kind] && /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '') && mv >= rv) return m[kind];
+  return url || (m && m[kind]) || '';
+}
+/* the newest completed render, kept even while a newer version is still queued:
+   the card keeps showing the last video that exists instead of falling back to
+   an older file */
+function mediaRender(n) {
+  const id = dayDocId(n);
+  return state.rendersDone[id] || state.renders[id] || null;
 }
 const RENDER_SHEET_ID = '1LjU_3beq0Y5Tfm5CxYGpAEJBzkko-RevPRxM0nBMLFc';
 const RENDER_JSON = '../renders.json';
@@ -1678,6 +1696,15 @@ function mergeRenderRow(row) {
   const cur = state.renders[id] || {};
   const v = Number(String(row.version || '').replace(/[^0-9.]/g, '')) || 0;
   const cv = Number(cur.version) || 0;
+  if (String(row.status) === 'done') {
+    const prevDone = state.rendersDone[id];
+    const pv = Number(prevDone && prevDone.version) || 0;
+    if (!prevDone || v >= pv) {
+      const done = Object.assign({}, row, { dayId: id, version: v, day: Number(id.replace(/\D+/g, '')) || 0 });
+      if (row.renderedAt) done.renderedAt = { toMillis: () => Date.parse(row.renderedAt) || null };
+      state.rendersDone[id] = done;
+    }
+  }
   if (cv > v) return;
   if (cv === v && cur.status === 'done' && row.status !== 'done') return;
   const next = Object.assign({}, cur, row, { dayId: id, version: v, progress: Number(row.progress) || 0, day: Number(id.replace(/\D+/g, '')) || 0 });
@@ -1836,8 +1863,8 @@ async function applyRender(r) {
   if (Number(meta.version || 0) >= target && d.videoUrl) return;
   if (!state.live || lockInfo(d).locked) return;
   const at = r.renderedAt && r.renderedAt.toMillis ? r.renderedAt.toMillis() : (Date.parse(r.renderedAt || '') || null);
-  const vid = playableUrl(r.dayId, 'video', r.videoUrl);
-  const pos = playableUrl(r.dayId, 'poster', r.posterUrl);
+  const vid = playableUrl(r.dayId, 'video', r.videoUrl, r.version);
+  const pos = playableUrl(r.dayId, 'poster', r.posterUrl, r.version);
   if (!vid) return;
   const changes = {
     videoUrl: vid,
@@ -1988,6 +2015,7 @@ function paintRender(n) {
   const d = state.days.find(x => x.day === n) || {};
   const id = dayDocId(n);
   const r = currentRender(n) || {};
+  const rDone = (r.status === 'done') ? r : (mediaRender(n) || {});
   const en = LANG === 'en';
   const baseMeta = PLAYABLE_MEDIA[id] || {};
   const meta = Object.assign({ version: baseMeta.version, durationSec: baseMeta.durationSec, renderedAt: baseMeta.renderedAt, posterUrl: baseMeta.poster }, (d.choices || {}).renderMeta || {});
@@ -1995,13 +2023,13 @@ function paintRender(n) {
   const isRunning = r.status === 'running';
   const running = isQueued || isRunning;
   const pct = Math.max(0, Math.min(100, Math.round(Number(r.progress) || 0)));
-  const video = (r.status === 'done' && r.videoUrl) ? playableUrl(id, 'video', r.videoUrl) : (d.videoUrl || repoMedia(n).video || '');
-  const poster = (r.status === 'done' && r.posterUrl) ? playableUrl(id, 'poster', r.posterUrl) : (meta.posterUrl || posterFor(d) || '');
+  const video = rDone.videoUrl ? playableUrl(id, 'video', rDone.videoUrl, rDone.version) : (d.videoUrl || repoMedia(n).video || '');
+  const poster = rDone.posterUrl ? playableUrl(id, 'poster', rDone.posterUrl, rDone.version) : (meta.posterUrl || posterFor(d) || '');
   const locked = !state.live || lockInfo(d).locked;
   const label = video ? (en ? 'Render again' : 'جهّز تاني') : (en ? 'Render the video' : 'جهّز الفيديو');
-  const v = Number(r.status === 'done' ? Math.max(Number(r.version) || 0, Number(meta.version) || 0) : meta.version) || 0;
-  const dur = Number(r.status === 'done' ? r.durationSec : meta.durationSec) || 0;
-  const when = r.status === 'done' ? r.renderedAt : meta.renderedAt;
+  const v = Number(Math.max(Number(rDone.version) || 0, Number(meta.version) || 0)) || 0;
+  const dur = Number(rDone.durationSec) || Number(meta.durationSec) || 0;
+  const when = rDone.renderedAt || meta.renderedAt;
   const whenMs = when && when.toMillis ? when.toMillis() : (typeof when === 'number' ? when : (Date.parse(when || '') || null));
   const lastEdit = ((d.history || [])[0] && Date.parse((d.history || [])[0].at)) || 0;
   const stale = v > 0 && lastEdit > (whenMs || 0) + 1000;
