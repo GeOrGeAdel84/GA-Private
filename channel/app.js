@@ -162,7 +162,7 @@ const state = {
   data: null, days: [], weeks: [], snaps: [], notes: [],
   user: null, db: null, live: false,
   period: 'today', metric: 'all', platforms: new Set(PLATFORMS.map(p => p.key)),
-  editing: {}, statusFilter: new Set(), renders: {}, drafts: {}, custom: {}, renderSeen: {}
+  editing: {}, statusFilter: new Set(), renders: {}, drafts: {}, custom: {}, renderSeen: {}, logos: []
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -330,6 +330,7 @@ async function loadFirestore(quiet = false) {
     fitPeriod();
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
     state.live = true; state.ready = true; notice.hidden = true; watchRenders();
+    loadLogos().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
     refreshRenderState(); setInterval(refreshRenderState, 5000);
     setInterval(() => {
       const eta = document.getElementById('rEta');
@@ -820,6 +821,26 @@ function lockBanner(d, lk) {
 /* ---------- فيديو اليوم ---------- */
 const dayDocId = n => 'day-' + String(n).padStart(2, '0');
 function currentRender(n) { return state.renders[dayDocId(n)] || null; }
+async function loadLogos() {
+  try {
+    const res = await fetch('assets/logos/manifest.json', { cache: 'force-cache' });
+    if (!res.ok) return false;
+    const list = await res.json();
+    const byId = {};
+    (Array.isArray(list) ? list : []).forEach(e => {
+      if (!e || !e.id) return;
+      const b = byId[e.id] || (byId[e.id] = { id: e.id, name: e.name || e.id, nameAr: e.nameAr || e.name || e.id, files: {} });
+      b.files[e.variant || 'default'] = e.file;
+    });
+    state.logos = Object.values(byId).map(b => ({
+      id: b.id, name: b.name, nameAr: b.nameAr,
+      file: b.files.white || b.files.black || b.files.color || Object.values(b.files)[0] || ''
+    })).filter(l => l.file);
+    return state.logos.length > 0;
+  } catch (e) { return false; }
+}
+function logoById(id) { return state.logos.find(l => l.id === id) || null; }
+const LOGO_SIZES = [{ key: 'small', ar: 'صغير', en: 'Small' }, { key: 'large', ar: 'كبير', en: 'Large' }];
 const SCRIPT_STRIPPED = {};
 function deleteFieldValue() {
   try {
@@ -1027,10 +1048,13 @@ async function requestRender(n) {
   const oColor = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
   const wantedType = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
   const readyType = (CLOTHES.find(c => c.key === wantedType && c.ready) || CLOTHES.find(c => c.ready) || CLOTHES[0]).key;
+  const logoId = fieldVal(d, 'logoId', ch.logoId) || '';
+  const logoSize = logoId ? (fieldVal(d, 'logoSize', ch.logoSize) || 'small') : '';
   const outfit = {
     type: readyType,
     color: oColor,
-    colorName: (SHIRT_COLORS.find(c => c.hex.toLowerCase() === oColor.toLowerCase()) || {}).name || oColor
+    colorName: (SHIRT_COLORS.find(c => c.hex.toLowerCase() === oColor.toLowerCase()) || {}).name || oColor,
+    ...(logoId ? { logoId, logoSize } : {})
   };
   const payload = {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
@@ -1046,7 +1070,8 @@ async function requestRender(n) {
       ctaLine2: fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''),
       outfit
     },
-    outfit
+    outfit,
+    ...(logoId ? { logoId, logoSize } : {})
   };
   try {
     await state.db.collection('renders').doc(id).set(payload);
@@ -1106,12 +1131,20 @@ function outfitLine(d, r, id, en) {
   const chosenType = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
   const chosenItem = CLOTHES.find(c => c.key === chosenType);
   const notReady = chosenItem && !chosenItem.ready;
-  const chosen = outfitText({ type: chosenType, color: fieldVal(d, 'shirtColor', ch.shirtColor) })
+  const chosenLogo = fieldVal(d, 'logoId', ch.logoId) || '';
+  const chosenLogoSize = chosenLogo ? (fieldVal(d, 'logoSize', ch.logoSize) || 'small') : '';
+  const logoItem = logoById(chosenLogo);
+  const brandText = logoItem ? ' · ' + logoItem.name + ' (' + (chosenLogoSize === 'large' ? (en ? 'large' : 'كبير') : (en ? 'small' : 'صغير')) + ')' : '';
+  const chosen = outfitText({ type: chosenType, color: fieldVal(d, 'shirtColor', ch.shirtColor) }) + brandText
     + (notReady ? (en ? ' (not available yet — renders as a shirt)' : ' (مش متاح لسه — هيتولّد بقميص)') : '');
   const fromDoc = r && r.outfit && (r.outfit.colorName || r.outfit.color) ? r.outfit : null;
   const fromSheet = r && (r.outfitColorName || r.outfitColor) ? { type: r.outfitType, color: r.outfitColor, colorName: r.outfitColorName } : null;
   const rendered = fromDoc || fromSheet || (PLAYABLE_MEDIA[id] || {}).outfit || null;
-  const renderedText = rendered ? outfitText(rendered) : '';
+  let renderedText = rendered ? outfitText(rendered) : '';
+  if (rendered && rendered.logoId) {
+    const li = logoById(rendered.logoId);
+    renderedText += ' · ' + (li ? li.name : rendered.logoId) + ' (' + (rendered.logoSize === 'large' ? (en ? 'large' : 'كبير') : (en ? 'small' : 'صغير')) + ')';
+  }
   const swHex = rendered && /^#[0-9a-fA-F]{6}$/.test(String(rendered.color || '')) ? rendered.color : '';
   const sw = swHex ? '<span class="outfit-sw" style="background:' + esc(swHex) + '"></span>' : '';
   if (renderedText && chosen && renderedText !== chosen) {
@@ -1195,6 +1228,8 @@ function renderDay(n) {
   const hist = d.history || [];
   const lk = lockInfo(d);
   const DIS = lk.locked || !state.live ? ' disabled' : '';
+  const logoId = fieldVal(d, 'logoId', ch.logoId) || '';
+  const logoSize = fieldVal(d, 'logoSize', ch.logoSize) || 'small';
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
       ${opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
         : `<input data-edit="${d.day}" data-field="${name}" data-label="${label}" value="${esc(value)}"${DIS}>`}</label>`;
@@ -1241,6 +1276,19 @@ function renderDay(n) {
           const soon = t.ready ? '' : `<span class="soon-badge">${LANG === 'en' ? 'soon' : 'قريبًا'}</span>`;
           return `<button class="seg-btn${on ? ' on' : ''}${t.ready ? '' : ' soon'}" data-type="${d.day}" data-val="${t.key}"${dis} title="${t.ready ? '' : (LANG === 'en' ? 'Not available yet' : 'مش متاح لسه')}">${LANG === 'en' ? t.en : t.ar}${soon}</button>`;
         }).join('')}</div></div>
+        <div class="ctl ctl-wide"><label>${LANG === 'en' ? 'Brand' : 'البراند'}</label>
+          <div class="logo-row">
+            <button type="button" class="logo-chip${logoId ? '' : ' on'}" data-logo="${d.day}" data-logo-id=""${DIS}>${LANG === 'en' ? 'No brand' : 'بدون براند'}</button>
+            ${state.logos.map(l => `<button type="button" class="logo-chip${logoId === l.id ? ' on' : ''}" data-logo="${d.day}" data-logo-id="${esc(l.id)}" title="${esc(l.name)}"${DIS}>
+              <img src="assets/logos/${esc(l.file)}" alt="" loading="lazy" onerror="this.style.display='none'">
+              <span>${esc(l.nameAr)}</span>
+            </button>`).join('')}
+          </div>
+          ${state.logos.length ? '' : `<div class="muted small">${LANG === 'en' ? 'Logos did not load' : 'اللوجوهات ماوصلتش'}</div>`}
+        </div>
+        ${logoId ? `<div class="ctl"><label>${LANG === 'en' ? 'Logo size' : 'حجم اللوجو'}</label><div class="seg">
+          ${LOGO_SIZES.map(z => `<button type="button" class="seg-btn${logoSize === z.key ? ' on' : ''}" data-logo-size="${d.day}" data-val="${z.key}"${DIS}>${LANG === 'en' ? z.en : z.ar}</button>`).join('')}
+        </div></div>` : ''}
         <div class="ctl ctl-wide"><label>${T('clothColor')}</label>
           <div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${(fieldVal(d, 'shirtColor', ch.shirtColor) || '').toLowerCase() === c.hex.toLowerCase() ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"${DIS}></button>`).join('')}</div>
           <div class="custom-color">
@@ -1557,6 +1605,34 @@ async function runSelfTest() {
       const on = btns.filter(b => b.classList.contains('on')).map(b => b.dataset.val);
       if (on.join(',') !== 'shirt') throw new Error('legacy classic did not map to shirt: ' + on.join(','));
     });
+    await step('brand logo picker', async () => {
+      const d4b = state.days.find(x => x.day === 4);
+      if (d4b) { d4b.status = 'script_only'; d4b.scheduledAt = null; d4b.choices = { ...(d4b.choices || {}), logoId: '', logoSize: '' }; }
+      state.drafts['d4'] = {};
+      location.hash = '#/plan';
+      await new Promise(res => setTimeout(res, 200));
+      location.hash = '#/day/4';
+      await new Promise(res => setTimeout(res, 450));
+      if (!state.logos.length) throw new Error('logo manifest did not load');
+      const chips = [...document.querySelectorAll('[data-logo]')];
+      if (chips.length !== state.logos.length + 1) throw new Error('brand chips: ' + chips.length);
+      if (document.querySelector('[data-logo-size]')) throw new Error('size control must be hidden without a brand');
+      const nike = chips.find(c => c.dataset.logoId === 'nike');
+      if (!nike) throw new Error('nike chip missing');
+      if (!nike.querySelector('img')) throw new Error('logo thumbnail missing');
+      nike.click();
+      await new Promise(res => setTimeout(res, 400));
+      const sizes = [...document.querySelectorAll('[data-logo-size]')];
+      if (sizes.length !== 2) throw new Error('size control did not appear');
+      const big = sizes.find(b => b.dataset.val === 'large');
+      big.click();
+      await new Promise(res => setTimeout(res, 400));
+      const draft = draftOf(4);
+      if (!draft.logoId || draft.logoId.value !== 'nike') throw new Error('brand not staged');
+      if (!draft.logoSize || draft.logoSize.value !== 'large') throw new Error('size not staged');
+      const line = (document.getElementById('renderPanel') || {}).innerText || '';
+      if (line.indexOf('Nike') === -1) throw new Error('brand missing from the outfit line');
+    });
     await step('render request', async () => {
       state.drafts['d4'] = {};
       const d4r = state.days.find(x => x.day === 4);
@@ -1570,6 +1646,14 @@ async function runSelfTest() {
       if (!sw) throw new Error('no yellow swatch');
       sw.click();
       await new Promise(res => setTimeout(res, 150));
+      const nikeChip = document.querySelector('[data-logo][data-logo-id="nike"]');
+      if (!nikeChip) throw new Error('no brand chip in the render step');
+      nikeChip.click();
+      await new Promise(res => setTimeout(res, 350));
+      const bigSize = [...document.querySelectorAll('[data-logo-size]')].find(b => b.dataset.val === 'large');
+      if (!bigSize) throw new Error('no logo size control in the render step');
+      bigSize.click();
+      await new Promise(res => setTimeout(res, 350));
       const before = writes.length;
       const btn = document.querySelector('[data-render]');
       if (!btn) throw new Error('no render button');
@@ -1586,6 +1670,8 @@ async function runSelfTest() {
       if (String(pay.outfit.color).toUpperCase() !== '#F5C542') throw new Error('unsaved colour did not reach the request: ' + pay.outfit.color);
       if (pay.outfit.colorName !== 'أصفر') throw new Error('colour name missing: ' + pay.outfit.colorName);
       if (pay.outfit.type !== 'shirt') throw new Error('render type must be shirt, got: ' + pay.outfit.type);
+      if (pay.logoId !== 'nike' || pay.logoSize !== 'large') throw new Error('logo fields missing from the request: ' + pay.logoId + '/' + pay.logoSize);
+      if (!pay.outfit.logoId || pay.outfit.logoSize !== 'large') throw new Error('logo fields missing from outfit');
       if (pay.script.outfit.color !== pay.outfit.color) throw new Error('script.outfit and outfit disagree');
     });
     await step('strip render script', async () => {
@@ -1773,7 +1859,7 @@ function setHookColor(n, i, color) {
 
 /* ---------- أحداث ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
@@ -1811,6 +1897,17 @@ document.addEventListener('click', e => {
   if (t.dataset.metric) { state.metric = t.dataset.metric; renderCompare(); return; }
   if (t.dataset.day) { location.hash = '#/day/' + t.dataset.day; return; }
   if (t.dataset.back) { location.hash = '#/' + t.dataset.back; return; }
+  if (t.dataset.logo !== undefined && t.dataset.logoId !== undefined) {
+    const d = state.days.find(x => x.day === Number(t.dataset.logo));
+    stage(d, 'logoId', t.dataset.logoId, LANG === 'en' ? 'Brand' : 'البراند');
+    return;
+  }
+  if (t.dataset.logoSize) {
+    const d = state.days.find(x => x.day === Number(t.dataset.logoSize));
+    stage(d, 'logoSize', t.dataset.val, LANG === 'en' ? 'Logo size' : 'حجم اللوجو', true);
+    renderDay(d.day);
+    return;
+  }
   if (t.dataset.color || t.dataset.type || t.dataset.beard) {
     const d = state.days.find(x => x.day === Number(t.dataset.color || t.dataset.type || t.dataset.beard));
     if (t.dataset.color) { stage(d,'shirtColor',t.dataset.hex,T('clothColor'),true); paintLook(d.day); }
