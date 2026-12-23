@@ -835,8 +835,8 @@ function watchRenders() {
   } catch (e) { /* realtime not available */ }
 }
 const PLAYABLE_MEDIA = {
-  'day-04': { video: 'media/day-04/v5-37763a30.mp4', poster: 'media/day-04/poster-v5-b80c5dea.png', version: 5, durationSec: 55.116, renderedAt: '2026-12-23T02:20:00+02:00' },
-  'day-05': { video: 'media/day-05/v1-21d4486d.mp4', poster: 'media/day-05/poster-v1-ebd5859f.png', version: 1, durationSec: 62.977, renderedAt: '2026-12-23T05:37:00+02:00' }
+  'day-04': { video: 'media/day-04/v5-37763a30.mp4', poster: 'media/day-04/poster-v5-b80c5dea.png', version: 5, durationSec: 55.116, renderedAt: '2026-12-23T02:20:00+02:00', outfit: { colorName: 'أصفر' } },
+  'day-05': { video: 'media/day-05/v1-21d4486d.mp4', poster: 'media/day-05/poster-v1-ebd5859f.png', version: 1, durationSec: 62.977, renderedAt: '2026-12-23T05:37:00+02:00', outfit: { colorName: 'تركواز' } }
 };
 function playableUrl(dayId, kind, url) {
   const m = PLAYABLE_MEDIA[String(dayId)];
@@ -976,6 +976,24 @@ function fmtRemain(sec) {
   const m = Math.floor(sec / 60), s2 = sec % 60;
   return (LANG === 'en' ? m + ':' + String(s2).padStart(2, '0') + ' left' : 'باقي حوالي ' + perfNum(m) + ':' + String(s2).padStart(2, '0'));
 }
+function outfitText(o) {
+  if (!o) return '';
+  const name = o.colorName || ((SHIRT_COLORS.find(c => c.hex === o.color) || {}).name) || o.color || '';
+  return [o.type || '', name].filter(Boolean).join(' · ');
+}
+function outfitLine(d, r, id, en) {
+  const ch = d.choices || {};
+  const chosen = outfitText({ type: ch.shirtType, color: ch.shirtColor });
+  const fromDoc = r && r.outfit && (r.outfit.colorName || r.outfit.color) ? r.outfit : null;
+  const rendered = fromDoc || (PLAYABLE_MEDIA[id] || {}).outfit || null;
+  const renderedText = rendered ? outfitText(rendered) : '';
+  if (renderedText && chosen && renderedText !== chosen) {
+    return (en ? 'Chosen: ' : 'المختار: ') + esc(chosen) + ' — ' + (en ? 'in the last render: ' : 'في آخر نسخة: ') + esc(renderedText);
+  }
+  if (renderedText) return (en ? 'Outfit in the last render: ' : 'اللبس في آخر نسخة: ') + esc(renderedText);
+  if (chosen) return (en ? 'Requested outfit: ' : 'اللبس المطلوب: ') + esc(chosen) + (en ? ' (not recorded in the render)' : ' (مش مسجل في آخر نسخة)');
+  return en ? 'Outfit: not set' : 'اللبس: مش محدد';
+}
 function paintRender(n) {
   const box = document.getElementById('renderPanel');
   if (!box) return;
@@ -1022,7 +1040,7 @@ function paintRender(n) {
     ${video ? `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
     ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
-    <p class="muted small">${en ? 'Requested outfit' : 'اللبس المطلوب'}: ${esc((d.choices || {}).shirtType || '—')}${(d.choices || {}).shirtColor ? ' · ' + esc(((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || (d.choices || {}).shirtColor) : ''}</p>
+    <p class="muted small">${outfitLine(d, r, id, en)}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
 }
 
