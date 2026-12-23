@@ -1,0 +1,332 @@
+[
+  {
+    "id": "nike",
+    "name": "Nike",
+    "nameAr": "نايك",
+    "file": "nike-white.png",
+    "variant": "white",
+    "aspect": 2.8055,
+    "width": 1024,
+    "height": 365
+  },
+  {
+    "id": "nike",
+    "name": "Nike",
+    "nameAr": "نايك",
+    "file": "nike-black.png",
+    "variant": "black",
+    "aspect": 2.8055,
+    "width": 1024,
+    "height": 365
+  },
+  {
+    "id": "adidas",
+    "name": "adidas",
+    "nameAr": "أديداس",
+    "file": "adidas-white.png",
+    "variant": "white",
+    "aspect": 1.4819,
+    "width": 1024,
+    "height": 691
+  },
+  {
+    "id": "adidas",
+    "name": "adidas",
+    "nameAr": "أديداس",
+    "file": "adidas-black.png",
+    "variant": "black",
+    "aspect": 1.4819,
+    "width": 1024,
+    "height": 691
+  },
+  {
+    "id": "puma",
+    "name": "Puma",
+    "nameAr": "بوما",
+    "file": "puma-white.png",
+    "variant": "white",
+    "aspect": 2.0157,
+    "width": 1024,
+    "height": 508
+  },
+  {
+    "id": "puma",
+    "name": "Puma",
+    "nameAr": "بوما",
+    "file": "puma-black.png",
+    "variant": "black",
+    "aspect": 2.0157,
+    "width": 1024,
+    "height": 508
+  },
+  {
+    "id": "reebok",
+    "name": "Reebok",
+    "nameAr": "ريبوك",
+    "file": "reebok-color.png",
+    "variant": "color",
+    "aspect": 3.5679,
+    "width": 1024,
+    "height": 287
+  },
+  {
+    "id": "reebok",
+    "name": "Reebok",
+    "nameAr": "ريبوك",
+    "file": "reebok-white.png",
+    "variant": "white",
+    "aspect": 3.5679,
+    "width": 1024,
+    "height": 287
+  },
+  {
+    "id": "reebok",
+    "name": "Reebok",
+    "nameAr": "ريبوك",
+    "file": "reebok-black.png",
+    "variant": "black",
+    "aspect": 3.5679,
+    "width": 1024,
+    "height": 287
+  },
+  {
+    "id": "under-armour",
+    "name": "Under Armour",
+    "nameAr": "أندر أرمور",
+    "file": "under-armour-white.png",
+    "variant": "white",
+    "aspect": 1.7124,
+    "width": 1024,
+    "height": 598
+  },
+  {
+    "id": "under-armour",
+    "name": "Under Armour",
+    "nameAr": "أندر أرمور",
+    "file": "under-armour-black.png",
+    "variant": "black",
+    "aspect": 1.7124,
+    "width": 1024,
+    "height": 598
+  },
+  {
+    "id": "new-balance",
+    "name": "New Balance",
+    "nameAr": "نيو بالانس",
+    "file": "new-balance-color.png",
+    "variant": "color",
+    "aspect": 1.8221,
+    "width": 1024,
+    "height": 562
+  },
+  {
+    "id": "new-balance",
+    "name": "New Balance",
+    "nameAr": "نيو بالانس",
+    "file": "new-balance-white.png",
+    "variant": "white",
+    "aspect": 1.8221,
+    "width": 1024,
+    "height": 562
+  },
+  {
+    "id": "new-balance",
+    "name": "New Balance",
+    "nameAr": "نيو بالانس",
+    "file": "new-balance-black.png",
+    "variant": "black",
+    "aspect": 1.8221,
+    "width": 1024,
+    "height": 562
+  },
+  {
+    "id": "calvin-klein",
+    "name": "Calvin Klein",
+    "nameAr": "كالفن كلاين",
+    "file": "calvin-klein-white.png",
+    "variant": "white",
+    "aspect": 5.6889,
+    "width": 1024,
+    "height": 180
+  },
+  {
+    "id": "calvin-klein",
+    "name": "Calvin Klein",
+    "nameAr": "كالفن كلاين",
+    "file": "calvin-klein-black.png",
+    "variant": "black",
+    "aspect": 5.6889,
+    "width": 1024,
+    "height": 180
+  },
+  {
+    "id": "uspa",
+    "name": "U.S. Polo Assn.",
+    "nameAr": "يو إس بولو أسن.",
+    "file": "uspa-color.png",
+    "variant": "color",
+    "aspect": 3.8788,
+    "width": 1024,
+    "height": 264
+  },
+  {
+    "id": "uspa",
+    "name": "U.S. Polo Assn.",
+    "nameAr": "يو إس بولو أسن.",
+    "file": "uspa-white.png",
+    "variant": "white",
+    "aspect": 3.8788,
+    "width": 1024,
+    "height": 264
+  },
+  {
+    "id": "uspa",
+    "name": "U.S. Polo Assn.",
+    "nameAr": "يو إس بولو أسن.",
+    "file": "uspa-black.png",
+    "variant": "black",
+    "aspect": 3.8788,
+    "width": 1024,
+    "height": 264
+  },
+  {
+    "id": "kappa",
+    "name": "Kappa",
+    "nameAr": "كابا",
+    "file": "kappa-color.png",
+    "variant": "color",
+    "aspect": 2.0645,
+    "width": 1024,
+    "height": 496
+  },
+  {
+    "id": "kappa",
+    "name": "Kappa",
+    "nameAr": "كابا",
+    "file": "kappa-white.png",
+    "variant": "white",
+    "aspect": 2.0645,
+    "width": 1024,
+    "height": 496
+  },
+  {
+    "id": "kappa",
+    "name": "Kappa",
+    "nameAr": "كابا",
+    "file": "kappa-black.png",
+    "variant": "black",
+    "aspect": 2.0645,
+    "width": 1024,
+    "height": 496
+  },
+  {
+    "id": "fila",
+    "name": "Fila",
+    "nameAr": "فيلا",
+    "file": "fila-color.png",
+    "variant": "color",
+    "aspect": 2.9425,
+    "width": 1024,
+    "height": 348
+  },
+  {
+    "id": "fila",
+    "name": "Fila",
+    "nameAr": "فيلا",
+    "file": "fila-white.png",
+    "variant": "white",
+    "aspect": 2.9425,
+    "width": 1024,
+    "height": 348
+  },
+  {
+    "id": "fila",
+    "name": "Fila",
+    "nameAr": "فيلا",
+    "file": "fila-black.png",
+    "variant": "black",
+    "aspect": 2.9425,
+    "width": 1024,
+    "height": 348
+  },
+  {
+    "id": "converse",
+    "name": "Converse",
+    "nameAr": "كونفيرس",
+    "file": "converse-white.png",
+    "variant": "white",
+    "aspect": 1.4884,
+    "width": 1024,
+    "height": 688
+  },
+  {
+    "id": "converse",
+    "name": "Converse",
+    "nameAr": "كونفيرس",
+    "file": "converse-black.png",
+    "variant": "black",
+    "aspect": 1.4884,
+    "width": 1024,
+    "height": 688
+  },
+  {
+    "id": "asics",
+    "name": "ASICS",
+    "nameAr": "أسيكس",
+    "file": "asics-color.png",
+    "variant": "color",
+    "aspect": 2.9942,
+    "width": 1024,
+    "height": 342
+  },
+  {
+    "id": "asics",
+    "name": "ASICS",
+    "nameAr": "أسيكس",
+    "file": "asics-white.png",
+    "variant": "white",
+    "aspect": 2.9942,
+    "width": 1024,
+    "height": 342
+  },
+  {
+    "id": "asics",
+    "name": "ASICS",
+    "nameAr": "أسيكس",
+    "file": "asics-black.png",
+    "variant": "black",
+    "aspect": 2.9942,
+    "width": 1024,
+    "height": 342
+  },
+  {
+    "id": "mizuno",
+    "name": "Mizuno",
+    "nameAr": "ميزونو",
+    "file": "mizuno-color.png",
+    "variant": "color",
+    "aspect": 1.8188,
+    "width": 1024,
+    "height": 563
+  },
+  {
+    "id": "mizuno",
+    "name": "Mizuno",
+    "nameAr": "ميزونو",
+    "file": "mizuno-white.png",
+    "variant": "white",
+    "aspect": 1.8188,
+    "width": 1024,
+    "height": 563
+  },
+  {
+    "id": "mizuno",
+    "name": "Mizuno",
+    "nameAr": "ميزونو",
+    "file": "mizuno-black.png",
+    "variant": "black",
+    "aspect": 1.8188,
+    "width": 1024,
+    "height": 563
+  }
+]
