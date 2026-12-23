@@ -125,11 +125,24 @@ const STATUS3 = {
   pending:   { label: 'لم يتم التأكيد',  cls: 'st-pend' }
 };
 const CLOTHES = [
-  { key: 'shirt', ar: 'قميص', en: 'Shirt', ready: true },
-  { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt', ready: false },
-  { key: 'hoodie', ar: 'هودي', en: 'Hoodie', ready: true },
-  { key: 'suit', ar: 'بدلة', en: 'Suit', ready: false }
+  { key: 'shirt', ar: 'قميص', en: 'Shirt' },
+  { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt' },
+  { key: 'hoodie', ar: 'هودي', en: 'Hoodie' },
+  { key: 'suit', ar: 'بدلة', en: 'Suit' }
 ];
+/* a garment is usable the moment its own neutral layer exists for every pose,
+   so publishing the art is all it takes - no code change, no silent fallback */
+function clothReady(key) {
+  if (key === 'shirt') return true;
+  const poses = (state.poses && state.poses.poses) || [];
+  if (!poses.length) return false;
+  return poses.every(p => !!(p && p[key] && p[key].neutral));
+}
+function clothMissing(key) {
+  const poses = (state.poses && state.poses.poses) || [];
+  if (!poses.length) return true;
+  return poses.some(p => !(p && p[key] && p[key].neutral));
+}
 const CLOTH_ALIASES = {
   'shirt': 'shirt', 'قميص': 'shirt', 'classic': 'shirt', 'كلاسيك': 'shirt',
   'suit': 'suit', 'بدلة': 'suit',
@@ -1127,7 +1140,7 @@ function normPoses(raw) {
   if (Array.isArray(raw.poses)) {
     raw.poses.forEach((p, i) => {
       const g = k => (p[k] ? { file: p[k].file || p[k], box: p[k].box || null, mask: p[k].mask || '' } : null);
-      out.poses.push({ id: Number(p.id) || i + 1, base: p.base || p.body || '', shirt: g('shirt'), hoodie: g('hoodie'), handOver: p.hand ? { file: p.hand } : null });
+      out.poses.push({ id: Number(p.id) || i + 1, base: p.base || p.body || '', shirt: g('shirt'), tshirt: g('tshirt'), hoodie: g('hoodie'), suit: g('suit'), handOver: p.hand ? { file: p.hand } : null });
     });
     return out;
   }
@@ -1143,7 +1156,7 @@ function normPoses(raw) {
       smallC: g.small_logo_centre || null,
       chestW: Number(g.chest_width_w) || null
     } : null);
-    out.poses.push({ id: Number(k) || 0, shirt: mk(p.shirt), hoodie: mk(p.hoodie) });
+    out.poses.push({ id: Number(k) || 0, shirt: mk(p.shirt), tshirt: mk(p.tshirt), hoodie: mk(p.hoodie), suit: mk(p.suit) });
   });
   out.poses.sort((a, b) => a.id - b.id);
   return out;
@@ -1168,9 +1181,8 @@ function img(url) {
 function poseById(id) { return state.poses ? (state.poses.poses || []).find(p => Number(p.id) === Number(id)) : null; }
 function garmentOf(pose, kind) {
   if (!pose) return null;
-  if (kind === 'hoodie') return pose.hoodie || null;
-  if (kind === 'shirt') return pose.shirt || null;
-  return null; /* tshirt / suit art is not published yet */
+  if (!kind) return null;
+  return pose[kind] || null;
 }
 
 /* ink rule from the manifest: black ink on light fabric, white on dark */
@@ -1346,7 +1358,7 @@ function previewOpts() {
   const val = f => (shown ? shown[f] : ch[f]);
   const wanted = String(val('shirtType') || '');
   const typeKey = clothKey(wanted);
-  const ready = typeKey ? CLOTHES.find(c => c.key === typeKey && c.ready) : null;
+  const ready = typeKey && clothReady(typeKey) ? typeKey : null;
   /* a garment whose art is missing for any pose must never be drawn as a shirt
      without saying so - paintPreview() shows the reason under the canvas */
   const artMissing = !!(typeKey && state.poses && (state.poses.poses || []).some(p => !garmentOf(p, typeKey)));
@@ -1718,8 +1730,10 @@ async function requestRender(n) {
   const ch = d.choices || {};
   const oColor = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
   const wantedType = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
-  const readyType = (CLOTHES.find(c => c.key === wantedType && c.ready) || CLOTHES.find(c => c.ready) || CLOTHES[0]).key;
-  const logoId = fieldVal(d, 'logoId', ch.logoId || d.logoId) || '';
+  const readyType = (wantedType && clothReady(wantedType)) ? wantedType : 'shirt';
+  const wearType = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) || 'shirt';
+  const suitDay = wearType === 'suit';
+  const logoId = suitDay ? '' : (fieldVal(d, 'logoId', ch.logoId || d.logoId) || '');
   const logoSize = logoId ? (fieldVal(d, 'logoSize', ch.logoSize) || 'small') : '';
   const outfit = {
     type: readyType,
@@ -1905,7 +1919,8 @@ function renderDay(n) {
   const hist = d.history || [];
   const lk = lockInfo(d);
   const DIS = lk.locked || !state.live ? ' disabled' : '';
-  const logoId = fieldVal(d, 'logoId', ch.logoId || d.logoId) || '';
+  const suitDay = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === 'suit';
+  const logoId = suitDay ? '' : (fieldVal(d, 'logoId', ch.logoId || d.logoId) || '');
   const logoSize = fieldVal(d, 'logoSize', ch.logoSize) || 'small';
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
       ${opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
@@ -1938,12 +1953,14 @@ function renderDay(n) {
       ${secHead(T('clothes'), d.day, 'outfit', { view: true, dis: DIS })}
       <div class="ctl-grid">
         <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => {
-          const on = t.ready && clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === t.key;
-          const dis = DIS || (t.ready ? '' : ' disabled');
-          const soon = t.ready ? '' : `<span class="soon-badge">${LANG === 'en' ? 'soon' : 'قريبًا'}</span>`;
-          return `<button class="seg-btn${on ? ' on' : ''}${t.ready ? '' : ' soon'}" data-type="${d.day}" data-val="${t.key}"${dis} title="${t.ready ? '' : (LANG === 'en' ? 'Not available yet' : 'مش متاح لسه')}">${LANG === 'en' ? t.en : t.ar}${soon}</button>`;
+          const ready = clothReady(t.key);
+          const on = ready && clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === t.key;
+          const dis = DIS || (ready ? '' : ' disabled');
+          const badge = ready ? '' : `<span class="soon-badge">${LANG === 'en' ? 'art pending' : 'ناقص أرت'}</span>`;
+          const why = ready ? '' : (LANG === 'en' ? 'The ' + t.en + ' art is not published yet' : 'أرت ' + t.ar + ' لسه مش منشور');
+          return `<button class="seg-btn${on ? ' on' : ''}${ready ? '' : ' soon'}" data-type="${d.day}" data-val="${t.key}"${dis} title="${why}">${LANG === 'en' ? t.en : t.ar}${badge}</button>`;
         }).join('')}</div></div>
-        <div class="ctl ctl-wide"><label>${LANG === 'en' ? 'Brand' : 'البراند'}</label>
+        ${suitDay ? '' : `<div class="ctl ctl-wide"><label>${LANG === 'en' ? 'Brand' : 'البراند'}</label>
           <div class="logo-row">
             <button type="button" class="logo-chip${logoId ? '' : ' on'}" data-logo="${d.day}" data-logo-id=""${DIS}>${LANG === 'en' ? 'No brand' : 'بدون براند'}</button>
             ${state.logos.map(l => `<button type="button" class="logo-chip${logoId === l.id ? ' on' : ''}" data-logo="${d.day}" data-logo-id="${esc(l.id)}" title="${esc(l.name)}"${DIS}>
@@ -1952,7 +1969,7 @@ function renderDay(n) {
             </button>`).join('')}
           </div>
           ${state.logos.length ? '' : `<div class="muted small">${LANG === 'en' ? 'Logos did not load' : 'اللوجوهات ماوصلتش'}</div>`}
-        </div>
+        </div>`}
         ${logoId ? `<div class="ctl"><label>${LANG === 'en' ? 'Logo size' : 'حجم اللوجو'}</label><div class="seg">
           ${LOGO_SIZES.map(z => `<button type="button" class="seg-btn${logoSize === z.key ? ' on' : ''}" data-logo-size="${d.day}" data-val="${z.key}"${DIS}>${LANG === 'en' ? z.en : z.ar}</button>`).join('')}
         </div></div>` : ''}
