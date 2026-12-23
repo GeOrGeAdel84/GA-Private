@@ -172,13 +172,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-40 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-41 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-40';
-  } catch (e) { return 'perf-40'; }
+    return v || 'perf-41';
+  } catch (e) { return 'perf-41'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -899,6 +899,9 @@ function normPoses(raw) {
 
 function img(url) {
   if (!url) return null;
+  /* the art files keep their names when the render ships a new mask, so the release tag
+     is what makes a browser load the fresh copy instead of its cached one */
+  if ((url.indexOf(POSE_DIR) === 0 || url.indexOf(LOGO_DIR) === 0) && url.indexOf('?v=') < 0) url += '?v=' + APP_VERSION;
   const hit = state.imgCache[url];
   if (hit) return hit.done ? hit.el : null;
   const el = new Image();
