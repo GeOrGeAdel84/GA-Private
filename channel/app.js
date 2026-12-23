@@ -184,13 +184,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-51 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-52 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-51';
-  } catch (e) { return 'perf-51'; }
+    return v || 'perf-52';
+  } catch (e) { return 'perf-52'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -1652,7 +1652,7 @@ function renderDay(n) {
       ${d.publishedTimes ? `<p class="muted small">${PLATFORMS.filter(p=>d.publishedTimes[p.key]).map(p=>{const t=Date.parse(d.publishedTimes[p.key]);return `${pLabel(p)}: ${Number.isFinite(t)?formatCairoClock(t):esc(d.publishedTimes[p.key])}`;}).join(' · ')}</p>` : ''}</div>
       <span class="status3 ${st.cls}">${d.status==='script_only' ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
     <div class="glass col" style="margin-top:12px" id="firstScreenBlock">
-      <h4>${LANG === 'en' ? 'First screen' : 'أول سكرين'}</h4>
+      ${secHead(LANG === 'en' ? 'First screen' : 'أول سكرين', d.day, 'first', { view: true, dis: DIS })}
       <div class="day-cols" style="margin-top:8px">
         <div class="col">
           ${field(T('title'), 'title', fieldVal(d, 'title', d.title))}
@@ -1667,7 +1667,7 @@ function renderDay(n) {
       </div>
     </div>
     <div class="glass col" style="margin-top:12px" id="outfitBlock">
-      <h4>${T('clothes')}</h4>
+      ${secHead(T('clothes'), d.day, 'outfit', { view: true, dis: DIS })}
       <div class="ctl-grid">
         <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => {
           const on = t.ready && clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === t.key;
@@ -1702,7 +1702,7 @@ function renderDay(n) {
       ${previewHtml(d)}
     </div>
     <div class="glass col" style="margin-top:12px" id="scriptBlock">
-      <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
+      ${secHead(T('script') + ' ' + (lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`), d.day, 'script', { dis: DIS })}
       ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
       ${field(T('problem'), 'problem', fieldVal(d, 'problem', d.problem || ''), { area: true, rows: 2 })}
       ${field(T('steps'), 'steps', (fieldVal(d, 'steps', d.steps) || []).join('\n'), { area: true, rows: 4 })}
@@ -1712,7 +1712,7 @@ function renderDay(n) {
       ${field(T('cta'), 'cta', fieldVal(d, 'cta', d.cta || ''))}
     </div>
     <div class="glass col" style="margin-top:12px" id="videoBlock">
-      <h4>${T('video')}</h4>
+      ${secHead(T('video'), d.day, 'video', { publish: true, dis: DIS })}
       ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}${d.duration_estimated===true ? ` · ${LANG === 'en' ? 'estimated' : 'تقديري'}` : ''}</p>` : ''}
       ${videoBlock(d)}
       ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
@@ -1903,10 +1903,61 @@ function dropDraftField(n, field) {
   if (state.drafts[key]) { delete state.drafts[key][field]; if (!Object.keys(state.drafts[key]).length) delete state.drafts[key]; }
   renderDay(n); renderPlan();
 }
-async function saveDraft(n) {
-  const key = 'd' + n; const draft = state.drafts[key];
+/* which draft fields belong to which block on the day page, so a section's
+   save button commits only its own edits */
+const SECTION_FIELDS = {
+  first: ['title', 'hook', 'hookWords', 'imageUrl'],
+  outfit: ['shirtType', 'shirtColor', 'logoId', 'logoSize', 'beard'],
+  script: ['problem', 'steps', 'narration', 'cta', 'ctaLine1', 'ctaLine2'],
+  video: ['videoUrl', 'scheduledAt', 'publishTime']
+};
+function sectionDrafts(n, sec) {
+  const draft = draftOf(n); const keys = SECTION_FIELDS[sec] || [];
+  return Object.keys(draft).filter(k => keys.indexOf(k) >= 0);
+}
+function secHead(title, n, sec, opts) {
+  const en = LANG === 'en';
+  const dis = !!(opts && opts.dis) || !state.live;
+  const cnt = sectionDrafts(n, sec).length;
+  const saveBtn = `<button type="button" class="btn btn-ghost" style="padding:6px 14px;font-size:13px" data-sec-save="${n}" data-sec="${sec}"${dis || !cnt ? ' disabled' : ''}>${en ? 'Save' : 'حفظ'}${cnt ? ' (' + perfNum(cnt) + ')' : ''}</button>`;
+  const viewBtn = opts && opts.view ? `<button type="button" class="btn btn-ghost" style="padding:6px 14px;font-size:13px" data-sec-view="${n}" data-sec="${sec}">${en ? 'View' : 'عرض'}</button>` : '';
+  const pubBtn = opts && opts.publish ? `<button type="button" class="btn btn-solid" style="padding:6px 14px;font-size:13px" data-pub="${n}"${dis ? ' disabled' : ''}>${en ? 'Publish' : 'نشر'}</button>` : '';
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><h4 style="margin:0">${title}</h4><div style="display:flex;gap:8px">${viewBtn}${saveBtn}${pubBtn}</div></div>`;
+}
+/* عرض: show this section's visual on its own, full size - the poster for the
+   first screen, the outfit render for the clothes block. Nothing is written. */
+function openSectionView(n, sec) {
+  const d = state.days.find(x => x.day === n); if (!d) return;
+  let box = document.getElementById('secView');
+  if (!box) {
+    box = document.createElement('div'); box.id = 'secView';
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(5,8,14,.88);z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out';
+    box.addEventListener('click', () => box.remove());
+    document.body.appendChild(box);
+  }
+  box.innerHTML = '';
+  if (sec === 'first') {
+    const src = posterFor(d);
+    if (!src) { box.innerHTML = '<div class="glass" style="padding:18px">' + (LANG === 'en' ? 'No poster yet' : 'مفيش بوستر لسه') + '</div>'; return; }
+    const im = new Image(); im.src = src;
+    im.style.cssText = 'max-height:92vh;max-width:92vw;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6)';
+    box.appendChild(im);
+  } else {
+    const m = state.poses; if (!m) return;
+    const cv = document.createElement('canvas');
+    cv.width = m.canvas.width; cv.height = m.canvas.height;
+    cv.style.cssText = 'max-height:92vh;max-width:92vw;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6)';
+    const pose = poseById(state.poseId) || (m.poses || [])[0];
+    if (pose) drawPose(cv.getContext('2d'), cv, pose, previewOpts(), m);
+    box.appendChild(cv);
+  }
+}
+async function saveDraft(n, onlyFields) {
+  const key = 'd' + n; const full = state.drafts[key];
   const d = state.days.find(x => x.day === n);
-  if (!d || !draft || !Object.keys(draft).length) return;
+  if (!d || !full || !Object.keys(full).length) return;
+  const draft = onlyFields ? Object.fromEntries(Object.entries(full).filter(([k]) => onlyFields.indexOf(k) >= 0)) : full;
+  if (!Object.keys(draft).length) return;
   const en = LANG === 'en';
   try {
     const next = await state.db.runTransaction(async tx => {
@@ -1934,7 +1985,13 @@ async function saveDraft(n) {
       tx.update(ref, changes);
       return { ...old, ...changes };
     });
-    delete state.drafts[key];
+    if (onlyFields) {
+      const rest = state.drafts[key] || {};
+      onlyFields.forEach(f => { delete rest[f]; });
+      if (!Object.keys(rest).length) delete state.drafts[key]; else state.drafts[key] = rest;
+    } else {
+      delete state.drafts[key];
+    }
     Object.assign(d, next);
     renderPlan(); renderDay(n);
     toast(en ? 'Saved' : 'تم الحفظ');
@@ -2309,8 +2366,8 @@ function setHookColor(n, i, color) {
 }
 
 /* ---------- أحداث ---------- */
-document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
@@ -2381,10 +2438,14 @@ document.addEventListener('click', e => {
     stage(d, 'status', v === 'published' ? 'published' : (v === 'approved' ? 'approved' : (d?.status==='script_only' ? 'script_only' : 'draft')), LANG === 'en' ? 'Status' : 'الحالة');
     return;
   }
+  if (t.dataset.secSave) { saveDraft(Number(t.dataset.secSave), SECTION_FIELDS[t.dataset.sec] || null); return; }
+  if (t.dataset.secView) { openSectionView(Number(t.dataset.secView), t.dataset.sec); return; }
   if (t.dataset.gen || t.dataset.pub) {
     const n = Number(t.dataset.gen || t.dataset.pub);
     const d = state.days.find(x => x.day === n);
     if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+    /* publish and generate send what is saved, so pending edits go in first */
+    if (draftCount(n)) { await saveDraft(n); }
     const type = t.dataset.gen ? 'generate' : 'publish';
     const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook, hookWords: hookWords(d),
       look: { shirtType: (d.choices || {}).shirtType, shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false },
