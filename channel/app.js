@@ -797,6 +797,24 @@ async function logFetchRemote() {
     return out;
   } catch (e) { return null; }
 }
+async function clearLog() {
+  const en = LANG === 'en';
+  let remote = 0, remoteErr = '';
+  if (state.live && state.db) {
+    try {
+      const snap = await state.db.collection('logs').limit(500).get();
+      const batch = state.db.batch();
+      let n = 0;
+      snap.forEach(doc => { batch.delete(doc.ref); n += 1; });
+      if (n) { await batch.commit(); remote = n; }
+    } catch (e) { remoteErr = String((e && e.message) || e); }
+  }
+  logWrite([]);
+  logPush('info', en ? 'Log cleared' : 'السجل اتمسح',
+    (en ? remote + ' rows deleted from the database' : 'اتمسح ' + remote + ' سطر من قاعدة البيانات') +
+    (remoteErr ? (en ? ' — older rows are still in the database: ' : ' — القديم في قاعدة البيانات لسه موجود: ') + remoteErr : ''));
+  renderLog();
+}
 async function renderLog() {
   const box = $('#logMain'); if (!box) return;
   const en = LANG === 'en';
@@ -809,6 +827,7 @@ async function renderLog() {
     rows.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
   }
   const filter = state.logFilter || 'all';
+  const logClearAsk = !!(state.logClearAsk && Date.now() - state.logClearAsk < 6000);
   const isErr = r => r.level === 'error' || r.level === 'fail';
   const shown = rows.filter(r => filter === 'errors' ? isErr(r) : filter === 'press' ? r.level === 'press' : true);
   const chip = (k, label, n) => '<button type="button" class="btn ' + (filter === k ? 'btn-gold' : 'btn-ghost') + '" data-logf="' + k + '" style="padding:4px 12px;font-size:12px">' + label + ' (' + n + ')</button>';
@@ -829,6 +848,7 @@ async function renderLog() {
           chip('press', en ? 'Presses' : 'ضغطات', rows.filter(r => r.level === 'press').length) +
           '<button type="button" class="btn btn-ghost" data-logrefresh="1" style="padding:4px 12px;font-size:12px">' + (en ? 'Refresh' : 'تحديث') + '</button>' +
           '<button type="button" class="btn btn-ghost" data-logcopy="1" style="padding:4px 12px;font-size:12px">' + (en ? 'Copy' : 'انسخ') + '</button>' +
+          '<button type="button" class="btn ' + (logClearAsk ? 'btn-solid' : 'btn-ghost') + '" data-logclear="1" style="padding:4px 12px;font-size:12px">' + (logClearAsk ? (en ? 'Tap again to clear' : 'دوس تاني للمسح') : (en ? 'Clear log' : 'امسح السجل')) + '</button>' +
         '</div>' +
       '</div>' +
       '<p class="muted small" style="margin:8px 0">' + (en ? 'Every press, every edit, and why an edit did not apply.' : 'كل ضغطة، وكل تعديل، وليه التعديل ما اتطبقش.') + '</p>' +
@@ -836,6 +856,11 @@ async function renderLog() {
     '</div>';
   box.querySelectorAll('[data-logf]').forEach(b => b.addEventListener('click', () => { state.logFilter = b.dataset.logf; renderLog(); }));
   const rf = box.querySelector('[data-logrefresh]'); if (rf) rf.addEventListener('click', () => renderLog());
+  const lc = box.querySelector('[data-logclear]'); if (lc) lc.addEventListener('click', async () => {
+    if (!(state.logClearAsk && Date.now() - state.logClearAsk < 6000)) { state.logClearAsk = Date.now(); renderLog(); return; }
+    state.logClearAsk = 0;
+    await clearLog();
+  });
   const cp = box.querySelector('[data-logcopy]'); if (cp) cp.addEventListener('click', () => {
     const txt = rows.map(r => r.ts + ' | ' + r.level + ' | ' + r.action + ' | ' + (r.message || '')).join('\n');
     navigator.clipboard.writeText(txt).then(() => toast(en ? 'Copied' : 'اتنسخ'), () => toast(T('copyFail')));
@@ -1545,12 +1570,29 @@ async function loadRenderBus(force) {
     return false;
   }
 }
-function loadRenderSheet() {
+let sheetPromise = null, sheetAt = 0, sheetFails = 0, sheetStopped = false;
+function loadRenderSheet(force) {
   if (!RENDER_SHEET_ID) return Promise.resolve(false);
-  return new Promise(resolve => {
+  const now = Date.now();
+  if (!force) {
+    if (sheetStopped) return Promise.resolve(false);
+    if (sheetPromise && now - sheetAt < 30000) return sheetPromise;
+    if (sheetFails && now - sheetAt < Math.min(300000, 60000 * sheetFails)) return Promise.resolve(false);
+  }
+  sheetAt = now;
+  sheetPromise = new Promise(resolve => {
     let done = false;
     const el = document.createElement('script');
-    const finish = ok => { if (done) return; done = true; try { el.remove(); } catch (e) {} resolve(ok); };
+    const finish = ok => {
+      if (done) return; done = true;
+      try { el.remove(); } catch (e) {}
+      if (ok) sheetFails = 0;
+      else {
+        sheetFails += 1;
+        if (sheetFails >= 3 && !sheetStopped) { sheetStopped = true; logPush('error', 'شيت الحالة', 'مش راضي يقرا بعد ٣ محاولات — وقفت المحاولة لحد ما الصفحة تتفتح تاني'); }
+      }
+      resolve(ok);
+    };
     const parse = payload => {
       try {
         const cols = (payload.table.cols || []).map(c => c.label || c.id || '');
@@ -1572,6 +1614,7 @@ function loadRenderSheet() {
     document.head.appendChild(el);
     setTimeout(() => finish(false), 8000);
   });
+  return sheetPromise;
 }
 const NOTIFY_KEY = 'ga-notified-renders';
 function notifiedSet() { try { return new Set(JSON.parse(localStorage.getItem(NOTIFY_KEY) || '[]')); } catch (e) { return new Set(); } }
@@ -1631,9 +1674,9 @@ function checkRenderNotifications() {
     iosHintOnce();
   });
 }
-function refreshRenderState() {
+function refreshRenderState(force) {
   const m = (location.hash || '').match(/^#\/day\/(\d+)/);
-  return Promise.all([loadRenderBus(), loadRenderSheet()]).then(() => {
+  return Promise.all([loadRenderBus(), loadRenderSheet(force)]).then(() => {
     if (m) paintRender(Number(m[1]));
     checkRenderNotifications();
   });
@@ -1707,6 +1750,7 @@ async function requestRender(n) {
     paintRender(n);
     toast(LANG === 'en' ? 'Request sent — rendering' : 'الطلب اتبعت — بنجهّز الفيديو');
     logPush('ok', 'طلب رندر', 'v' + version + ' اتبعت', { dayId: id });
+    refreshRenderState(true);
   } catch (e) {
     appLog('error', 'render-request', String((e && e.message) || e), { stack: e && e.stack });
     logPush('fail', 'طلب رندر', 'ما اتبعتش: ' + String((e && e.message) || e), { dayId: id });
