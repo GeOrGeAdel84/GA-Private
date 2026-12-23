@@ -127,7 +127,7 @@ const STATUS3 = {
 const CLOTHES = [
   { key: 'shirt', ar: 'قميص', en: 'Shirt', ready: true },
   { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt', ready: false },
-  { key: 'hoodie', ar: 'هودي', en: 'Hoodie', ready: false },
+  { key: 'hoodie', ar: 'هودي', en: 'Hoodie', ready: true },
   { key: 'suit', ar: 'بدلة', en: 'Suit', ready: false }
 ];
 const CLOTH_ALIASES = {
@@ -1600,7 +1600,8 @@ async function runSelfTest() {
       const vals = btns.map(b => b.dataset.val);
       if (vals.join(',') !== 'shirt,tshirt,hoodie,suit') throw new Error('types: ' + vals.join(','));
       const soon = btns.filter(b => b.disabled && b.querySelector('.soon-badge'));
-      if (soon.length !== 3) throw new Error('tshirt/hoodie/suit must be marked soon and disabled');
+      if (soon.length !== 2) throw new Error('tshirt/suit must be marked soon and disabled');
+      if (!btns.find(b => b.dataset.val === 'hoodie' && !b.disabled)) throw new Error('hoodie must be selectable');
       if (!btns.find(b => b.dataset.val === 'shirt' && !b.disabled)) throw new Error('shirt must stay selectable');
       const on = btns.filter(b => b.classList.contains('on')).map(b => b.dataset.val);
       if (on.join(',') !== 'shirt') throw new Error('legacy classic did not map to shirt: ' + on.join(','));
@@ -1747,6 +1748,34 @@ async function runSelfTest() {
       const p = document.querySelector('.rposter img');
       if (!p || (p.getAttribute('src') || '') !== (PLAYABLE_MEDIA['day-04'] || {}).poster) throw new Error('poster not using the repo file');
       delete state.renders['day-04'];
+    });
+    await step('hoodie request carries colour and logo', async () => {
+      const d4h = state.days.find(x => x.day === 4);
+      if (!d4h) throw new Error('no day 4');
+      d4h.status = 'script_only'; d4h.scheduledAt = null;
+      state.drafts['d4'] = {
+        shirtType: { value: 'hoodie', label: 'نوع اللبس', choice: true },
+        shirtColor: { value: '#2E9E9B', label: 'لون اللبس', choice: true },
+        logoId: { value: 'adidas', label: 'البراند', choice: true },
+        logoSize: { value: 'large', label: 'حجم اللوجو', choice: true }
+      };
+      location.hash = '#/plan';
+      await new Promise(res => setTimeout(res, 200));
+      location.hash = '#/day/4';
+      await new Promise(res => setTimeout(res, 450));
+      renderDay(4);
+      const saved = state.db;
+      const got = [];
+      state.db = { collection: () => ({ doc: () => ({ set: async p => { got.push(p); } }) }), doc: () => ({ update: async () => {} }) };
+      try {
+        await requestRender(4);
+      } finally { state.db = saved; }
+      const pay = got.find(p => p && p.dayId === 'day-04');
+      if (!pay) throw new Error('no request written');
+      if (pay.outfit.type !== 'hoodie') throw new Error('hoodie type not sent: ' + pay.outfit.type);
+      if (String(pay.outfit.color).toUpperCase() !== '#2E9E9B') throw new Error('colour not sent with the hoodie');
+      if (pay.logoId !== 'adidas' || pay.logoSize !== 'large') throw new Error('logo not sent with the hoodie');
+      if (!pay.script.outfit || pay.script.outfit.type !== 'hoodie') throw new Error('script.outfit missing the hoodie');
     });
     await step('tabs + language + theme', async () => {
       for (const t of document.querySelectorAll('.tab')) { t.click(); await new Promise(res => setTimeout(res, 200)); }
