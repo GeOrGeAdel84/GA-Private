@@ -190,6 +190,10 @@ body.light .rbar{background:#e6ebf3}
 @keyframes rind{0%{background-position:0 0}100%{background-position:200% 0}}
 .admin-tools summary{cursor:pointer;font-size:12px;font-weight:800;color:var(--muted);padding:4px 0}
 .admin-tools[open] summary{color:var(--gold)}
+.day-actions{position:sticky;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin:14px 0 6px;padding:10px;border-radius:14px;background:rgba(6,13,31,.92);border:1px solid var(--line);backdrop-filter:blur(6px);z-index:5}
+.day-actions .btn{flex:1 1 auto;justify-content:center}
+@media(max-width:640px){.day-actions{position:sticky;bottom:6px}.day-actions .btn{flex:1 1 100%}}
+body.light .day-actions{background:rgba(255,255,255,.94)}
 .status3{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid;align-self:flex-start}
 .st-pub{color:#7ff0c4;border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.14)}
 .st-app{color:#f8d262;border-color:rgba(245,197,66,.5);background:rgba(245,197,66,.12)}

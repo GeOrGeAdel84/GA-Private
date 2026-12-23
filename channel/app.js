@@ -564,7 +564,9 @@ function renderDetail() {
       <div class="perf-trend-controls"><div class="perf-controls"><span class="perf-field"><span>${P('platforms')}</span><span class="perf-pl-note">${PLATFORMS.map(p=>pIcon(p,15)).join(' ')}</span></span></div><div class="perf-mobile-sort"><label class="perf-field"><span>${P('metricSort')}</span><select id="perfSortMobile">${[['newest','sortNewest'],['views','sortViews'],['likes','sortLikes'],['comments','sortComments'],['shares','sortShares'],['delta','sortDelta'],['title','sortTitle']].map(([k,v])=>`<option value="${k}" ${perf.sort===k?'selected':''}>${P(v)}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfSortDirection"></button></div></div>
       <div id="perfResults"></div><div class="perf-pager"><span id="perfPageInfo" class="muted small" aria-live="polite"></span><div class="perf-controls"><label class="perf-field perf-page-size"><select id="perfPageSize" aria-label="${P('inPage')}">${[10,20,50].map(n=>`<option value="${n}" ${n===perf.size?'selected':''}>${perfNum(n)} ${P('inPage')}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfPrev">${P('prev')}</button><button type="button" class="perf-chip" id="perfNext">${P('next')}</button></div></div>
       <p class="perf-note">${P('unknown')} ${P('commonInterval')}</p>
-    </section><details class="glass perf-panel admin-tools"><summary>${LANG === 'en' ? 'Admin tools (not needed for normal use)' : 'أدوات إدارية (مش محتاجها في الاستخدام العادي)'}</summary>${readingPanelHtml()}</details><div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
+    </section><details class="glass perf-panel admin-tools"><summary>${LANG === 'en' ? 'Admin tools (not needed for normal use)' : 'أدوات إدارية (مش محتاجها في الاستخدام العادي)'}</summary>
+      <div class="authrow" style="margin:8px 0 12px"><button type="button" class="btn btn-solid" data-selftest>${LANG === 'en' ? 'Run UI self test' : 'تشغيل اختبار الواجهة'}</button><span class="muted small">${LANG === 'en' ? 'Opens every screen and clicks every button with a mocked database' : 'بيفتح كل الشاشات ويدوس كل زرار مع قاعدة وهمية، وما بيغيّرش بيانات حقيقية'}</span></div>
+      ${readingPanelHtml()}</details><div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
   if(available.length)drawChart('perfChart',labels,available.map(({p,values})=>({label:pLabel(p),data:values,borderColor:p.color,backgroundColor:p.color+'20',pointRadius:chartReads.length>18?1.5:3.5,pointHoverRadius:5,borderWidth:2.5,tension:0,spanGaps:false,fill:available.length===1})),{performance:true,titles:chartReads.map(s=>perfLabel(s,true))});
   renderPerfTable();
 }
@@ -906,7 +908,8 @@ async function requestRender(n) {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
     requestedAt: firebase.firestore.FieldValue.serverTimestamp(), startedAt: null, finishedAt: null, error: null,
     videoUrl: null, posterUrl: null, durationSec: null, renderedAt: null,
-    script: { title: d.title, hook: hookText(d), hookWords: hookWords(d), narration: d.narration || '', cta: d.cta || '', ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '' }
+    script: { title: d.title, hook: hookText(d), hookWords: hookWords(d), narration: d.narration || '', cta: d.cta || '', ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '', outfit: { type: (d.choices || {}).shirtType || '', color: (d.choices || {}).shirtColor || '', colorName: ((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || '' } },
+    outfit: { type: (d.choices || {}).shirtType || '', color: (d.choices || {}).shirtColor || '', colorName: ((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || '' }
   };
   try {
     await state.db.collection('renders').doc(id).set(payload);
@@ -975,7 +978,8 @@ function paintRender(n) {
     ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}"></div>` : ''}
     ${video ? `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
-    <div class="dactions"><button class="btn btn-gold" type="button" data-render="${n}"${locked ? ' disabled' : ''}>${label}</button>${running ? `<span class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</span>` : ''}</div>
+    ${running ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
+    <p class="muted small">${en ? 'Requested outfit' : 'اللبس المطلوب'}: ${esc((d.choices || {}).shirtType || '—')}${(d.choices || {}).shirtColor ? ' · ' + esc(((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || (d.choices || {}).shirtColor) : ''}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
 }
 
@@ -1010,7 +1014,7 @@ function renderDay(n) {
   box.innerHTML = `
     <button class="btn btn-ghost" data-back="plan">${T('backPlan')}</button>
     ${lockBanner(d, lk)}
-    ${state.live && !lk.locked ? `<div class="draftbar ${draftCount(d.day) ? 'on' : ''}"><span>${draftCount(d.day) ? (LANG === 'en' ? perfNum(draftCount(d.day)) + ' unsaved changes' : perfNum(draftCount(d.day)) + ' تعديلات لم تُحفظ') : (LANG === 'en' ? 'No unsaved changes' : 'مفيش تغييرات غير محفوظة')}</span><button type="button" class="btn btn-gold" data-review="${d.day}"${draftCount(d.day) ? '' : ' disabled'}>${LANG === 'en' ? 'Review & save' : 'مراجعة وحفظ'}</button></div>` : ''}
+    ${state.live && !lk.locked ? `<div class="draftbar ${draftCount(d.day) ? 'on' : ''}"><span>${draftCount(d.day) ? (LANG === 'en' ? perfNum(draftCount(d.day)) + ' unsaved changes' : perfNum(draftCount(d.day)) + ' تعديلات لم تُحفظ') : (LANG === 'en' ? 'No unsaved changes' : 'مفيش تغييرات غير محفوظة')}</span><span class="muted small">${LANG === 'en' ? 'Actions are at the bottom of the page' : 'الأزرار في آخر الصفحة'}</span></div>` : ''}
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
       ${d.publishedTimes ? `<p class="muted small">${PLATFORMS.filter(p=>d.publishedTimes[p.key]).map(p=>{const t=Date.parse(d.publishedTimes[p.key]);return `${pLabel(p)}: ${Number.isFinite(t)?formatCairoClock(t):esc(d.publishedTimes[p.key])}`;}).join(' · ')}</p>` : ''}</div>
@@ -1062,9 +1066,7 @@ function renderDay(n) {
         <div class="ctl"><label>${T('status')}</label><div class="seg">
           ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3({ ...d, status: fieldVal(d, 'status', d.status) }) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}"${DIS}>${statusLabel(k)}</button>`).join('')}</div></div>
       </div>
-      ${lk.locked ? '' : !state.live ? '' : `<div class="dactions">
-        <button class="btn btn-solid" data-pub="${d.day}">${T('pub')}</button>
-      </div>`}
+
     </div>
     ${releasePanelHtml(d)}
     <div class="glass col" style="margin-top:12px">
@@ -1073,7 +1075,12 @@ function renderDay(n) {
         <div class="hist-field">${esc(h.field)}</div>
         <div class="hist-vals"><span class="old">${esc(h.from || '—')}</span><span class="arrow">←</span><span class="new">${esc(h.to || '—')}</span></div>
         <div class="hist-time">${esc(timeLabel(h.at))}</div></div>`).join('')}</div>` : '<div class="na">'+T('noHistory')+'</div>'}
-    </div>`;
+    </div>
+    ${state.live && !lk.locked ? `<div class="day-actions">
+      <button type="button" class="btn btn-gold" data-render="${d.day}">${(d.videoUrl || (currentRender(d.day) || {}).videoUrl) ? (LANG === 'en' ? 'Render again' : 'جهّز تاني') : (LANG === 'en' ? 'Render the video' : 'جهّز الفيديو')}</button>
+      <button type="button" class="btn btn-solid" data-review="${d.day}" data-save-all${draftCount(d.day) ? '' : ' disabled'}>${LANG === 'en' ? 'Review & save' : 'مراجعة وحفظ'}${draftCount(d.day) ? ' (' + perfNum(draftCount(d.day)) + ')' : ''}</button>
+      <button type="button" class="btn btn-ghost" data-pub="${d.day}">${T('pub')}</button>
+    </div>` : ''}`;
   paintRender(n);
 }
 
@@ -1197,7 +1204,19 @@ function describeChange(field, before, after, entry) {
   const cut = t => t.length > 90 ? t.slice(0, 90) + '…' : t;
   return { label, from: cut(fmt(before)), to: cut(fmt(after)) };
 }
-function stage(d, field, value, label, choice = false) {
+function paintDraftBar(n) {
+  const bar = document.querySelector('.draftbar');
+  if (!bar) return;
+  const c = draftCount(n);
+  bar.classList.toggle('on', c > 0);
+  const label = bar.querySelector('span');
+  if (label) label.textContent = c ? (LANG === 'en' ? perfNum(c) + ' unsaved changes' : perfNum(c) + ' تعديلات لم تُحفظ') : (LANG === 'en' ? 'No unsaved changes' : 'مفيش تغييرات غير محفوظة');
+  const btn = bar.querySelector('[data-review]');
+  if (btn) btn.disabled = !c;
+  const saveBtn = document.querySelector('[data-save-all]');
+  if (saveBtn) saveBtn.disabled = !c;
+}
+function stage(d, field, value, label, choice = false, light = false) {
   if (!d) return;
   if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
   const key = 'd' + d.day;
@@ -1206,6 +1225,7 @@ function stage(d, field, value, label, choice = false) {
   if (JSON.stringify(value ?? null) === JSON.stringify(saved ?? null)) delete draft[field];
   else draft[field] = { value, label: label || field, choice };
   if (!Object.keys(draft).length) delete state.drafts[key];
+  if (light) { paintDraftBar(d.day); return; }
   renderDay(d.day); renderPlan();
 }
 function dropDraftField(n, field) {
@@ -1253,6 +1273,109 @@ async function saveDraft(n) {
     toast(e.message === 'locked' ? T('lockToast') : (en ? 'Not saved. Try again.' : 'التعديل ما اتحفظش. جرّب تاني.'));
   }
 }
+async function runSelfTest() {
+  const en = LANG === 'en';
+  const results = [];
+  const step = async (name, fn) => { try { await fn(); results.push({ name, pass: true }); } catch (e) { results.push({ name, pass: false, err: String((e && e.message) || e) }); appLog('error', 'selftest:' + name, String((e && e.message) || e), { stack: e && e.stack }); } };
+  const savedDb = state.db;
+  const writes = [];
+  state.db = {
+    collection: () => ({
+      add: async d => { writes.push(d); return { id: 'mock' }; },
+      doc: () => ({ set: async d => { writes.push(d); }, get: async () => ({ exists: false, data: () => ({}) }), onSnapshot: () => () => {} })
+    }),
+    doc: () => ({ update: async ch => { writes.push(ch); } }),
+    runTransaction: async fn => fn({ get: async () => ({ data: () => JSON.parse(JSON.stringify(state.days.find(x => x.day === 4) || {})) }), update: (ref, ch) => { writes.push(ch); } })
+  };
+  try {
+    for (const r of ['#/plan', '#/detail', '#/compare', '#/day/4']) {
+      await step('screen ' + r, async () => {
+        location.hash = r;
+        await new Promise(res => setTimeout(res, 500));
+        if (document.body.innerText.trim().length < 40) throw new Error('empty screen');
+      });
+    }
+    const clickAll = async (route, selector, label) => {
+      location.hash = route;
+      await new Promise(res => setTimeout(res, 500));
+      const els = [...document.querySelectorAll(selector)];
+      if (!els.length) throw new Error('no ' + label);
+      for (const el of els) {
+        el.click();
+        await new Promise(res => setTimeout(res, 60));
+        const modal = document.getElementById('draftModal');
+        if (modal && !modal.hidden) modal.hidden = true;
+        if (document.body.innerText.trim().length < 40) throw new Error('screen broke after ' + label);
+      }
+      return els.length;
+    };
+    await step('period chips', () => clickAll('#/compare', '[data-period]', 'period chips'));
+    await step('platform chips', () => clickAll('#/compare', '[data-pfilter]', 'platform chips'));
+    await step('metric chips', () => clickAll('#/compare', '[data-metric]', 'metric chips'));
+    await step('perf period chips', () => clickAll('#/detail', '[data-perf-period]', 'perf chips'));
+    await step('plan status filters', () => clickAll('#/plan', '[data-sf]', 'status filters'));
+    await step('day colour swatches', () => clickAll('#/day/4', '[data-color]', 'colour swatches'));
+    await step('day outfit type', () => clickAll('#/day/4', '[data-type]', 'outfit buttons'));
+    await step('day beard', () => clickAll('#/day/4', '[data-beard]', 'beard buttons'));
+    await step('day status', () => clickAll('#/day/4', '[data-status3]', 'status buttons'));
+    await step('hook words', () => clickAll('#/day/4', '.hw-btn', 'hook words'));
+    await step('schedule quick buttons', () => clickAll('#/day/4', '[data-sched-quick]', 'schedule buttons'));
+    await step('review + save', async () => {
+      location.hash = '#/day/4';
+      await new Promise(res => setTimeout(res, 500));
+      const d4 = state.days.find(x => x.day === 4);
+      stage(d4, 'title', (d4.title || '') + ' · test', 'العنوان');
+      await new Promise(res => setTimeout(res, 200));
+      const rev = document.querySelector('[data-review]');
+      if (!rev) throw new Error('no review button');
+      rev.click();
+      await new Promise(res => setTimeout(res, 250));
+      const box = document.getElementById('draftModal');
+      if (!box || box.hidden) throw new Error('review did not open');
+      if (!box.querySelectorAll('.drow').length) throw new Error('no change rows');
+      const save = box.querySelector('[data-draft-save]');
+      if (!save) throw new Error('no save button');
+      save.click();
+      await new Promise(res => setTimeout(res, 400));
+      if (draftCount(4)) throw new Error('draft not cleared after save');
+      if (!writes.length) throw new Error('no write attempted');
+    });
+    await step('render request', async () => {
+      state.drafts['d4'] = {};
+      const d4r = state.days.find(x => x.day === 4);
+      if (d4r) { d4r.status = 'script_only'; d4r.scheduledAt = null; if (d4r.choices) { delete d4r.choices.publishTime; } }
+      location.hash = '#/plan';
+      await new Promise(res => setTimeout(res, 250));
+      location.hash = '#/day/4';
+      await new Promise(res => setTimeout(res, 500));
+      renderDay(4);
+      const before = writes.length;
+      const btn = document.querySelector('[data-render]');
+      if (!btn) throw new Error('no render button');
+      btn.click();
+      await new Promise(res => setTimeout(res, 400));
+      if (writes.length <= before) throw new Error('render request wrote nothing');
+    });
+    await step('tabs + language + theme', async () => {
+      for (const t of document.querySelectorAll('.tab')) { t.click(); await new Promise(res => setTimeout(res, 200)); }
+      const lang = document.getElementById('langBtn'); if (lang) { lang.click(); await new Promise(res => setTimeout(res, 200)); lang.click(); }
+      const th = document.getElementById('themeBtn'); if (th) { th.click(); await new Promise(res => setTimeout(res, 150)); th.click(); }
+    });
+  } finally {
+    state.db = savedDb;
+    state.drafts = {};
+    location.hash = '#/detail';
+    renderDetail(); renderPlan(); renderCompare();
+  }
+  const failed = results.filter(r => !r.pass);
+  appLog(failed.length ? 'error' : 'info', 'selftest', failed.length ? failed.map(f => f.name + ': ' + f.err).join(' | ') : 'all passed');
+  let box = document.getElementById('draftModal');
+  if (!box) { box = document.createElement('div'); box.id = 'draftModal'; box.className = 'dmodal'; box.addEventListener('click', e => { if (e.target === box) box.hidden = true; }); document.body.appendChild(box); }
+  box.innerHTML = '<div class="dmodal-card"><h3>' + (en ? 'Self test' : 'اختبار الواجهة') + ' <span class="pill">' + perfNum(results.length - failed.length) + '/' + perfNum(results.length) + '</span></h3><div class="drows">' + results.map(r => '<div class="drow"><span class="drow-x" style="border-color:' + (r.pass ? 'rgba(16,185,129,.5)' : 'rgba(255,90,90,.5)') + ';background:' + (r.pass ? 'rgba(16,185,129,.12)' : 'rgba(255,90,90,.12)') + ';color:' + (r.pass ? '#7ff0c4' : '#ff9a9a') + '">' + (r.pass ? '✓' : '✕') + '</span><div class="drow-body"><div class="drow-label">' + esc(r.name) + '</div>' + (r.err ? '<div class="drow-vals"><span style="color:#ff9a9a">' + esc(r.err) + '</span></div>' : '') + '</div></div>').join('') + '</div><div class="dmodal-actions"><button type="button" class="btn btn-ghost" data-draft-cancel="4">' + (en ? 'Close' : 'إغلاق') + '</button></div></div>';
+  box.hidden = false;
+  return { passed: results.length - failed.length, total: results.length, failed };
+}
+
 function openReview(n) {
   const d = state.days.find(x => x.day === n); const draft = draftOf(n);
   const en = LANG === 'en';
@@ -1331,7 +1454,7 @@ function setSchedule(n, dateStr, timeStr) {
   const ms = cairoTime(ds, t);
   if (!ms) { toast(en ? 'Pick a date and a time' : 'حدد التاريخ والوقت'); return; }
   if (ms <= Date.now() + 3600000) { toast(en ? 'Pick a Cairo time more than one hour away' : 'اختار معاد بتوقيت القاهرة بعد أكتر من ساعة'); return; }
-  stage(d, 'scheduledAt', ms, en ? 'Publish time' : 'موعد النشر');
+  stage(d, 'scheduledAt', ms, en ? 'Publish time' : 'موعد النشر', false, true);
 }
 
 function setHookColor(n, i, color) {
@@ -1344,8 +1467,9 @@ function setHookColor(n, i, color) {
 
 /* ---------- أحداث ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop]');
+  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
+  if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
   if (t.dataset.draftSave) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; saveDraft(Number(t.dataset.draftSave)); return; }
   if (t.dataset.draftCancel) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; return; }
@@ -1440,7 +1564,7 @@ document.addEventListener('change', e => {
   const fld = e.target.dataset.field;
   if (fld === 'steps') v = v.split('\n').map(x => x.trim()).filter(Boolean);
   const isChoice = fld === 'ctaLine1' || fld === 'ctaLine2';
-  stage(d, fld, v, e.target.dataset.label, isChoice);
+  stage(d, fld, v, e.target.dataset.label, isChoice, true);
 });
 
 $$('.tab').forEach(t => t.addEventListener('click', () => { location.hash = '#/' + t.dataset.tab; }));
