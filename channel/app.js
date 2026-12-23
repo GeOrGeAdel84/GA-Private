@@ -812,7 +812,7 @@ function watchRenders() {
     }, () => {});
   } catch (e) { /* realtime not available */ }
 }
-const PLAYABLE_MEDIA = { 'day-04': { video: 'media/day-04/v3.mp4', poster: 'media/day-04/poster.png' } };
+const PLAYABLE_MEDIA = { 'day-04': { video: 'media/day-04/v4.mp4', poster: 'media/day-04/poster-v4.png', version: 4, durationSec: 55.116, renderedAt: '2026-12-23T02:15:00+02:00' } };
 function playableUrl(dayId, kind, url) {
   const m = PLAYABLE_MEDIA[String(dayId)];
   if (m && m[kind] && /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '')) return m[kind];
@@ -898,6 +898,12 @@ async function applyRender(r) {
   };
   try { await dayRef(n).update(changes); Object.assign(d, changes); renderPlan(); } catch (e) { /* rules or offline */ }
 }
+function serverTs() {
+  try {
+    if (window.firebase && firebase.firestore && firebase.firestore.FieldValue && firebase.firestore.FieldValue.serverTimestamp) return firebase.firestore.FieldValue.serverTimestamp();
+  } catch (e) {}
+  return new Date().toISOString();
+}
 async function requestRender(n) {
   const d = state.days.find(x => x.day === n); if (!d) return;
   if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
@@ -906,7 +912,7 @@ async function requestRender(n) {
   const version = Number(cur.version || 0) + 1;
   const payload = {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
-    requestedAt: firebase.firestore.FieldValue.serverTimestamp(), startedAt: null, finishedAt: null, error: null,
+    requestedAt: serverTs(), startedAt: null, finishedAt: null, error: null,
     videoUrl: null, posterUrl: null, durationSec: null, renderedAt: null,
     script: { title: d.title, hook: hookText(d), hookWords: hookWords(d), narration: d.narration || '', cta: d.cta || '', ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '', outfit: { type: (d.choices || {}).shirtType || '', color: (d.choices || {}).shirtColor || '', colorName: ((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || '' } },
     outfit: { type: (d.choices || {}).shirtType || '', color: (d.choices || {}).shirtColor || '', colorName: ((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || '' }
@@ -917,6 +923,7 @@ async function requestRender(n) {
     paintRender(n);
     toast(LANG === 'en' ? 'Request sent — rendering' : 'الطلب اتبعت — بنجهّز الفيديو');
   } catch (e) {
+    appLog('error', 'render-request', String((e && e.message) || e), { stack: e && e.stack });
     toast(LANG === 'en' ? 'The request was not sent. Try again.' : 'الطلب مابعتش. جرّب تاني.');
   }
 }
@@ -948,14 +955,15 @@ function paintRender(n) {
   const id = dayDocId(n);
   const r = currentRender(n) || {};
   const en = LANG === 'en';
-  const meta = (d.choices || {}).renderMeta || {};
+  const baseMeta = PLAYABLE_MEDIA[id] || {};
+  const meta = Object.assign({ version: baseMeta.version, durationSec: baseMeta.durationSec, renderedAt: baseMeta.renderedAt, posterUrl: baseMeta.poster }, (d.choices || {}).renderMeta || {});
   const running = r.status === 'queued' || r.status === 'running';
   const pct = Math.max(0, Math.min(100, Math.round(Number(r.progress) || 0)));
   const video = (r.status === 'done' && r.videoUrl) ? playableUrl(id, 'video', r.videoUrl) : (d.videoUrl || '');
   const poster = (r.status === 'done' && r.posterUrl) ? playableUrl(id, 'poster', r.posterUrl) : (meta.posterUrl || posterFor(d) || '');
   const locked = !state.live || lockInfo(d).locked;
   const label = video ? (en ? 'Render again' : 'جهّز تاني') : (en ? 'Render the video' : 'جهّز الفيديو');
-  const v = Number(r.status === 'done' ? r.version : meta.version) || 0;
+  const v = Number(r.status === 'done' ? Math.max(Number(r.version) || 0, Number(meta.version) || 0) : meta.version) || 0;
   const dur = Number(r.status === 'done' ? r.durationSec : meta.durationSec) || 0;
   const when = r.status === 'done' ? r.renderedAt : meta.renderedAt;
   const whenMs = when && when.toMillis ? when.toMillis() : (typeof when === 'number' ? when : (Date.parse(when || '') || null));
@@ -1355,6 +1363,10 @@ async function runSelfTest() {
       btn.click();
       await new Promise(res => setTimeout(res, 400));
       if (writes.length <= before) throw new Error('render request wrote nothing');
+      const pay = writes.slice(before).reverse().find(w => w && w.dayId === 'day-04');
+      if (!pay) throw new Error('request doc missing');
+      if (!pay.script || !pay.script.outfit || !pay.script.outfit.color) throw new Error('script.outfit missing');
+      if (!pay.outfit || !pay.outfit.colorName) throw new Error('outfit missing');
     });
     await step('tabs + language + theme', async () => {
       for (const t of document.querySelectorAll('.tab')) { t.click(); await new Promise(res => setTimeout(res, 200)); }
