@@ -139,7 +139,19 @@ const CLOTH_ALIASES = {
 function clothKey(v) {
   const raw = String(v || '').trim();
   if (!raw) return '';
-  return CLOTH_ALIASES[raw.toLowerCase()] || CLOTH_ALIASES[raw] || '';
+  const direct = CLOTH_ALIASES[raw.toLowerCase()] || CLOTH_ALIASES[raw];
+  if (direct) return direct;
+  /* Arabic gets typed several ways (هودى / هودي), so compare a normalised form:
+     no diacritics or tatweel, alef maqsura as yaa, taa marbuta as haa, no spaces */
+  const norm = raw.toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/\u0649/g, '\u064A').replace(/\u0629/g, '\u0647')
+    .replace(/\s+/g, '');
+  for (const k of Object.keys(CLOTH_ALIASES)) {
+    const nk = k.replace(/[\u064B-\u0652\u0640]/g, '').replace(/\u0649/g, '\u064A').replace(/\u0629/g, '\u0647').replace(/\s+/g, '');
+    if (nk && nk === norm) return CLOTH_ALIASES[k];
+  }
+  return '';
 }
 function clothLabel(v, en) {
   const k = clothKey(v);
@@ -172,13 +184,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-48 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-49 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-48';
-  } catch (e) { return 'perf-48'; }
+    return v || 'perf-49';
+  } catch (e) { return 'perf-49'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -832,7 +844,7 @@ const dayDocId = n => 'day-' + String(n).padStart(2, '0');
 function currentRender(n) { return state.renders[dayDocId(n)] || null; }
 async function loadLogos() {
   try {
-    const res = await fetch('assets/logos/manifest.json', { cache: 'force-cache' });
+    const res = await fetch('assets/logos/manifest.json?v=' + APP_VERSION, { cache: 'no-cache' });
     if (!res.ok) return false;
     const list = await res.json();
     const byId = {};
@@ -856,7 +868,10 @@ const LOGO_DIR = 'assets/logos/';
 
 async function loadPoses() {
   try {
-    const res = await fetch(POSE_DIR + 'manifest.json', { cache: 'force-cache' });
+    /* force-cache kept serving a manifest from before the hoodie blocks existed, so
+       pose.hoodie was undefined and the preview silently fell back to the shirt art.
+       the release tag in the URL makes every publish fetch its own manifest. */
+    const res = await fetch(POSE_DIR + 'manifest.json?v=' + APP_VERSION, { cache: 'no-cache' });
     if (!res.ok) return false;
     const raw = await res.json();
     const m = normPoses(raw || {});
@@ -914,7 +929,12 @@ function img(url) {
   return null;
 }
 function poseById(id) { return state.poses ? (state.poses.poses || []).find(p => Number(p.id) === Number(id)) : null; }
-function garmentOf(pose, kind) { return pose ? (kind === 'hoodie' ? pose.hoodie : pose.shirt) : null; }
+function garmentOf(pose, kind) {
+  if (!pose) return null;
+  if (kind === 'hoodie') return pose.hoodie || null;
+  if (kind === 'shirt') return pose.shirt || null;
+  return null; /* tshirt / suit art is not published yet */
+}
 
 /* ink rule from the manifest: black ink on light fabric, white on dark */
 function inkFor(color) {
@@ -1083,14 +1103,36 @@ function tintedGarment(poseId, kind, g, color, targetW) {
 function previewOpts() {
   const d = state.days.find(x => x.day === Number(state.previewDay)) || {};
   const ch = d.choices || {};
-  const typeKey = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) || 'shirt';
-  const ready = CLOTHES.find(c => c.key === typeKey && c.ready);
+  const wanted = String(fieldVal(d, 'shirtType', ch.shirtType) || '');
+  const typeKey = clothKey(wanted);
+  const ready = typeKey ? CLOTHES.find(c => c.key === typeKey && c.ready) : null;
+  /* a garment whose art is missing for any pose must never be drawn as a shirt
+     without saying so - paintPreview() shows the reason under the canvas */
+  const artMissing = !!(typeKey && state.poses && (state.poses.poses || []).some(p => !garmentOf(p, typeKey)));
   return {
-    garment: ready ? typeKey : 'shirt',
+    garment: ready && !artMissing ? typeKey : 'shirt',
+    wanted: wanted,
+    wantedKey: typeKey,
+    unmapped: !!wanted && !typeKey,
+    artMissing: artMissing,
+    notReady: !!typeKey && !ready,
     color: fieldVal(d, 'shirtColor', ch.shirtColor) || '',
     logoId: fieldVal(d, 'logoId', ch.logoId) || '',
     logoSize: fieldVal(d, 'logoSize', ch.logoSize) || 'small'
   };
+}
+function previewWarning(o) {
+  const en = LANG === 'en';
+  if (o.unmapped) return en ? 'Outfit type "' + o.wanted + '" is not recognised - showing the shirt.' : 'نوع اللبس «' + o.wanted + '» مش معروف للمنصة — المعاينة بالقميص.';
+  if (o.notReady) {
+    const name = clothLabel(o.wantedKey, en) || o.wanted;
+    return en ? 'The ' + name + ' is not available yet - showing the shirt.' : 'ال' + name + ' لسه مش متاح — المعاينة بالقميص.';
+  }
+  if (o.artMissing) {
+    const name = clothLabel(o.wantedKey, en) || o.wanted;
+    return en ? 'The ' + name + ' artwork is missing - showing the shirt.' : 'أرت ال' + name + ' مش موجود على الريبو — المعاينة بالقميص.';
+  }
+  return '';
 }
 function drawPose(ctx, canvas, pose, o, m) {
   const W = canvas.width, H = canvas.height;
@@ -1148,8 +1190,12 @@ function paintPreview() {
   const m = state.poses;
   const note = wrap.querySelector('[data-preview-note]');
   if (!m) { if (note) note.hidden = false; return; }
-  if (note) note.hidden = true;
   const o = previewOpts();
+  const warnText = previewWarning(o);
+  if (note) {
+    note.hidden = !warnText;
+    if (warnText) { note.textContent = '⚠ ' + warnText; note.style.color = '#f5c542'; }
+  }
   const main = wrap.querySelector('[data-preview-main]');
   if (main) {
     const pose = poseById(state.poseId) || (m.poses || [])[0];
