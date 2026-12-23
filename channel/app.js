@@ -129,7 +129,10 @@ const SHIRT_COLORS = [
   { hex: '#1F2937', name: 'كحلي' }, { hex: '#111111', name: 'أسود' },
   { hex: '#3F4A2E', name: 'زيتي' }, { hex: '#5B5F66', name: 'رمادي' },
   { hex: '#E8E4DA', name: 'أوف وايت' }, { hex: '#7A3B2E', name: 'عنابي' },
-  { hex: '#2B4C6F', name: 'أزرق' }, { hex: '#C9A227', name: 'ذهبي' }
+  { hex: '#2B4C6F', name: 'أزرق' }, { hex: '#C9A227', name: 'ذهبي' },
+  { hex: '#F5C542', name: 'أصفر' }, { hex: '#2E9E9B', name: 'تركواز' },
+  { hex: '#7B4FD1', name: 'بنفسجي' }, { hex: '#F08A7A', name: 'سالمون' },
+  { hex: '#7ED957', name: 'أخضر فاتح' }
 ];
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 
@@ -938,12 +941,28 @@ async function requestRender(n) {
   const id = dayDocId(n);
   const cur = state.renders[id] || {};
   const version = Number(cur.version || 0) + 1;
+  const ch = d.choices || {};
+  const oColor = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
+  const outfit = {
+    type: fieldVal(d, 'shirtType', ch.shirtType) || '',
+    color: oColor,
+    colorName: (SHIRT_COLORS.find(c => c.hex.toLowerCase() === oColor.toLowerCase()) || {}).name || oColor
+  };
   const payload = {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
     requestedAt: serverTs(), startedAt: null, finishedAt: null, error: null,
     videoUrl: null, posterUrl: null, durationSec: null, renderedAt: null,
-    script: { title: d.title, hook: hookText(d), hookWords: hookWords(d), narration: d.narration || '', cta: d.cta || '', ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '', outfit: { type: (d.choices || {}).shirtType || '', color: (d.choices || {}).shirtColor || '', colorName: ((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || '' } },
-    outfit: { type: (d.choices || {}).shirtType || '', color: (d.choices || {}).shirtColor || '', colorName: ((SHIRT_COLORS.find(c => c.hex === (d.choices || {}).shirtColor) || {}).name) || '' }
+    script: {
+      title: fieldVal(d, 'title', d.title),
+      hook: fieldVal(d, 'hook', hookText(d)),
+      hookWords: hookWords(d),
+      narration: fieldVal(d, 'narration', d.narration || ''),
+      cta: fieldVal(d, 'cta', d.cta || ''),
+      ctaLine1: fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''),
+      ctaLine2: fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''),
+      outfit
+    },
+    outfit
   };
   try {
     await state.db.collection('renders').doc(id).set(payload);
@@ -976,6 +995,18 @@ function fmtRemain(sec) {
   const m = Math.floor(sec / 60), s2 = sec % 60;
   return (LANG === 'en' ? m + ':' + String(s2).padStart(2, '0') + ' left' : 'باقي حوالي ' + perfNum(m) + ':' + String(s2).padStart(2, '0'));
 }
+function paintLook(n) {
+  const d = state.days.find(x => x.day === n); if (!d) return;
+  const ch = d.choices || {};
+  const type = fieldVal(d, 'shirtType', ch.shirtType) || '';
+  const color = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
+  document.querySelectorAll('[data-type]').forEach(b => { if (Number(b.dataset.type) === n) b.classList.toggle('on', b.dataset.val === type); });
+  document.querySelectorAll('[data-color]').forEach(b => { if (Number(b.dataset.color) === n) b.classList.toggle('on', String(b.dataset.hex).toLowerCase() === color.toLowerCase()); });
+  const hexIn = document.querySelector('[data-custom-hex]');
+  if (hexIn && document.activeElement !== hexIn) hexIn.value = color;
+  const pick = document.querySelector('[data-custom-pick]');
+  if (pick && /^#[0-9a-fA-F]{6}$/.test(color)) pick.value = color;
+}
 function outfitText(o) {
   if (!o) return '';
   const name = o.colorName || ((SHIRT_COLORS.find(c => c.hex === o.color) || {}).name) || o.color || '';
@@ -983,7 +1014,7 @@ function outfitText(o) {
 }
 function outfitLine(d, r, id, en) {
   const ch = d.choices || {};
-  const chosen = outfitText({ type: ch.shirtType, color: ch.shirtColor });
+  const chosen = outfitText({ type: fieldVal(d, 'shirtType', ch.shirtType), color: fieldVal(d, 'shirtColor', ch.shirtColor) });
   const fromDoc = r && r.outfit && (r.outfit.colorName || r.outfit.color) ? r.outfit : null;
   const rendered = fromDoc || (PLAYABLE_MEDIA[id] || {}).outfit || null;
   const renderedText = rendered ? outfitText(rendered) : '';
@@ -1109,7 +1140,13 @@ function renderDay(n) {
       <h4>${T('clothes')}</h4>
       <div class="ctl-grid">
         <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => `<button class="seg-btn ${(fieldVal(d, 'shirtType', ch.shirtType) || '') === t ? 'on' : ''}" data-type="${d.day}" data-val="${t}"${DIS}>${t}</button>`).join('')}</div></div>
-        <div class="ctl"><label>${T('clothColor')}</label><div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${fieldVal(d, 'shirtColor', ch.shirtColor) === c.hex ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"${DIS}></button>`).join('')}</div></div>
+        <div class="ctl ctl-wide"><label>${T('clothColor')}</label>
+          <div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${(fieldVal(d, 'shirtColor', ch.shirtColor) || '').toLowerCase() === c.hex.toLowerCase() ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"${DIS}></button>`).join('')}</div>
+          <div class="custom-color">
+            <span class="muted small">${LANG === 'en' ? 'Custom colour' : 'لون مخصص'}</span>
+            <input type="text" class="time-in hex-in" data-custom-hex="${d.day}" value="${esc(fieldVal(d, 'shirtColor', ch.shirtColor) || '')}" placeholder="#RRGGBB" maxlength="7"${DIS}>
+            <input type="color" class="color-pick" data-custom-pick="${d.day}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(fieldVal(d, 'shirtColor', ch.shirtColor) || '') ? fieldVal(d, 'shirtColor', ch.shirtColor) : '#F5C542')}"${DIS}>
+          </div></div>
         <div class="ctl"><label>${T('beard')}</label><div class="seg">
           <button class="seg-btn ${fieldVal(d, 'beard', ch.beard) !== false ? 'on' : ''}" data-beard="${d.day}" data-val="1"${DIS}>${T('withBeard')}</button>
           <button class="seg-btn ${fieldVal(d, 'beard', ch.beard) === false ? 'on' : ''}" data-beard="${d.day}" data-val="0"${DIS}>${T('withoutBeard')}</button></div></div>
@@ -1410,6 +1447,10 @@ async function runSelfTest() {
       location.hash = '#/day/4';
       await new Promise(res => setTimeout(res, 500));
       renderDay(4);
+      const sw = document.querySelector('[data-color][data-hex="#F5C542"]');
+      if (!sw) throw new Error('no yellow swatch');
+      sw.click();
+      await new Promise(res => setTimeout(res, 150));
       const before = writes.length;
       const btn = document.querySelector('[data-render]');
       if (!btn) throw new Error('no render button');
@@ -1420,6 +1461,12 @@ async function runSelfTest() {
       if (!pay) throw new Error('request doc missing');
       if (!pay.script || !pay.script.outfit || !pay.script.outfit.color) throw new Error('script.outfit missing');
       if (!pay.outfit || !pay.outfit.colorName) throw new Error('outfit missing');
+      const d4x = state.days.find(x => x.day === 4);
+      const eff = String(fieldVal(d4x, 'shirtColor', (d4x.choices || {}).shirtColor) || '');
+      if (String(pay.outfit.color).toLowerCase() !== eff.toLowerCase()) throw new Error('outfit colour does not match the chosen one: ' + pay.outfit.color + ' vs ' + eff);
+      if (String(pay.outfit.color).toUpperCase() !== '#F5C542') throw new Error('unsaved colour did not reach the request: ' + pay.outfit.color);
+      if (pay.outfit.colorName !== 'أصفر') throw new Error('colour name missing: ' + pay.outfit.colorName);
+      if (pay.script.outfit.color !== pay.outfit.color) throw new Error('script.outfit and outfit disagree');
     });
     await step('strip render script', async () => {
       const seen = [];
@@ -1437,6 +1484,19 @@ async function runSelfTest() {
         await new Promise(res => setTimeout(res, 80));
         if (!seen.length || !('script' in seen[0])) throw new Error('script not deleted');
       } finally { state.db = saved; }
+    });
+    await step('custom outfit colour', async () => {
+      location.hash = '#/day/4';
+      await new Promise(res => setTimeout(res, 500));
+      const inp = document.querySelector('[data-custom-hex]');
+      if (!inp) throw new Error('no custom colour field');
+      inp.value = '#7b4fd1';
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(res => setTimeout(res, 120));
+      const draft = draftOf(4);
+      if (!draft.shirtColor || String(draft.shirtColor.value).toUpperCase() !== '#7B4FD1') throw new Error('custom colour not staged');
+      const shown = document.querySelector('[data-custom-hex]');
+      if (!shown || shown.value.toUpperCase() !== '#7B4FD1') throw new Error('custom colour not shown');
     });
     await step('tabs + language + theme', async () => {
       for (const t of document.querySelectorAll('.tab')) { t.click(); await new Promise(res => setTimeout(res, 200)); }
@@ -1549,7 +1609,7 @@ function setHookColor(n, i, color) {
 
 /* ---------- أحداث ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
@@ -1589,8 +1649,8 @@ document.addEventListener('click', e => {
   if (t.dataset.back) { location.hash = '#/' + t.dataset.back; return; }
   if (t.dataset.color || t.dataset.type || t.dataset.beard) {
     const d = state.days.find(x => x.day === Number(t.dataset.color || t.dataset.type || t.dataset.beard));
-    if (t.dataset.color) stage(d,'shirtColor',t.dataset.hex,T('clothColor'),true);
-    if (t.dataset.type) stage(d,'shirtType',t.dataset.val,T('clothType'),true);
+    if (t.dataset.color) { stage(d,'shirtColor',t.dataset.hex,T('clothColor'),true); paintLook(d.day); }
+    if (t.dataset.type) { stage(d,'shirtType',t.dataset.val,T('clothType'),true); paintLook(d.day); }
     if (t.dataset.beard) stage(d,'beard',t.dataset.val === '1',T('beard'),true);
     return;
   }
@@ -1626,6 +1686,17 @@ document.addEventListener('click', e => {
   }
 });
 
+document.addEventListener('input', e => {
+  const ds = e.target.dataset || {};
+  if (!('customPick' in ds)) return;
+  const n = Number(ds.customPick);
+  const d = state.days.find(x => x.day === n);
+  if (!d || !state.live || lockInfo(d).locked) return;
+  stage(d, 'shirtColor', String(e.target.value || '').toUpperCase(), T('clothColor'), true);
+  const hexIn = document.querySelector('[data-custom-hex]');
+  if (hexIn) hexIn.value = String(e.target.value || '').toUpperCase();
+  paintLook(n);
+});
 document.addEventListener('change', e => {
   const ds0 = e.target.dataset || {};
   if ('perfFrom' in ds0 || 'perfTo' in ds0) {
@@ -1637,6 +1708,16 @@ document.addEventListener('change', e => {
     const f = document.querySelector('[data-cmp-from]'), t2 = document.querySelector('[data-cmp-to]');
     state.custom.from = f ? f.value : state.custom.from; state.custom.to = t2 ? t2.value : state.custom.to;
     state.period = 'custom'; state.periodTouched = true; renderCompare(); return;
+  }
+  if ('customHex' in ds0 || 'customPick' in ds0) {
+    const n = Number(ds0.customHex || ds0.customPick);
+    const d = state.days.find(x => x.day === n);
+    if (!d) return;
+    if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+    let v = String(e.target.value || '').trim().toLowerCase();
+    if (/^[0-9a-f]{3}$/.test(v.replace('#', ''))) { const h = v.replace('#', ''); v = '#' + h.split('').map(c => c + c).join(''); }
+    if (!/^#[0-9a-f]{6}$/.test(v)) { toast(LANG === 'en' ? 'Use a hex colour like #F5C542' : 'اكتب اللون بالشكل ده: #F5C542'); paintLook(n); return; }
+    stage(d, 'shirtColor', v.toUpperCase(), T('clothColor'), true); paintLook(n); return;
   }
   const ed = ds0.edit;
   if (!ed) return;
