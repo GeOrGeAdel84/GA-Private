@@ -1597,6 +1597,19 @@ async function runSelfTest() {
       if (!document.querySelector('.outfit-sw')) throw new Error('no colour swatch');
       delete state.renders['day-04'];
     });
+    await step('sheet drive link maps to the repo file', async () => {
+      state.renders['day-04'] = { status: 'done', version: 4, dayId: 'day-04', videoUrl: 'https://drive.google.com/file/d/REPLACE/view', posterUrl: 'https://drive.google.com/file/d/POSTER/view', durationSec: 57.462 };
+      location.hash = '#/day/4';
+      await new Promise(res => setTimeout(res, 400));
+      paintRender(4);
+      const v = document.querySelector('.rvideo');
+      if (!v) throw new Error('no player');
+      const src = v.getAttribute('src') || '';
+      if (src !== (PLAYABLE_MEDIA['day-04'] || {}).video) throw new Error('player not using the repo file: ' + src);
+      const p = document.querySelector('.rposter img');
+      if (!p || (p.getAttribute('src') || '') !== (PLAYABLE_MEDIA['day-04'] || {}).poster) throw new Error('poster not using the repo file');
+      delete state.renders['day-04'];
+    });
     await step('tabs + language + theme', async () => {
       for (const t of document.querySelectorAll('.tab')) { t.click(); await new Promise(res => setTimeout(res, 200)); }
       const lang = document.getElementById('langBtn'); if (lang) { lang.click(); await new Promise(res => setTimeout(res, 200)); lang.click(); }
