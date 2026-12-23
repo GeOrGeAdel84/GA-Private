@@ -962,13 +962,13 @@ function renderPlan() {
       <div class="poster">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}" loading="lazy">` : `<span class="poster-ph">${d.day}</span>`}
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
-        ${hook ? coloredWords(hookWords(d), 'poster-hook') : ''}
+        ${hook && !posterFor(d) ? coloredWords(hookWords(d), 'poster-hook') : ''}
       </div>
       <div class="day-meta">
         <h4>${esc(d.title)}</h4>
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
-      <div class="day-state-chips"><span class="status3 ${st.cls}">${d.status==='script_only' && !isPublished(d) ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="edit-chip edit-chip-locked">${LANG==='en'?'No link recorded':'اللينك مش متسجل'}</span>` : ''}</div>
+      <div class="day-state-chips"><span class="status3 ${st.cls}">${d.status==='script_only' && !isPublished(d) ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}</div>
     </button>`;
   };
 
