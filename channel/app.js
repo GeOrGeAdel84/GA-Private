@@ -641,7 +641,7 @@ function renderDetail() {
       <div id="perfResults"></div><div class="perf-pager"><span id="perfPageInfo" class="muted small" aria-live="polite"></span><div class="perf-controls"><label class="perf-field perf-page-size"><select id="perfPageSize" aria-label="${P('inPage')}">${[10,20,50].map(n=>`<option value="${n}" ${n===perf.size?'selected':''}>${perfNum(n)} ${P('inPage')}</option>`).join('')}</select></label><button type="button" class="perf-chip" id="perfPrev">${P('prev')}</button><button type="button" class="perf-chip" id="perfNext">${P('next')}</button></div></div>
       <p class="perf-note">${P('unknown')} ${P('commonInterval')}</p>
     </section><details class="glass perf-panel admin-tools"><summary>${LANG === 'en' ? 'Admin tools (not needed for normal use)' : 'أدوات إدارية (مش محتاجها في الاستخدام العادي)'}</summary>
-      <div class="authrow" style="margin:8px 0 12px"><button type="button" class="btn btn-solid" data-selftest>${LANG === 'en' ? 'Run UI self test' : 'تشغيل اختبار الواجهة'}</button><span class="muted small">${LANG === 'en' ? 'Opens every screen and clicks every button with a mocked database' : 'بيفتح كل الشاشات ويدوس كل زرار مع قاعدة وهمية، وما بيغيّرش بيانات حقيقية'}</span></div>
+      <div class="authrow" style="margin:8px 0 12px"><button type="button" class="btn btn-solid" data-selftest>${LANG === 'en' ? 'Run UI self test' : 'تشغيل اختبار الواجهة'}</button><span class="muted small">${LANG === 'en' ? 'Opens every screen and clicks every button with a mocked database' : 'بيفتح كل الشاشات ويدوس كل زرار مع قاعدة وهمية، وما بيغيّرش بيانات حقيقية. النتيجة بتتسجل كمان في تاب «السجل»'}</span></div>
       ${readingPanelHtml()}</details><div class="notes">${state.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}</div>`;
   if(available.length)drawChart('perfChart',labels,available.map(({p,values})=>({label:pLabel(p),data:values,borderColor:p.color,backgroundColor:p.color+'20',pointRadius:chartReads.length>18?1.5:3.5,pointHoverRadius:5,borderWidth:2.5,tension:0,spanGaps:false,fill:available.length===1})),{performance:true,titles:chartReads.map(s=>perfLabel(s,true))});
   renderPerfTable();
@@ -1647,7 +1647,7 @@ async function requestRender(n) {
   const oColor = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
   const wantedType = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
   const readyType = (CLOTHES.find(c => c.key === wantedType && c.ready) || CLOTHES.find(c => c.ready) || CLOTHES[0]).key;
-  const logoId = fieldVal(d, 'logoId', ch.logoId) || '';
+  const logoId = fieldVal(d, 'logoId', ch.logoId || d.logoId) || '';
   const logoSize = logoId ? (fieldVal(d, 'logoSize', ch.logoSize) || 'small') : '';
   const outfit = {
     type: readyType,
@@ -1732,7 +1732,7 @@ function outfitLine(d, r, id, en) {
   const chosenType = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
   const chosenItem = CLOTHES.find(c => c.key === chosenType);
   const notReady = chosenItem && !chosenItem.ready;
-  const chosenLogo = fieldVal(d, 'logoId', ch.logoId) || '';
+  const chosenLogo = fieldVal(d, 'logoId', ch.logoId || d.logoId) || '';
   const chosenLogoSize = chosenLogo ? (fieldVal(d, 'logoSize', ch.logoSize) || 'small') : '';
   const logoItem = logoById(chosenLogo);
   const brandText = logoItem ? ' · ' + logoItem.name + ' (' + (chosenLogoSize === 'large' ? (en ? 'large' : 'كبير') : (en ? 'small' : 'صغير')) + ')' : '';
@@ -1829,7 +1829,7 @@ function renderDay(n) {
   const hist = d.history || [];
   const lk = lockInfo(d);
   const DIS = lk.locked || !state.live ? ' disabled' : '';
-  const logoId = fieldVal(d, 'logoId', ch.logoId) || '';
+  const logoId = fieldVal(d, 'logoId', ch.logoId || d.logoId) || '';
   const logoSize = fieldVal(d, 'logoSize', ch.logoSize) || 'small';
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
       ${opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
@@ -2202,7 +2202,14 @@ async function saveDraft(n, onlyFields) {
 async function runSelfTest() {
   const en = LANG === 'en';
   const results = [];
-  const step = async (name, fn) => { try { await fn(); results.push({ name, pass: true }); } catch (e) { results.push({ name, pass: false, err: String((e && e.message) || e) }); appLog('error', 'selftest:' + name, String((e && e.message) || e), { stack: e && e.stack }); } };
+  const step = async (name, fn) => {
+    try { await fn(); results.push({ name, pass: true }); logPush('ok', 'اختبار: ' + name, 'عدّى'); }
+    catch (e) {
+      results.push({ name, pass: false, err: String((e && e.message) || e) });
+      appLog('error', 'selftest:' + name, String((e && e.message) || e), { stack: e && e.stack });
+      logPush('fail', 'اختبار: ' + name, String((e && e.message) || e));
+    }
+  };
   const savedDb = state.db;
   const writes = [];
   state.db = {
@@ -2455,6 +2462,95 @@ async function runSelfTest() {
       if (pay.logoId !== 'adidas' || pay.logoSize !== 'large') throw new Error('logo not sent with the hoodie');
       if (!pay.script.outfit || pay.script.outfit.type !== 'hoodie') throw new Error('script.outfit missing the hoodie');
     });
+    await step('دوس لون → تعديل مستني حفظ', async () => {
+      location.hash = '#/plan'; await new Promise(r => setTimeout(r, 150));
+      location.hash = '#/day/4'; await new Promise(r => setTimeout(r, 400));
+      state.drafts = {};
+      const sw = [...document.querySelectorAll('#dayDetail [data-color]')];
+      if (!sw.length) throw new Error('مفيش ألوان');
+      if (sw.filter(b => b.disabled).length) throw new Error('ألوان معطّلة');
+      const target = sw.find(b => (b.dataset.hex || '').toUpperCase() === '#7A3B2E') || sw[0];
+      const hex = String(target.dataset.hex || '').toUpperCase();
+      target.click(); await new Promise(r => setTimeout(r, 120));
+      const d = draftOf(4).shirtColor;
+      if (!d || String(d.value).toUpperCase() !== hex) throw new Error('اللون ما اتسجلش في الـdraft');
+    });
+    await step('حفظ سكشن اللبس → القيمة في الكتابة', async () => {
+      const before = writes.length;
+      const btn = document.querySelector('#dayDetail [data-sec-save="4"][data-sec="outfit"]');
+      if (!btn) throw new Error('مفيش زر حفظ للبس');
+      if (btn.disabled) throw new Error('زر الحفظ معطّل');
+      btn.click(); await new Promise(r => setTimeout(r, 500));
+      const ch = writes.slice(before).map(w => w && w.choices).filter(Boolean).pop();
+      if (!ch) throw new Error('مفيش كتابة choices');
+      if (!ch.shirtColor) throw new Error('اللون ما وصلش للكتابة: ' + JSON.stringify(ch).slice(0, 120));
+      if (draftOf(4).shirtColor) throw new Error('الـdraft ما اتمسحش بعد الحفظ');
+    });
+    await step('البراند بيتسجل كـchoice وبيوصل للطلب', async () => {
+      state.drafts = {};
+      const opts = [...document.querySelectorAll('#dayDetail [data-logo]')];
+      if (!opts.length) throw new Error('مفيش اختيارات براند');
+      const pick = opts.find(b => b.dataset.logoId && b.dataset.logoId !== '');
+      if (!pick) throw new Error('مفيش براند غير «بدون»');
+      pick.click(); await new Promise(r => setTimeout(r, 150));
+      const d = draftOf(4).logoId;
+      if (!d) throw new Error('البراند ما اتسجلش في الـdraft');
+      if (d.choice !== true) throw new Error('البراند اتسجل كحقل يوم مش كchoice — مش هيوصل للطلب');
+      const before = writes.length;
+      const btn = document.querySelector('#dayDetail [data-sec-save="4"][data-sec="outfit"]');
+      btn.click(); await new Promise(r => setTimeout(r, 500));
+      const ch = writes.slice(before).map(w => w && w.choices).filter(Boolean).pop();
+      if (!ch || ch.logoId !== pick.dataset.logoId) throw new Error('البراند ما وصلش للكتابة');
+    });
+    await step('طلب الرندر بيشيل البراند والحجم', async () => {
+      const got = [];
+      const saved = state.db;
+      state.db = { collection: () => ({ doc: () => ({ set: async p => { got.push(p); } }) }), doc: () => ({ update: async () => {} }) };
+      try { await requestRender(4); } finally { state.db = saved; }
+      const pay = got.find(p => p && p.dayId === 'day-04');
+      if (!pay) throw new Error('الطلب ما اتكتبش');
+      if (!pay.logoId) throw new Error('الطلب مفيهوش براند');
+      if (!pay.outfit || !pay.outfit.logoId) throw new Error('outfit مفيهوش براند');
+    });
+    await step('الحالة واللحية ونوع اللبس', async () => {
+      state.drafts = {};
+      const type = [...document.querySelectorAll('#dayDetail [data-type]')].find(b => b.dataset.val === 'hoodie');
+      if (!type || type.disabled) throw new Error('الهودي مش متاح');
+      type.click(); await new Promise(r => setTimeout(r, 100));
+      if ((draftOf(4).shirtType || {}).value !== 'hoodie') throw new Error('النوع ما اتسجلش');
+      const beard = [...document.querySelectorAll('#dayDetail [data-beard]')].find(b => String(b.dataset.val) === '0');
+      if (beard) { beard.click(); await new Promise(r => setTimeout(r, 100)); if (!draftOf(4).beard) throw new Error('اللحية ما اتسجلتش'); }
+      const st = [...document.querySelectorAll('#dayDetail [data-status3]')].find(b => b.dataset.val === 'approved');
+      if (st) { st.click(); await new Promise(r => setTimeout(r, 100)); if (!draftOf(4).status) throw new Error('الحالة ما اتسجلتش'); }
+    });
+    await step('مراجعة + حفظ الكل + الغاء تعديل', async () => {
+      const rev = document.querySelector('#dayDetail [data-review]');
+      if (!rev) throw new Error('مفيش زر مراجعة');
+      rev.click(); await new Promise(r => setTimeout(r, 250));
+      const box = document.getElementById('draftModal');
+      if (!box || box.hidden) throw new Error('المودال مفتحش');
+      if (!box.querySelectorAll('.drow').length) throw new Error('مفيش صفوف تغيير');
+      const x = box.querySelector('[data-drop]');
+      if (x) { x.click(); await new Promise(r => setTimeout(r, 250)); }
+      const box2 = document.getElementById('draftModal');
+      const save = box2 && box2.querySelector('[data-draft-save]');
+      if (save) { save.click(); await new Promise(r => setTimeout(r, 500)); }
+      if (Object.keys(draftOf(4)).length) throw new Error('التعديلات ما اتمسحتش بعد الحفظ');
+    });
+    await step('نشر سريع + عرض سكشن', async () => {
+      state.drafts = {};
+      const q = [...document.querySelectorAll('#dayDetail [data-sched-quick]')].find(b => b.dataset.schedQuick === 'tomorrow');
+      if (!q) throw new Error('مفيش زر بكرة');
+      q.click(); await new Promise(r => setTimeout(r, 120));
+      const s = draftOf(4).scheduledAt;
+      if (!s || !(Number(s.value) > Date.now())) throw new Error('موعد النشر ما اتسجلش');
+      state.drafts = {};
+      const v = document.querySelector('#dayDetail [data-sec-view="4"][data-sec="outfit"]');
+      if (!v) throw new Error('مفيش زر عرض للبس');
+      v.click(); await new Promise(r => setTimeout(r, 200));
+      if (!state.shown || !state.shown['outfit@4']) throw new Error('العرض ما اتطبقش');
+      state.drafts = {};
+    });
     await step('tabs + language + theme', async () => {
       for (const t of document.querySelectorAll('.tab')) { t.click(); await new Promise(res => setTimeout(res, 200)); }
       const lang = document.getElementById('langBtn'); if (lang) { lang.click(); await new Promise(res => setTimeout(res, 200)); lang.click(); }
@@ -2645,7 +2741,7 @@ document.addEventListener('click', async e => {
   }
   if (t.dataset.logo !== undefined && t.dataset.logoId !== undefined) {
     const d = state.days.find(x => x.day === Number(t.dataset.logo));
-    stage(d, 'logoId', t.dataset.logoId, LANG === 'en' ? 'Brand' : 'البراند');
+    stage(d, 'logoId', t.dataset.logoId, LANG === 'en' ? 'Brand' : 'البراند', true);
     paintPreview();
     return;
   }
@@ -2687,7 +2783,7 @@ document.addEventListener('click', async e => {
       state.shown['outfit@' + n] = {
         shirtType: fieldVal(d, 'shirtType', ch.shirtType),
         shirtColor: fieldVal(d, 'shirtColor', ch.shirtColor),
-        logoId: fieldVal(d, 'logoId', ch.logoId),
+        logoId: fieldVal(d, 'logoId', ch.logoId || d.logoId),
         logoSize: fieldVal(d, 'logoSize', ch.logoSize),
         beard: fieldVal(d, 'beard', ch.beard)
       };
