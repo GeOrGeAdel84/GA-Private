@@ -884,7 +884,9 @@ async function applyRender(r) {
   const n = Number(r.day); if (!n) return;
   const d = state.days.find(x => x.day === n); if (!d) return;
   const meta = (d.choices || {}).renderMeta || {};
-  if (Number(meta.version || 0) >= Number(r.version || 0) && d.videoUrl) return;
+  const mediaV = Number((PLAYABLE_MEDIA[r.dayId] || {}).version) || 0;
+  const target = Math.max(Number(r.version) || 0, mediaV);
+  if (Number(meta.version || 0) >= target && d.videoUrl) return;
   if (!state.live || lockInfo(d).locked) return;
   const at = r.renderedAt && r.renderedAt.toMillis ? r.renderedAt.toMillis() : (Date.parse(r.renderedAt || '') || null);
   const vid = playableUrl(r.dayId, 'video', r.videoUrl);
@@ -893,8 +895,8 @@ async function applyRender(r) {
   const changes = {
     videoUrl: vid,
     imageUrl: pos || d.imageUrl || '',
-    choices: { ...(d.choices || {}), renderMeta: { version: Number(r.version) || 0, durationSec: Number(r.durationSec) || null, renderedAt: at, posterUrl: pos || '' } },
-    history: [{ field: 'الفيديو', from: meta.version ? 'نسخة ' + meta.version : 'بدون', to: 'نسخة ' + (Number(r.version) || 1), at: new Date().toISOString() }, ...(d.history || [])].slice(0, 80)
+    choices: { ...(d.choices || {}), renderMeta: { version: target, durationSec: Number(r.durationSec) || null, renderedAt: at, posterUrl: pos || '' } },
+    history: [{ field: 'الفيديو', from: meta.version ? 'نسخة ' + meta.version : 'بدون', to: 'نسخة ' + (target || 1), at: new Date().toISOString() }, ...(d.history || [])].slice(0, 80)
   };
   try { await dayRef(n).update(changes); Object.assign(d, changes); renderPlan(); } catch (e) { /* rules or offline */ }
 }
