@@ -282,8 +282,33 @@ function tick() {
 function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, ms); }
 function dateLabel(iso) { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()]; }
 function statusLabel(key) { return T(key); }
-function autoPublished(d) { if (!d || d.status === 'published') return false; const at = publishAt(d); return Number.isFinite(at) && at <= Date.now(); }
-function isPublished(d) { return !!d && (d.status === 'published' || autoPublished(d)); }
+/* A published day is proved by evidence, not only by the status field.
+   The status field is one writer among several and it drifts: a day can be live
+   with status=script_only and scheduledAt=null (a migration cleared it) while the
+   link is recorded and the publish request exists. Any such proof makes the day
+   published and locked, with no button to press. */
+function daySlotAt(d) {
+  const t = Date.parse(((d && d.date) || '') + 'T22:00:00+02:00');
+  return Number.isFinite(t) ? t : null;
+}
+function publishEvidence(d) {
+  if (!d) return null;
+  const nums = [];
+  const push = v => { const n = typeof v === 'number' ? v : Date.parse(String(v || '')); if (Number.isFinite(n)) nums.push(n); };
+  push(d.publishedAt && d.publishedAt.toMillis ? d.publishedAt.toMillis() : d.publishedAt);
+  push(d.scheduledAt && d.scheduledAt.toMillis ? d.scheduledAt.toMillis() : d.scheduledAt);
+  push(d.publishRequestedAt);
+  Object.values(d.publishedTimes || {}).forEach(push);
+  if (state.pubReq && Number.isFinite(state.pubReq[d.day])) nums.push(state.pubReq[d.day]);
+  const hasLink = Object.keys(d.links || {}).some(k => String((d.links || {})[k] || '').trim());
+  const now = Date.now();
+  const past = nums.filter(n => n <= now).sort((a, b) => a - b);
+  if (past.length) return past[0];
+  if (hasLink) return daySlotAt(d) != null && daySlotAt(d) <= now ? daySlotAt(d) : now;
+  return null;
+}
+function autoPublished(d) { return !!d && d.status !== 'published' && publishEvidence(d) !== null; }
+function isPublished(d) { return !!d && (d.status === 'published' || publishEvidence(d) !== null); }
 function status3(d) { if (isPublished(d)) return 'published'; if (['approved', 'scheduled', 'ready'].includes(d.status)) return 'approved'; return 'pending'; }
 function hookText(d) { return (d && d.choices || {}).hook || (d && d.hook) || ''; }
 function splitWords(text) { return String(text || '').split(/\s+/).filter(Boolean).map(t => ({ text: t })); }
@@ -330,6 +355,7 @@ function showPasswordForm(required) {
 }
 function showLogin() {
   state.days = []; state.weeks = []; state.snaps = []; state.notes = []; state.intro = null; state.live = false; state.ready = false;
+  state.pubReq = {};   /* day -> earliest recorded publish request (ms), used as publish proof */
   needsPasswordChange = false;
   $('#modal').hidden = true; $('#modalBody').textContent = '';
   for (const id of ['detailMain','detailDrill','compareMain','compareDrill','planMain','dayDetail']) $('#' + id).replaceChildren();
@@ -419,6 +445,7 @@ async function loadFirestore(quiet = false) {
     fitPeriod();
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
     state.live = true; state.ready = true; notice.hidden = true; watchRenders();
+    loadPublishRequests();
     loadLogos().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
     loadPoses().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
     refreshRenderState(); setInterval(refreshRenderState, 5000);
@@ -1083,10 +1110,10 @@ function lockBanner(d, lk) {
     const sub = lk.auto
       ? (en ? 'Counted as published once the scheduled time passed' : 'اتحسب منشور لما الميعاد عدّى')
       : (en ? 'Everything is visible: text, look, poster, video and links' : 'كل حاجة ظاهرة: النص واللبس والبوستر والفيديو واللينكات');
-    return '<div class="lockbanner is-pub"><span class="lockicon">' + LOCK_SVG + '</span><strong>' + head + '</strong><span class="lockwhen">' + esc(sub) + '</span></div>';
+    return '<div class="lockbanner is-pub" style="flex-wrap:wrap;row-gap:4px"><span class="lockicon">' + LOCK_SVG + '</span><strong>' + head + '</strong><span class="lockwhen" style="flex:1 1 100%">' + esc(sub) + '</span></div>';
   }
   if (lk.reason === 'soon' && lk.at) {
-    return '<div class="lockbanner is-soon"><span class="lockicon">' + LOCK_SVG + '</span><strong>' +
+    return '<div class="lockbanner is-soon" style="flex-wrap:wrap;row-gap:4px"><span class="lockicon">' + LOCK_SVG + '</span><strong>' +
       (en ? 'Publishing at ' + formatCairoClock(lk.at, true) + ' — editing is locked from an hour before'
           : 'النشر الساعة ' + formatCairoClock(lk.at, true) + ' — التعديل مقفول من ساعة قبلها') +
       '</strong><span class="lockwhen">' + esc(en ? 'Locked since ' + formatCairoClock(lk.closesAt) : 'مقفول من ' + formatCairoClock(lk.closesAt)) + '</span></div>';
@@ -1512,6 +1539,28 @@ function stripRenderScript(id, status) {
     Promise.resolve(state.db.collection('renders').doc(id).update({ script: del }))
       .catch(() => { delete SCRIPT_STRIPPED[id]; });
   } catch (e) { delete SCRIPT_STRIPPED[id]; }
+}
+/* the publish request is the second proof of publication: the button writes it
+   to `requests`, so a day with a recorded publish request is live even when the
+   status field never got updated. Read once, best effort, never blocking. */
+async function loadPublishRequests() {
+  if (!state.live || !state.db) return;
+  try {
+    const snap = await state.db.collection('requests').orderBy('createdAt', 'desc').limit(80).get({ source: 'server' });
+    const map = {};
+    snap.forEach(doc => {
+      const r = doc.data() || {};
+      if (r.type !== 'publish') return;
+      const day = Number(r.day);
+      const at = Date.parse(String(r.createdAt || r.requestedAt || ''));
+      if (!Number.isFinite(day) || !Number.isFinite(at)) return;
+      if (!map[day] || at < map[day]) map[day] = at;
+    });
+    state.pubReq = map;
+    if (Object.keys(map).length) { renderAll(); if (/^#\/day\//.test(location.hash || '')) route(); }
+  } catch (e) {
+    logPush('fail', 'طلبات النشر', 'مش مقدرة تتقري — ' + ((e && e.message) || 'خطأ') + ' (اليوم بيتحسب منشور من اللينك برضه)');
+  }
 }
 function watchRenders() {
   if (!state.live || !state.db || state.renderUnsub) return;
@@ -1946,7 +1995,7 @@ function renderDay(n) {
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
       ${d.publishedTimes ? `<p class="muted small">${PLATFORMS.filter(p=>d.publishedTimes[p.key]).map(p=>{const t=Date.parse(d.publishedTimes[p.key]);return `${pLabel(p)}: ${Number.isFinite(t)?formatCairoClock(t):esc(d.publishedTimes[p.key])}`;}).join(' · ')}</p>` : ''}</div>
-      <span class="status3 ${st.cls}">${d.status==='script_only' ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
+      <span class="status3 ${st.cls}">${d.status==='script_only' && !isPublished(d) ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
     <div class="glass col" style="margin-top:12px" id="firstScreenBlock">
       ${secHead(LANG === 'en' ? 'First screen' : 'أول سكرين', d.day, 'first', { view: true, dis: DIS })}
       <div class="day-cols" style="margin-top:8px">
