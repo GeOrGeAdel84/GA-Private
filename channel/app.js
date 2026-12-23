@@ -251,6 +251,37 @@ function lastInjected() {
   const near = INJECTED.filter(x => now - x.at < 8000);
   return near.length ? near[near.length - 1].src : '';
 }
+/* one line per distinct error, with everything the browser will give us:
+   file, line, column, the error object's stack, and the trail of what just
+   happened. A burst of the same error inside 3s collapses into one line with a
+   count, so eight identical events cannot flood the log. */
+const ERR_BURST = new Map();
+function errLine(e) {
+  const msg = (e && e.message) || 'script error';
+  const file = e && e.filename ? String(e.filename) : '';
+  const where = file ? (file.split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0)) : '';
+  const st = e && e.error && e.error.stack ? String(e.error.stack).split('\n').slice(0, 3).join(' | ') : '';
+  const nm = e && e.error && (e.error.name || e.error.code) ? ' [' + [e.error.name, e.error.code].filter(Boolean).join('/') + ']' : '';
+  const inj = lastInjected();
+  let out = msg + nm + (where ? ' @ ' + where : '') + (st ? ' @ ' + st : '') + (inj ? ' @script=' + inj : '');
+  if (!where && !inj && crumbTrail()) out += ' @ بعد: ' + crumbTrail();
+  return { out, key: (file ? file.split('/').pop() : '') + '|' + msg.slice(0, 60) };
+}
+function logError(e) {
+  const { out, key } = errLine(e);
+  const now = Date.now();
+  const seen = ERR_BURST.get(key);
+  if (seen && now - seen.at < 3000) {
+    seen.n += 1; seen.at = now;
+    clearTimeout(seen.t);
+    seen.t = setTimeout(() => { appLog('error', 'window', out + ' ×' + seen.n); ERR_BURST.delete(key); }, 1200);
+    return;
+  }
+  const rec = { at: now, n: 1, t: null };
+  ERR_BURST.set(key, rec);
+  rec.t = setTimeout(() => { if (rec.n > 1) appLog('error', 'window', out + ' ×' + rec.n); ERR_BURST.delete(key); }, 1200);
+  appLog('error', 'window', out);
+}
 window.addEventListener('error', e => {
   const t = e && e.target;
   if (t && t !== window && t.tagName) {
@@ -260,13 +291,14 @@ window.addEventListener('error', e => {
     if (src && (tag === 'img' || tag === 'script' || tag === 'link')) appLog('error', 'ملف مالنّش: ' + tag, src);
     return;
   }
-  const where = e && e.filename ? (String(e.filename).split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0)) : '';
-  const inj = lastInjected();
-  let msg = ((e && e.message) || 'script error') + (where ? ' @ ' + where : '') + (inj ? ' @script=' + inj : '');
-  if (!where && !inj && crumbTrail()) msg += ' @ بعد: ' + crumbTrail();
-  appLog('error', 'window', msg, { stack: e && e.error && e.error.stack });
+  logError(e);
 }, true);
-window.addEventListener('unhandledrejection', e => appLog('error', 'promise', (e && e.reason && e.reason.message) || String(e && e.reason), { stack: e && e.reason && e.reason.stack }));
+window.addEventListener('unhandledrejection', e => {
+  const r = e && e.reason;
+  const msg = (r && (r.message || r.code)) || String(r);
+  const st = r && r.stack ? String(r.stack).split('\n').slice(0, 3).join(' | ') : '';
+  appLog('error', 'promise', String(msg).slice(0, 200) + (st ? ' @ ' + st : '') + (crumbTrail() ? ' @ بعد: ' + crumbTrail() : ''));
+});
 /* a 1s tick that throws would otherwise be invisible: name it and keep the screen name */
 function tick() {
   try {
@@ -1707,33 +1739,51 @@ function mediaRender(n) {
 const RENDER_SHEET_ID = '1LjU_3beq0Y5Tfm5CxYGpAEJBzkko-RevPRxM0nBMLFc';
 const RENDER_JSON = '../renders.json';
 /* the renderer cannot write the render document (rules refuse it), so the page
-   closes it: a finished row in the sheet is the proof. Without this the document
-   stays "queued" for ever and the card keeps waiting on a render that is done. */
-const RENDER_CLOSED = new Set();
-async function closeRenderDoc(id, row) {
+   mirrors the sheet row into it: queued -> rendering -> done/failed. Without this
+   the document stays "queued" for ever and the card never acknowledges a press. */
+const RENDER_SYNCED = new Map();
+async function syncRenderDoc(id, row) {
   if (!state.live || !state.user || !state.db) return;
+  const status = String(row.status || '').toLowerCase();
+  if (!status || status === 'queued') return;          /* the page's own request wrote that */
   const v = Number(row.version) || 0;
   if (!v) return;
-  const key = id + ':' + v;
-  if (RENDER_CLOSED.has(key)) return;
+  const progress = Math.max(0, Math.min(100, Math.round(Number(row.progress) || 0)));
+  const message = String(row.message || '').slice(0, 400);
+  const sig = [status, v, progress, message].join('|');
+  if (RENDER_SYNCED.get(id) === sig) return;
   const cur = state.renders[id] || {};
   const cv = Number(cur.version) || 0;
-  if (cv > v) return;                                    /* the doc is already ahead */
-  if (cur.status === 'done' && cv >= v) return;           /* nothing to close */
-  RENDER_CLOSED.add(key);
-  const at = row.renderedAt && row.renderedAt.toMillis ? row.renderedAt.toMillis() : (Date.parse(String(row.renderedAt || '')) || Date.now());
+  if (cv > v) return;                                    /* the document is already ahead */
+  RENDER_SYNCED.set(id, sig);
+  const ms = x => (x && x.toMillis ? x.toMillis() : (Date.parse(String(x || '')) || null));
   const ts = m => (window.firebase && firebase.firestore && firebase.firestore.Timestamp) ? firebase.firestore.Timestamp.fromMillis(m) : new Date(m).toISOString();
-  try {
-    await state.db.collection('renders').doc(id).update({
-      status: 'done', progress: 100, version: v,
-      videoUrl: row.videoUrl || '', posterUrl: row.posterUrl || '',
+  const fields = { status, version: v, progress, message };
+  if (status === 'done') {
+    const at = ms(row.renderedAt) || Date.now();
+    Object.assign(fields, {
+      progress: 100,
+      videoUrl: row.videoUrl || '',
+      posterUrl: row.posterUrl || '',
       durationSec: Number(row.durationSec) || null,
-      renderedAt: ts(at), finishedAt: ts(Date.now()),
-      message: row.message || '', error: null
+      renderedAt: ts(at),
+      finishedAt: ts(Date.now()),
+      error: null
     });
-    logPush('ok', 'قفل الريندر', id + ' — النسخة ' + v + ' اتقفلت في قاعدة البيانات من صف الشيت');
+  } else if (status === 'failed') {
+    Object.assign(fields, { error: String(row.error || message || 'فشل'), finishedAt: ts(Date.now()) });
+  } else if (row.startedAt) {
+    const st = ms(row.startedAt);
+    if (st) fields.startedAt = ts(st);
+  }
+  try {
+    await state.db.collection('renders').doc(id).update(fields);
+    state.renders[id] = Object.assign({}, cur, fields, { dayId: id, day: Number(id.replace(/\D+/g, '')) || 0 });
+    const m = (location.hash || '').match(/^#\/day\/(\d+)/);
+    if (m && Number(m[1]) === Number(state.renders[id].day)) paintRender(Number(m[1]));
+    if (status === 'done' || status === 'failed') logPush('ok', 'قفل الريندر', id + ' — ' + status + ' v' + v + ' اتكتب في قاعدة البيانات من صف الشيت');
   } catch (e) {
-    RENDER_CLOSED.delete(key);
+    RENDER_SYNCED.delete(id);
     logPush('fail', 'قفل الريندر', id + ' — ' + errText(e));
   }
 }
@@ -1760,7 +1810,7 @@ function mergeRenderRow(row) {
   if (next.day === undefined) next.day = Number(id.replace(/\D+/g, '')) || cur.day || 0;
   state.renders[id] = next;
   if (next.status === 'done' && (next.videoUrl || (PLAYABLE_MEDIA[id] && PLAYABLE_MEDIA[id].video))) applyRender(next);
-  if (String(row.status) === 'done') closeRenderDoc(id, Object.assign({ version: v }, row));
+  syncRenderDoc(id, Object.assign({ version: v }, row));
   if (next.status === 'done' || next.status === 'failed') stripRenderScript(id, next.status);
 }
 /* the bus file is published separately from the page, so a missing or broken
@@ -2159,6 +2209,7 @@ function hookEditor(d, lk, DIS) {
     </div>`}</div>`;
 }
 function renderDay(n) {
+  try {
   const d = state.days.find(x => x.day === n);
   $('#planMain').hidden = true;
   const freshDay = state.lastDayShown !== n;
@@ -2291,6 +2342,9 @@ function renderDay(n) {
   paintPreview();
   paintPoster(n);
   setTimeout(() => verifyPosterNodes(box), 0);
+  } catch (err) {
+    logPush('error', 'رسم اليوم', 'يوم ' + n + ' — ' + errText(err));
+  }
 }
 
 /* ---------- drill downs ---------- */
