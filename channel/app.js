@@ -934,7 +934,10 @@ function checkRenderNotifications() {
   if (!rows.length) return;
   const seen = notifiedSet();
   if (!localStorage.getItem('ga-notify-baseline')) {
-    rows.forEach(([id, r]) => seen.add(id + ':' + (r.version || 1)));
+    rows.forEach(([id, r]) => {
+      const at = r.renderedAt && r.renderedAt.toMillis ? r.renderedAt.toMillis() : (Date.parse(r.renderedAt || '') || 0);
+      if (!at || Date.now() - at > 30 * 60000) seen.add(id + ':' + (r.version || 1));
+    });
     try { localStorage.setItem('ga-notified-renders', JSON.stringify([...seen].slice(-200))); localStorage.setItem('ga-notify-baseline', '1'); } catch (e) {}
     return;
   }
