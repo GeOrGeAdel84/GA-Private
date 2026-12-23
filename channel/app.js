@@ -254,7 +254,8 @@ window.addEventListener('error', e => {
   if (t && t !== window && t.tagName) {
     /* a file that failed to load: name it, once per url */
     const src = String(t.src || t.href || '').slice(0, 180);
-    if (src) appLog('error', 'ملف مالنّش: ' + String(t.tagName).toLowerCase(), src);
+    const tag = String(t.tagName).toLowerCase();
+    if (src && (tag === 'img' || tag === 'script' || tag === 'link')) appLog('error', 'ملف مالنّش: ' + tag, src);
     return;
   }
   const where = e && e.filename ? (String(e.filename).split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0)) : '';
@@ -1080,11 +1081,11 @@ function lockBanner(d, lk) {
       : (en ? 'Everything is visible: text, look, poster, video and links' : 'كل حاجة ظاهرة: النص واللبس والبوستر والفيديو واللينكات');
     return '<div class="lockbanner is-pub"><span class="lockicon">' + LOCK_SVG + '</span><strong>' + head + '</strong><span class="lockwhen">' + esc(sub) + '</span></div>';
   }
-  if (lk.reason === 'soon' && lk.closesAt) {
+  if (lk.reason === 'soon' && lk.at) {
     return '<div class="lockbanner is-soon"><span class="lockicon">' + LOCK_SVG + '</span><strong>' +
-      (en ? 'Publishing at ' + formatCairoClock(lk.closesAt, true) + ' — editing is locked until then'
-          : 'النشر الساعة ' + formatCairoClock(lk.closesAt, true) + ' — التعديل مقفول لحد المعاد') +
-      '</strong></div>';
+      (en ? 'Publishing at ' + formatCairoClock(lk.at, true) + ' — editing is locked from an hour before'
+          : 'النشر الساعة ' + formatCairoClock(lk.at, true) + ' — التعديل مقفول من ساعة قبلها') +
+      '</strong><span class="lockwhen">' + esc(en ? 'Locked since ' + formatCairoClock(lk.closesAt) : 'مقفول من ' + formatCairoClock(lk.closesAt)) + '</span></div>';
   }
   return `<div class="lockbanner is-open"><strong>${editStateText(lk)}</strong>${!lk.closesAt ? `<span class="lockwhen">${T('noSchedule')}</span>` : ''}</div>`;
 }
@@ -1914,6 +1915,7 @@ function renderDay(n) {
   const box = $('#dayDetail'); box.hidden = false;
   if (!d) { box.innerHTML = '<div class="note">اليوم مش موجود</div>'; return; }
   setTimeout(() => { if (!freshDay) return; try { box.querySelectorAll('.logo-row,.swatches').forEach(el => { el.scrollLeft = 0; }); } catch (e) {} }, 0);
+  if (freshDay) logPush('info', 'فتح يوم ' + n, 'الحالة في الصفحة: ' + status3(d) + ' · status=' + (d.status || '—') + ' · لينك=' + (d.videoUrl ? 'أيوه' : 'لأ'));
   const st = STATUS3[status3(d)];
   const ch = d.choices || {};
   const hist = d.history || [];
