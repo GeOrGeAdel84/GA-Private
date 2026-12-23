@@ -838,7 +838,7 @@ function watchRenders() {
   } catch (e) { /* realtime not available */ }
 }
 const PLAYABLE_MEDIA = {
-  'day-04': { video: 'media/day-04/v5-37763a30.mp4', poster: 'media/day-04/poster-v5-b80c5dea.png', version: 5, durationSec: 55.116, renderedAt: '2026-12-23T02:20:00+02:00', outfit: { colorName: 'أصفر' } },
+  'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
   'day-05': { video: 'media/day-05/v1-21d4486d.mp4', poster: 'media/day-05/poster-v1-ebd5859f.png', version: 1, durationSec: 62.977, renderedAt: '2026-12-23T05:37:00+02:00', outfit: { colorName: 'تركواز' } }
 };
 function playableUrl(dayId, kind, url) {
@@ -1064,10 +1064,18 @@ function paintLook(n) {
   const pick = document.querySelector('[data-custom-pick]');
   if (pick && /^#[0-9a-fA-F]{6}$/.test(color)) pick.value = color;
 }
+const CLOTH_KEYS = { classic: 'كلاسيك', tshirt: 'تيشيرت', 't-shirt': 'تيشيرت', polo: 'بولو', hoodie: 'هودي', shirt: 'قميص' };
+function clothLabel(t) {
+  if (!t) return '';
+  const k = String(t).trim();
+  const ar = CLOTH_KEYS[k.toLowerCase()];
+  if (!ar) return k;
+  return LANG === 'en' ? k : ar;
+}
 function outfitText(o) {
   if (!o) return '';
-  const name = o.colorName || ((SHIRT_COLORS.find(c => c.hex === o.color) || {}).name) || o.color || '';
-  return [o.type || '', name].filter(Boolean).join(' · ');
+  const name = o.colorName || ((SHIRT_COLORS.find(c => String(c.hex).toLowerCase() === String(o.color || '').toLowerCase()) || {}).name) || o.color || '';
+  return [clothLabel(o.type), name].filter(Boolean).join(' · ');
 }
 function outfitLine(d, r, id, en) {
   const ch = d.choices || {};
