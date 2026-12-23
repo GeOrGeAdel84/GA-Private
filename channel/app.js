@@ -172,13 +172,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-39 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-40 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-39';
-  } catch (e) { return 'perf-39'; }
+    return v || 'perf-40';
+  } catch (e) { return 'perf-40'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -1086,12 +1086,30 @@ function drawPose(ctx, canvas, pose, o, m) {
     }
     const li = img(logoUrl(o.logoId, inkFor(o.color)));
     if (li && lx !== null && ly !== null) {
-      ctx.drawImage(li, lx * sx, ly * sy, lw * sx, lh * sy);
+      const px = { x: lx * sx, y: ly * sy, w: lw * sx, h: lh * sy };
+      const hand = g.hand ? img(POSE_DIR + g.hand) : null;
+      /* the render engine zeroes the print's alpha on skin, so the hand reads in front of
+         the logo - and nothing else is painted, which keeps the watch and sleeve intact */
+      const knocked = hand ? logoKnockout(pose.id, li, hand, px, W, H) : null;
+      if (knocked) ctx.drawImage(knocked, 0, 0);
+      else ctx.drawImage(li, px.x, px.y, px.w, px.h);
     }
   }
-  /* hands always sit above the garment and the print - with or without a logo */
-  const hand = g.hand ? img(POSE_DIR + g.hand) : null;
-  if (hand) ctx.drawImage(hand, 0, 0, W, H);
+}
+
+function logoKnockout(poseId, li, hand, px, W, H) {
+  const key = 'logo:' + poseId + ':' + (li.src || '') + ':' + W + ':' + [px.x, px.y, px.w, px.h].join(',');
+  const hit = state.imgCache[key];
+  if (hit && hit.done) return hit.el;
+  const off = document.createElement('canvas');
+  off.width = W; off.height = H;
+  const ox = off.getContext('2d');
+  ox.drawImage(li, px.x, px.y, px.w, px.h);
+  ox.globalCompositeOperation = 'destination-out';
+  ox.drawImage(hand, 0, 0, W, H);
+  ox.globalCompositeOperation = 'source-over';
+  state.imgCache[key] = { el: off, done: true };
+  return off;
 }
 function paintPreview() {
   const wrap = document.getElementById('outfitPreview');
