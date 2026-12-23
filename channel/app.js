@@ -172,7 +172,14 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-const APP_VERSION = 'perf-15';
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-39 in index.html) */
+const APP_VERSION = (function () {
+  try {
+    const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
+    const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
+    return v || 'perf-39';
+  } catch (e) { return 'perf-39'; }
+})();
 function appLog(level, action, message, extra) {
   try {
     const doc = {
@@ -1081,9 +1088,10 @@ function drawPose(ctx, canvas, pose, o, m) {
     if (li && lx !== null && ly !== null) {
       ctx.drawImage(li, lx * sx, ly * sy, lw * sx, lh * sy);
     }
-    const hand = g.hand ? img(POSE_DIR + g.hand) : null;
-    if (hand) ctx.drawImage(hand, 0, 0, W, H);
   }
+  /* hands always sit above the garment and the print - with or without a logo */
+  const hand = g.hand ? img(POSE_DIR + g.hand) : null;
+  if (hand) ctx.drawImage(hand, 0, 0, W, H);
 }
 function paintPreview() {
   const wrap = document.getElementById('outfitPreview');
