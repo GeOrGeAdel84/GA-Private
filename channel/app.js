@@ -1706,6 +1706,37 @@ function mediaRender(n) {
 }
 const RENDER_SHEET_ID = '1LjU_3beq0Y5Tfm5CxYGpAEJBzkko-RevPRxM0nBMLFc';
 const RENDER_JSON = '../renders.json';
+/* the renderer cannot write the render document (rules refuse it), so the page
+   closes it: a finished row in the sheet is the proof. Without this the document
+   stays "queued" for ever and the card keeps waiting on a render that is done. */
+const RENDER_CLOSED = new Set();
+async function closeRenderDoc(id, row) {
+  if (!state.live || !state.user || !state.db) return;
+  const v = Number(row.version) || 0;
+  if (!v) return;
+  const key = id + ':' + v;
+  if (RENDER_CLOSED.has(key)) return;
+  const cur = state.renders[id] || {};
+  const cv = Number(cur.version) || 0;
+  if (cv > v) return;                                    /* the doc is already ahead */
+  if (cur.status === 'done' && cv >= v) return;           /* nothing to close */
+  RENDER_CLOSED.add(key);
+  const at = row.renderedAt && row.renderedAt.toMillis ? row.renderedAt.toMillis() : (Date.parse(String(row.renderedAt || '')) || Date.now());
+  const ts = m => (window.firebase && firebase.firestore && firebase.firestore.Timestamp) ? firebase.firestore.Timestamp.fromMillis(m) : new Date(m).toISOString();
+  try {
+    await state.db.collection('renders').doc(id).update({
+      status: 'done', progress: 100, version: v,
+      videoUrl: row.videoUrl || '', posterUrl: row.posterUrl || '',
+      durationSec: Number(row.durationSec) || null,
+      renderedAt: ts(at), finishedAt: ts(Date.now()),
+      message: row.message || '', error: null
+    });
+    logPush('ok', 'قفل الريندر', id + ' — النسخة ' + v + ' اتقفلت في قاعدة البيانات من صف الشيت');
+  } catch (e) {
+    RENDER_CLOSED.delete(key);
+    logPush('fail', 'قفل الريندر', id + ' — ' + errText(e));
+  }
+}
 function mergeRenderRow(row) {
   if (!row || !row.dayId) return;
   const id = String(row.dayId);
@@ -1729,6 +1760,7 @@ function mergeRenderRow(row) {
   if (next.day === undefined) next.day = Number(id.replace(/\D+/g, '')) || cur.day || 0;
   state.renders[id] = next;
   if (next.status === 'done' && (next.videoUrl || (PLAYABLE_MEDIA[id] && PLAYABLE_MEDIA[id].video))) applyRender(next);
+  if (String(row.status) === 'done') closeRenderDoc(id, Object.assign({ version: v }, row));
   if (next.status === 'done' || next.status === 'failed') stripRenderScript(id, next.status);
 }
 /* the bus file is published separately from the page, so a missing or broken
@@ -3109,8 +3141,11 @@ document.addEventListener('click', async e => {
     if (draftCount(n)) { await saveDraft(n); }
     const type = t.dataset.gen ? 'generate' : 'publish';
     const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook, hookWords: hookWords(d),
-      look: { shirtType: (d.choices || {}).shirtType, shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false },
-      script: { narration: d.narration, steps: d.steps, cta: d.cta }, platform: d.platform, date: d.date,
+      look: { shirtType: (d.choices || {}).shirtType, shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false,
+        logoId: (d.choices || {}).logoId || '', logoSize: (d.choices || {}).logoId ? ((d.choices || {}).logoSize || 'small') : '' },
+      script: { narration: d.narration, steps: d.steps, cta: d.cta,
+        ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '' },
+      platform: d.platform, date: d.date,
       requestedAt: new Date().toISOString() };
     $('#modalTitle').textContent = type === 'generate' ? `طلب توليد — يوم ${d.day}` : `طلب نشر — يوم ${d.day}`;
     $('#modalHint').textContent = 'النشر والتوليد بينفذهم Instinct. الطلب بيتسجل والنتيجة بترجع على نفس اليوم.';
