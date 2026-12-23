@@ -853,16 +853,20 @@ async function renderLog() {
       '<span style="flex:1;font-size:12px;word-break:break-word"><b>' + esc(r.action || '') + '</b>' + (r.message ? ' — ' + esc(r.message) : '') + '</span>' +
     '</div>').join('') : '<p class="muted small">' + (en ? 'Nothing logged yet.' : 'مفيش حاجة متسجلة لسه.') + '</p>';
   box.innerHTML =
-    '<div class="card" style="padding:14px">' +
-      '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">' +
+    '<div class="card" style="padding:14px;min-width:0">' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between;min-width:0">' +
         '<div><b>' + (en ? 'Log' : 'السجل') + '</b> <span class="muted small">' + esc(src) + ' · v' + esc(APP_VERSION) + '</span></div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;min-width:0">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;width:100%">' +
+          '<button type="button" class="btn ' + (logClearAsk ? 'btn-solid' : 'btn-gold') + '" data-logclear="1" style="flex:0 0 auto;padding:7px 14px;font-size:12.5px">' + (logClearAsk ? (en ? 'Tap again to clear' : 'دوس تاني للمسح') : (en ? 'Clear log' : 'امسح السجل')) + '</button>' +
+          '<button type="button" class="btn btn-ghost" data-logcopy="1" style="flex:0 0 auto;padding:7px 14px;font-size:12.5px">' + (en ? 'Copy' : 'انسخ') + '</button>' +
+          '<button type="button" class="btn btn-ghost" data-logrefresh="1" style="flex:0 0 auto;padding:7px 14px;font-size:12.5px">' + (en ? 'Refresh' : 'تحديث') + '</button>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;width:100%">' +
           chip('all', en ? 'All' : 'الكل', rows.length) +
           chip('errors', en ? 'Errors' : 'أخطاء', rows.filter(isErr).length) +
           chip('press', en ? 'Presses' : 'ضغطات', rows.filter(r => r.level === 'press').length) +
-          '<button type="button" class="btn btn-ghost" data-logrefresh="1" style="padding:4px 12px;font-size:12px">' + (en ? 'Refresh' : 'تحديث') + '</button>' +
-          '<button type="button" class="btn btn-ghost" data-logcopy="1" style="padding:4px 12px;font-size:12px">' + (en ? 'Copy' : 'انسخ') + '</button>' +
-          '<button type="button" class="btn ' + (logClearAsk ? 'btn-solid' : 'btn-ghost') + '" data-logclear="1" style="padding:4px 12px;font-size:12px">' + (logClearAsk ? (en ? 'Tap again to clear' : 'دوس تاني للمسح') : (en ? 'Clear log' : 'امسح السجل')) + '</button>' +
         '</div>' +
       '</div>' +
       '<p class="muted small" style="margin:8px 0">' + (en ? 'Every press, every edit, and why an edit did not apply.' : 'كل ضغطة، وكل تعديل، وليه التعديل ما اتطبقش.') + '</p>' +
