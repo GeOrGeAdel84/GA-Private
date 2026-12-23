@@ -735,7 +735,8 @@ function renderPlan() {
 /* ---------- قفل التعديل ---------- */
 const LOCK_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm0 2a3 3 0 0 1 3 3v2H9V7a3 3 0 0 1 3-3Zm0 10a1.8 1.8 0 0 1 1 3.3V19a1 1 0 0 1-2 0v-1.7A1.8 1.8 0 0 1 12 14Z"/></svg>';
 function safeUrl(raw) { try { const u = new URL(raw); return ['https:','http:'].includes(u.protocol) ? u.href : ''; } catch (_) { return ''; } }
-function posterFor(d) { return /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '') ? d.posterData : safeUrl(d.imageUrl); }
+function repoMedia(day) { return PLAYABLE_MEDIA['day-' + String(day).padStart(2, '0')] || {}; }
+function posterFor(d) { return /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '') ? d.posterData : (safeUrl(d.imageUrl) || repoMedia(d.day).poster || ''); }
 function platformLinks(links) {
   const items = PLATFORMS.filter(p => safeUrl(links?.[p.key]));
   return items.length ? `<div class="platform-links">${items.map(p => `<a class="btn btn-ghost" href="${esc(safeUrl(links[p.key]))}" target="_blank" rel="noopener noreferrer">${pIcon(p)} <span>${pLabel(p)}</span></a>`).join('')}</div>` : '';
@@ -744,11 +745,12 @@ function videoBlock(d) {
   const links = platformLinks(d.links);
   if (links) return links;
 
-  const u = safeUrl(d.videoUrl);
+  const u = safeUrl(d.videoUrl) || repoMedia(d.day).video || '';
   if (!u) return '<div class="poster big"><span class="poster-ph">' + (d.day === 3 && d.status !== 'published' ? (LANG === 'en' ? 'Not published' : 'مش منشور') : T('noVideo')) + '</span></div>';
   const isYt = /youtube\.com|youtu\.be/.test(u);
   const isImg = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u);
   if (isImg) return '<div class="poster big"><img src="' + esc(u) + '" alt="فيديو اليوم ' + d.day + '"></div>';
+  if (/\.(mp4|webm)(\?|$)/i.test(u)) { const po = posterFor(d); return '<video class="rvideo" controls playsinline preload="metadata"' + (po ? ' poster="' + esc(po) + '"' : '') + ' src="' + esc(u) + '"></video>'; }
   return '<a class="vlink" href="' + esc(u) + '" target="_blank" rel="noopener"><span class="vplay">▶</span><span>' + (isYt ? 'شاهد على يوتيوب' : 'شاهد الفيديو') + '</span></a>';
 }
 const LOCK_MINUTES = 60;
@@ -812,7 +814,7 @@ function watchRenders() {
     }, () => {});
   } catch (e) { /* realtime not available */ }
 }
-const PLAYABLE_MEDIA = { 'day-04': { video: 'media/day-04/v4.mp4', poster: 'media/day-04/poster-v4.png', version: 4, durationSec: 55.116, renderedAt: '2026-12-23T02:15:00+02:00' } };
+const PLAYABLE_MEDIA = { 'day-04': { video: 'media/day-04/v5.mp4', poster: 'media/day-04/poster-v5.png', version: 5, durationSec: 55.116, renderedAt: '2026-12-23T02:20:00+02:00' } };
 function playableUrl(dayId, kind, url) {
   const m = PLAYABLE_MEDIA[String(dayId)];
   if (m && m[kind] && /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '')) return m[kind];
