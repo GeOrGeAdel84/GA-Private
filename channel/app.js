@@ -172,13 +172,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-44 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-46 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-44';
-  } catch (e) { return 'perf-44'; }
+    return v || 'perf-46';
+  } catch (e) { return 'perf-46'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -957,14 +957,33 @@ function hsvToRgb(h, s, v) {
 /* the fabric the mask stops short of (collar band, shoulder tops, placket):
    flood the mask out through fabric-coloured body pixels only. Skin, hair,
    glasses and trousers are saturated or dark, so the fill cannot cross them. */
-function growFabric(inc, body, w, h, neutral) {
+/* interior holes in the neutral layer (the watch and other punch-outs): transparent
+   pixels that are not connected to the outside of the art. The collar band is transparent
+   too but it opens onto the neckline, so it is reachable and stays fillable. */
+function neutralHoles(neutral, w, h) {
+  const N = w * h, seen = new Uint8Array(N), stack = new Int32Array(N);
+  let sp = 0;
+  const push = i => { if (!seen[i] && neutral[i * 4 + 3] < 20) { seen[i] = 1; stack[sp++] = i; } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (sp > 0) {
+    const i = stack[--sp], y = (i / w) | 0, x = i - y * w;
+    if (x > 0) push(i - 1);
+    if (x < w - 1) push(i + 1);
+    if (y > 0) push(i - w);
+    if (y < h - 1) push(i + w);
+  }
+  const hole = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (!seen[i] && neutral[i * 4 + 3] < 20) hole[i] = 1;
+  return hole;
+}
+
+function growFabric(inc, body, w, h, hole) {
   const N = w * h;
   const fab = new Uint8Array(N);
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     if (body[p + 3] < 160) continue;
-    /* never grow the fill into a punched hole in the neutral layer (the watch, hardware):
-       those pixels are meant to show the body art, not the garment colour */
-    if (neutral && neutral[p + 3] < 20) continue;
+    if (hole && hole[i]) continue;
     const r = body[p], g = body[p + 1], b = body[p + 2];
     const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
     const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -1019,7 +1038,7 @@ function tintLayer(neutral, mask, color, bodySrc, targetW) {
     const bx = bc.getContext('2d');
     bx.drawImage(bodySrc, 0, 0, w, h);
     body = bx.getImageData(0, 0, w, h).data;
-    c.fabricAdded = growFabric(inc, body, w, h, d);
+    c.fabricAdded = growFabric(inc, body, w, h, neutralHoles(d, w, h));
   }
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     const mIn = mData[p + 3] ? (mData[p] * 0.299 + mData[p + 1] * 0.587 + mData[p + 2] * 0.114) / 255 : 0;
