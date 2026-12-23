@@ -1160,14 +1160,15 @@ function tintLayer(neutral, mask, color, bodySrc, targetW) {
   x.putImageData(nData, 0, 0);
   return c;
 }
-function tintedGarment(poseId, kind, g, color, targetW) {
+function tintedGarment(poseId, kind, g, color, targetW, bodyFile) {
   if (!g || !g.neutral) return null;
-  const key = 'tint:' + poseId + ':' + kind + ':' + String(color || '').toLowerCase() + ':' + (targetW || 0);
+  const key = 'tint:' + poseId + ':' + kind + ':' + String(color || '').toLowerCase() + ':' + (targetW || 0) + ':' + (bodyFile || '');
   const hit = state.imgCache[key];
   if (hit && hit.done) return hit.el;
   const neutral = img(POSE_DIR + g.neutral);
   const mask = g.mask ? img(POSE_DIR + g.mask) : null;
-  const bodyEl = g.body ? img(POSE_DIR + g.body) : null;
+  const srcBody = (kind === 'hoodie') ? null : (bodyFile || g.body);
+  const bodyEl = srcBody ? img(POSE_DIR + srcBody) : null;
   if (!neutral) return null;
   const cv = color && mask ? tintLayer(neutral, mask, color, bodyEl, targetW) : neutral;
   /* cache only once the body layer is decoded, so the collar fill is never lost */
@@ -1223,7 +1224,7 @@ function drawPose(ctx, canvas, pose, o, m) {
   const bodyFile = (o.garment === 'hoodie' && g.bodyHoodie) ? g.bodyHoodie : g.body;
   const body = img(POSE_DIR + bodyFile);
   if (body) ctx.drawImage(body, 0, 0, W, H);
-  const painted = tintedGarment(pose.id, o.garment, g, o.color, W);
+  const painted = tintedGarment(pose.id, o.garment, g, o.color, W, bodyFile);
   if (painted) ctx.drawImage(painted, 0, 0, W, H);
   if (o.logoId) {
     const large = o.logoSize === 'large';
