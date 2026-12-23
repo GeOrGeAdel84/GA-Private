@@ -192,22 +192,31 @@ const APP_VERSION = (function () {
     return v || 'perf-53';
   } catch (e) { return 'perf-53'; }
 })();
-function appLog(level, action, message, extra) {
+/* ---------- سجل الضغطات والأخطاء (تاب «السجل») ---------- */
+const LOG_KEY = 'ga.log.v1';
+const LOG_MAX = 400;
+let logSeq = 0;
+let logCtx = null;
+function logRead() { try { const a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function logWrite(a) { try { localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(0, LOG_MAX))); } catch (e) {} }
+function logPush(level, action, message, extra) {
+  let e = null;
   try {
-    const doc = {
-      ts: new Date().toISOString(),
-      level: level || 'error',
-      action: String(action || 'unknown').slice(0, 80),
-      message: String(message || '').slice(0, 500),
-      stack: extra && extra.stack ? String(extra.stack).slice(0, 1200) : null,
-      url: location.href.slice(0, 300),
-      ua: (navigator.userAgent || '').slice(0, 200),
-      dayId: (extra && extra.dayId) ? String(extra.dayId) : null,
-      appVersion: APP_VERSION
-    };
-    if (state.live && state.db) state.db.collection('logs').add(doc).catch(() => {});
-  } catch (e) {}
+    e = { id: 'l' + Date.now().toString(36) + (++logSeq).toString(36), ts: new Date().toISOString(),
+          level: String(level || 'info'), action: String(action || '').slice(0, 120),
+          message: String(message || '').slice(0, 400),
+          dayId: extra && extra.dayId ? String(extra.dayId) : null,
+          press: (extra && extra.press) || logCtx, v: APP_VERSION };
+    const arr = logRead(); arr.unshift(e); logWrite(arr);
+    if (state.live && state.db) {
+      state.db.collection('logs').add({ ts: e.ts, level: e.level, action: e.action, message: e.message,
+        stack: extra && extra.stack ? String(extra.stack).slice(0, 1200) : null, url: location.href.slice(0, 300),
+        ua: (navigator.userAgent || '').slice(0, 200), dayId: e.dayId, appVersion: APP_VERSION }).catch(() => {});
+    }
+  } catch (err) {}
+  return e ? e.id : null;
 }
+function appLog(level, action, message, extra) { return logPush(level, action, message, extra); }
 window.addEventListener('error', e => appLog('error', 'window', (e && e.message) || 'script error', { stack: e && e.error && e.error.stack }));
 window.addEventListener('unhandledrejection', e => appLog('error', 'promise', (e && e.reason && e.reason.message) || String(e && e.reason), { stack: e && e.reason && e.reason.stack }));
 function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, ms); }
@@ -403,7 +412,7 @@ function route() {
   if ((m = h.match(/^day\/(\d+)$/))) { showTab('plan'); renderDay(Number(m[1])); return; }
   if ((m = h.match(/^video\/([^/]+)(?:\/([a-z]+))?$/))) { showTab('detail'); renderVideoDrill(routeKey(m[1]), m[2] || null); return; }
   if ((m = h.match(/^followers\/([a-z]+)$/))) { showTab('compare'); renderFollowerDrill(m[1]); return; }
-  if (h === 'compare' || h === 'plan' || h === 'detail') showTab(h);
+  if (h === 'compare' || h === 'plan' || h === 'detail' || h === 'log') showTab(h);
   else showTab('detail');
 }
 function showTab(name) {
@@ -412,6 +421,7 @@ function showTab(name) {
   if (name === 'detail' && !/^#\/?(video|followers)\//.test(location.hash)) { $('#detailMain').hidden = false; $('#detailDrill').hidden = true; }
   if (name === 'compare' && !/^#\/?followers\//.test(location.hash)) { $('#compareMain').hidden = false; $('#compareDrill').hidden = true; }
   if (name === 'plan' && !/^#\/?day\//.test(location.hash)) { $('#planMain').hidden = false; $('#dayDetail').hidden = true; }
+  if (name === 'log') renderLog();
 }
 function renderAll() {
   if (!state.ready) return;
@@ -719,6 +729,71 @@ function migrationPill() {
   const ok = loaded.size === 32 && [...Array(32)].every((_, i) => loaded.has(i + 1));
   const n = ok ? '٣٢' : perfNum(loaded.size);
   return `<span class="pill ${ok ? 'pill-on' : 'pill-warn'}" title="${LANG === 'en' ? 'Day records loaded from the database' : 'مستندات الأيام المحمّلة من قاعدة البيانات'}">${LANG === 'en' ? 'Migrated ' + n + '/32' : 'اترحّل ' + n + '/٣٢'}</span>`;
+}
+/* ---------- تاب السجل ---------- */
+function logLevelLabel(l) {
+  const en = LANG === 'en';
+  if (l === 'error') return en ? 'Error' : 'خطأ';
+  if (l === 'fail') return en ? 'Not applied' : 'ما اتنفذش';
+  if (l === 'noop') return en ? 'No change' : 'مفيش تغيير';
+  if (l === 'press') return en ? 'Press' : 'ضغطة';
+  return en ? 'Applied' : 'اتنفذ';
+}
+function logLevelColor(l) {
+  return l === 'error' ? '#ff5a5a' : l === 'fail' ? '#fb923c' : l === 'noop' ? '#f5c542' : l === 'press' ? '#8b93a7' : '#10b981';
+}
+async function logFetchRemote() {
+  if (!(state.live && state.db)) return null;
+  try {
+    const snap = await state.db.collection('logs').orderBy('ts', 'desc').limit(120).get();
+    const out = [];
+    snap.forEach(doc => { const x = doc.data() || {}; out.push({ ts: x.ts, level: x.level || 'error', action: x.action || '', message: x.message || '', dayId: x.dayId || null }); });
+    return out;
+  } catch (e) { return null; }
+}
+async function renderLog() {
+  const box = $('#logMain'); if (!box) return;
+  const en = LANG === 'en';
+  box.innerHTML = '<p class="muted small">' + (en ? 'Loading…' : 'بيحمّل…') + '</p>';
+  const remote = await logFetchRemote();
+  let rows = logRead().slice();
+  if (remote && remote.length) {
+    const seen = new Set(rows.map(r => String(r.ts) + '|' + String(r.action)));
+    rows = rows.concat(remote.filter(r => !seen.has(String(r.ts) + '|' + String(r.action))));
+    rows.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+  }
+  const filter = state.logFilter || 'all';
+  const isErr = r => r.level === 'error' || r.level === 'fail';
+  const shown = rows.filter(r => filter === 'errors' ? isErr(r) : filter === 'press' ? r.level === 'press' : true);
+  const chip = (k, label, n) => '<button type="button" class="btn ' + (filter === k ? 'btn-gold' : 'btn-ghost') + '" data-logf="' + k + '" style="padding:4px 12px;font-size:12px">' + label + ' (' + n + ')</button>';
+  const src = remote ? (en ? 'database + this device' : 'قاعدة البيانات + الجهاز') : (en ? 'this device only' : 'الجهاز ده بس');
+  const body = shown.length ? shown.slice(0, 200).map(r =>
+    '<div class="logrow" style="display:flex;gap:10px;align-items:flex-start;padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.07)">' +
+      '<span style="flex:0 0 58px;font-size:11px;opacity:.6;direction:ltr">' + esc(String(r.ts || '').slice(11, 19)) + '</span>' +
+      '<span style="flex:0 0 78px;font-size:11px;font-weight:700;color:' + logLevelColor(r.level) + '">' + esc(logLevelLabel(r.level)) + '</span>' +
+      '<span style="flex:1;font-size:12px;word-break:break-word"><b>' + esc(r.action || '') + '</b>' + (r.message ? ' — ' + esc(r.message) : '') + '</span>' +
+    '</div>').join('') : '<p class="muted small">' + (en ? 'Nothing logged yet.' : 'مفيش حاجة متسجلة لسه.') + '</p>';
+  box.innerHTML =
+    '<div class="card" style="padding:14px">' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">' +
+        '<div><b>' + (en ? 'Log' : 'السجل') + '</b> <span class="muted small">' + esc(src) + ' · v' + esc(APP_VERSION) + '</span></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+          chip('all', en ? 'All' : 'الكل', rows.length) +
+          chip('errors', en ? 'Errors' : 'أخطاء', rows.filter(isErr).length) +
+          chip('press', en ? 'Presses' : 'ضغطات', rows.filter(r => r.level === 'press').length) +
+          '<button type="button" class="btn btn-ghost" data-logrefresh="1" style="padding:4px 12px;font-size:12px">' + (en ? 'Refresh' : 'تحديث') + '</button>' +
+          '<button type="button" class="btn btn-ghost" data-logcopy="1" style="padding:4px 12px;font-size:12px">' + (en ? 'Copy' : 'انسخ') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<p class="muted small" style="margin:8px 0">' + (en ? 'Every press, every edit, and why an edit did not apply.' : 'كل ضغطة، وكل تعديل، وليه التعديل ما اتطبقش.') + '</p>' +
+      '<div id="logList">' + body + '</div>' +
+    '</div>';
+  box.querySelectorAll('[data-logf]').forEach(b => b.addEventListener('click', () => { state.logFilter = b.dataset.logf; renderLog(); }));
+  const rf = box.querySelector('[data-logrefresh]'); if (rf) rf.addEventListener('click', () => renderLog());
+  const cp = box.querySelector('[data-logcopy]'); if (cp) cp.addEventListener('click', () => {
+    const txt = rows.map(r => r.ts + ' | ' + r.level + ' | ' + r.action + ' | ' + (r.message || '')).join('\n');
+    navigator.clipboard.writeText(txt).then(() => toast(en ? 'Copied' : 'اتنسخ'), () => toast(T('copyFail')));
+  });
 }
 function renderPlan() {
   const editableNow = d => state.live && !lockInfo(d).locked;
@@ -1569,8 +1644,10 @@ async function requestRender(n) {
     state.renders[id] = { ...payload, requestedAt: null };
     paintRender(n);
     toast(LANG === 'en' ? 'Request sent — rendering' : 'الطلب اتبعت — بنجهّز الفيديو');
+    logPush('ok', 'طلب رندر', 'v' + version + ' اتبعت', { dayId: id });
   } catch (e) {
     appLog('error', 'render-request', String((e && e.message) || e), { stack: e && e.stack });
+    logPush('fail', 'طلب رندر', 'ما اتبعتش: ' + String((e && e.message) || e), { dayId: id });
     toast(LANG === 'en' ? 'The request was not sent. Try again.' : 'الطلب مابعتش. جرّب تاني.');
   }
 }
@@ -1971,13 +2048,14 @@ function paintDraftBar(n) {
   if (saveBtn) saveBtn.disabled = !c;
 }
 function stage(d, field, value, label, choice = false, light = false) {
-  if (!d) return;
-  if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  if (!d) { logPush('fail', 'تعديل:' + field, 'اليوم مش موجود'); return; }
+  if (!state.live || lockInfo(d).locked) { logPush('fail', 'تعديل:' + field, state.live ? 'اليوم مقفول — التعديل ما اتنفذش' : 'الصفحة مش متصلة — التعديل ما اتنفذش'); toast(T('lockToast')); return; }
   const key = 'd' + d.day;
   const draft = state.drafts[key] || (state.drafts[key] = {});
   const saved = choice ? (d.choices || {})[field] : d[field];
-  if (JSON.stringify(value ?? null) === JSON.stringify(saved ?? null)) delete draft[field];
-  else draft[field] = { value, label: label || field, choice };
+  const sameVal = JSON.stringify(value ?? null) === JSON.stringify(saved ?? null);
+  if (sameVal) { delete draft[field]; logPush('noop', 'تعديل:' + field, 'نفس القيمة المحفوظة — التعديل اتشال'); }
+  else { draft[field] = { value, label: label || field, choice }; logPush('ok', 'تعديل:' + field, 'مستني حفظ: ' + String(value === null ? 'بدون' : value).slice(0, 140)); }
   if (!Object.keys(draft).length) delete state.drafts[key];
   if (light) { paintDraftBar(d.day); return; }
   renderDay(d.day); renderPlan();
@@ -2040,9 +2118,9 @@ function openSectionView(n, sec) {
 async function saveDraft(n, onlyFields) {
   const key = 'd' + n; const full = state.drafts[key];
   const d = state.days.find(x => x.day === n);
-  if (!d || !full || !Object.keys(full).length) return;
+  if (!d || !full || !Object.keys(full).length) { logPush('noop', 'حفظ', 'مفيش تعديلات مستنية'); return; }
   const draft = onlyFields ? Object.fromEntries(Object.entries(full).filter(([k]) => onlyFields.indexOf(k) >= 0)) : full;
-  if (!Object.keys(draft).length) return;
+  if (!Object.keys(draft).length) { logPush('noop', 'حفظ', 'مفيش تعديلات في السكشن ده'); return; }
   const en = LANG === 'en';
   try {
     const next = await state.db.runTransaction(async tx => {
@@ -2081,8 +2159,10 @@ async function saveDraft(n, onlyFields) {
     if (state.shown) { delete state.shown['first@' + n]; delete state.shown['outfit@' + n]; }
     renderPlan(); renderDay(n);
     toast(en ? 'Saved' : 'تم الحفظ');
+    logPush('ok', 'حفظ', 'اتحفظ: ' + Object.keys(draft).map(k => (draft[k].label || k)).join(' · '), { dayId: 'day-' + String(n).padStart(2, '0') });
   } catch (e) {
     appLog('error', 'saveDraft', (e && e.code) || (e && e.message) || 'unknown', { stack: e && e.stack, dayId: 'day-' + String(n).padStart(2, '0') });
+    logPush('fail', 'حفظ', (e && e.message === 'locked') ? 'اليوم مقفول' : ('ما اتحفظش: ' + String((e && e.message) || e)), { dayId: 'day-' + String(n).padStart(2, '0') });
     toast(e.message === 'locked' ? T('lockToast') : (en ? 'Not saved. Try again.' : 'التعديل ما اتحفظش. جرّب تاني.'));
   }
 }
@@ -2452,6 +2532,38 @@ function setHookColor(n, i, color) {
 }
 
 /* ---------- أحداث ---------- */
+function logControl(el) {
+  if (!el) return '?';
+  const ds = el.dataset || {};
+  const map = [['secSave', 'حفظ سكشن'], ['secView', 'عرض سكشن'], ['pub', 'نشر'], ['gen', 'توليد'], ['render', 'جهّز الفيديو'],
+    ['color', 'لون'], ['type', 'نوع اللبس'], ['logoId', 'براند'], ['logoSize', 'حجم اللوجو'], ['posePick', 'بوز'],
+    ['beard', 'لحية'], ['status3', 'حالة'], ['sf', 'فلتر حالة'], ['period', 'فترة'], ['metric', 'مقياس'], ['pfilter', 'منصة'],
+    ['day', 'يوم'], ['back', 'رجوع'], ['review', 'مراجعة'], ['draftSave', 'حفظ التعديلات'], ['draftCancel', 'إلغاء'],
+    ['drop', 'الغاء تعديل'], ['schedQuick', 'نشر سريع'], ['hw', 'كلمة هوك'], ['hwColor', 'لون كلمة'], ['selftest', 'اختبار'],
+    ['drill', 'تفاصيل'], ['customHex', 'لون مخصص'], ['customPick', 'لون مخصص']];
+  for (const pair of map) {
+    const k = pair[0], label = pair[1];
+    if (Object.prototype.hasOwnProperty.call(ds, k) && ds[k] !== undefined && ds[k] !== '') {
+      let v = ds[k];
+      if (k === 'secSave' || k === 'secView') v = (ds.sec || '') + '@' + ds[k];
+      else if (k === 'color') v = ds.hex || ds.color;
+      else if (k === 'type' || k === 'beard' || k === 'status3' || k === 'logoSize') v = ds.val || ds[k];
+      return label + ' ' + String(v === undefined ? '' : v).slice(0, 32);
+    }
+  }
+  if (el.classList && el.classList.contains('tab')) return 'تاب ' + (ds.tab || '');
+  if (el.id) return '#' + el.id;
+  return (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) || el.tagName.toLowerCase();
+}
+document.addEventListener('click', e => {
+  const el = e.target && e.target.closest ? e.target.closest('button,[data-day],[data-drill],[data-period],[data-metric],[data-pfilter],[data-sf],.tab,.hw-btn') : null;
+  if (!el) return;
+  const ctl = logControl(el);
+  logCtx = ctl + '#' + (++logSeq).toString(36);
+  logPush('press', ctl, '', { press: logCtx });
+  const keep = logCtx;
+  setTimeout(() => { if (logCtx === keep) logCtx = null; }, 1500);
+}, true);
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
@@ -2572,9 +2684,9 @@ document.addEventListener('click', async e => {
       if (lockInfo(d).locked) { $('#modal').hidden = true; toast(T('lockToast')); return; }
       if (state.live && state.user) {
         state.db.collection('requests').add(Object.assign({ status: 'pending', createdAt: new Date().toISOString() }, payload))
-          .then(() => { $('#modal').hidden = true; toast(T('reqSaved')); })
-          .catch(() => { $('#modal').hidden = true; toast(T('reqCopy')); });
-      } else { $('#modal').hidden = true; toast(T('reqCopy')); }
+          .then(() => { $('#modal').hidden = true; toast(T('reqSaved')); logPush('ok', 'طلب ' + type, 'اتسجل: يوم ' + d.day); })
+          .catch(() => { $('#modal').hidden = true; toast(T('reqCopy')); logPush('fail', 'طلب ' + type, 'ما اتسجلش — انسخه بإيدك'); });
+      } else { $('#modal').hidden = true; toast(T('reqCopy')); logPush('fail', 'طلب ' + type, 'مش متصل — الطلب ما اتسجلش'); }
     };
     return;
   }
