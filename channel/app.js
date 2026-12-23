@@ -1895,8 +1895,11 @@ function hookEditor(d, lk, DIS) {
 function renderDay(n) {
   const d = state.days.find(x => x.day === n);
   $('#planMain').hidden = true;
+  const freshDay = state.lastDayShown !== n;
+  state.lastDayShown = n;
   const box = $('#dayDetail'); box.hidden = false;
   if (!d) { box.innerHTML = '<div class="note">اليوم مش موجود</div>'; return; }
+  setTimeout(() => { if (!freshDay) return; try { box.querySelectorAll('.logo-row,.swatches').forEach(el => { el.scrollLeft = 0; }); } catch (e) {} }, 0);
   const st = STATUS3[status3(d)];
   const ch = d.choices || {};
   const hist = d.history || [];
