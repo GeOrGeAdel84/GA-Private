@@ -127,10 +127,12 @@ const STATUS3 = {
 const CLOTHES = [
   { key: 'shirt', ar: 'قميص', en: 'Shirt', ready: true },
   { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt', ready: false },
-  { key: 'hoodie', ar: 'هودي', en: 'Hoodie', ready: false }
+  { key: 'hoodie', ar: 'هودي', en: 'Hoodie', ready: false },
+  { key: 'suit', ar: 'بدلة', en: 'Suit', ready: false }
 ];
 const CLOTH_ALIASES = {
-  'shirt': 'shirt', 'قميص': 'shirt', 'classic': 'shirt', 'كلاسيك': 'shirt', 'بدلة': 'shirt', 'suit': 'shirt',
+  'shirt': 'shirt', 'قميص': 'shirt', 'classic': 'shirt', 'كلاسيك': 'shirt',
+  'suit': 'suit', 'بدلة': 'suit',
   'tshirt': 'tshirt', 't-shirt': 'tshirt', 'تيشيرت': 'tshirt', 'تي شيرت': 'tshirt',
   'hoodie': 'hoodie', 'هودي': 'hoodie'
 };
@@ -1540,14 +1542,18 @@ async function runSelfTest() {
     });
     await step('clothes types', async () => {
       const d4 = state.days.find(x => x.day === 4);
-      if (d4) { d4.choices = { ...(d4.choices || {}), shirtType: 'classic' }; }
+      if (d4) { d4.status = 'script_only'; d4.scheduledAt = null; d4.choices = { ...(d4.choices || {}), shirtType: 'classic' }; }
+      state.drafts['d4'] = {};
+      location.hash = '#/plan';
+      await new Promise(res => setTimeout(res, 200));
       location.hash = '#/day/4';
       await new Promise(res => setTimeout(res, 450));
       const btns = [...document.querySelectorAll('[data-type]')];
       const vals = btns.map(b => b.dataset.val);
-      if (vals.join(',') !== 'shirt,tshirt,hoodie') throw new Error('types: ' + vals.join(','));
+      if (vals.join(',') !== 'shirt,tshirt,hoodie,suit') throw new Error('types: ' + vals.join(','));
       const soon = btns.filter(b => b.disabled && b.querySelector('.soon-badge'));
-      if (soon.length !== 2) throw new Error('tshirt/hoodie must be marked soon and disabled');
+      if (soon.length !== 3) throw new Error('tshirt/hoodie/suit must be marked soon and disabled');
+      if (!btns.find(b => b.dataset.val === 'shirt' && !b.disabled)) throw new Error('shirt must stay selectable');
       const on = btns.filter(b => b.classList.contains('on')).map(b => b.dataset.val);
       if (on.join(',') !== 'shirt') throw new Error('legacy classic did not map to shirt: ' + on.join(','));
     });
