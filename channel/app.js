@@ -849,10 +849,11 @@ async function loadPoses() {
   try {
     const res = await fetch(POSE_DIR + 'manifest.json', { cache: 'force-cache' });
     if (!res.ok) return false;
-    const m = await res.json();
-    if (!m || !Array.isArray(m.poses) || !m.poses.length) return false;
+    const raw = await res.json();
+    const m = normPoses(raw || {});
+    if (!m.poses.length) return false;
     state.poses = m;
-    if (!state.poses.some(p => Number(p.id) === Number(state.poseId))) state.poseId = Number(m.poses[0].id) || 1;
+      if (!state.poses.poses.some(p => Number(p.id) === Number(state.poseId))) state.poseId = Number(m.poses[0].id) || 1;
     return true;
   } catch (e) { return false; }
 }
@@ -870,6 +871,56 @@ function img(url) {
   return null;
 }
 function poseById(id) { return state.poses ? (state.poses.poses || []).find(p => Number(p.id) === Number(id)) : null; }
+function normPoses(m) {
+  const canvas = m.canvas || m.canvasSize || m.size || {};
+  const W = Number(canvas.width) || Number(m.width) || 1080;
+  const H = Number(canvas.height) || Number(m.height) || 1920;
+  const list = m.poses || m.frames || [];
+  const g = (o, k) => (o ? o[k] : undefined);
+  const asFile = v => (typeof v === 'string' ? v : (v && (v.file || v.path)) || '');
+  const asBox = v => {
+    if (!v) return null;
+    if (Array.isArray(v) && v.length >= 4) return [Number(v[0]), Number(v[1]), Number(v[2]), Number(v[3])];
+    if (typeof v === 'object' && isFinite(v.x) && isFinite(v.y)) return [Number(v.x), Number(v.y), Number(v.w || v.width), Number(v.h || v.height)];
+    if (typeof v === 'object' && isFinite(v.left) && isFinite(v.top)) return [Number(v.left), Number(v.top), Number(v.width || v.w), Number(v.height || v.h)];
+    return null;
+  };
+  const poses = list.map((p, i) => {
+    const gs = p.garments || {};
+    const pick = key => {
+      const cand = gs[key] || p[key] || p[key + 'File'];
+      if (!cand) return null;
+      const file = asFile(cand);
+      if (!file) return null;
+      return {
+        file,
+        box: asBox(cand.box || cand.garmentBox || cand.bbox || p.garmentBox || p.box),
+        mask: asFile(cand.mask || cand.maskFile || '')
+      };
+    };
+    const logoBoxes = {};
+    const lb = p.logoBoxes || p.logo || {};
+    ['small', 'large'].forEach(k => {
+      const b = asBox(lb[k] || (p.logoBox && p.logoBox[k]) || (m.logoBoxes && m.logoBoxes[k]) || (m.logo && m.logo.boxes && m.logo.boxes[k]));
+      if (b) logoBoxes[k] = b;
+    });
+    const hand = p.handOver || p.hand || p.handFile || null;
+    return {
+      id: Number(p.id || p.pose || i + 1),
+      base: asFile(p.base || p.body || p.bodyFile || p.baseFile),
+      garments: { shirt: pick('shirt'), hoodie: pick('hoodie') },
+      logoBoxes,
+      handOver: hand ? { file: asFile(hand), box: asBox(hand.box) } : null,
+      chestW: Number(p.chestW || p.chestWidth || (p.chest && p.chest.w)) || null
+    };
+  }).filter(p => p.base);
+  return {
+    canvas: { width: W, height: H },
+    logo: m.logo || {},
+    tint: m.tint || m.colour || m.colorTint || {},
+    poses
+  };
+}
 function logoAspect(id) {
   const l = logoById(id);
   return l && l.width && l.height ? l.width / l.height : 2.6;
@@ -878,6 +929,49 @@ function logoFile(id, size) {
   const l = logoById(id);
   if (!l) return '';
   return POSE_DIR.replace('poses/', 'logos/') + l.file;
+}
+function maskAlphaCanvas(m) {
+  const w = m.naturalWidth || m.width, h = m.naturalHeight || m.height;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.drawImage(m, 0, 0, w, h);
+  try {
+    const id = x.getImageData(0, 0, w, h);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      d[i] = 255; d[i + 1] = 255; d[i + 2] = 255;
+      d[i + 3] = Math.round((d[i + 3] / 255) * lum);
+    }
+    x.putImageData(id, 0, 0);
+  } catch (e) { /* tainted canvas: fall back to the raw mask */ }
+  return c;
+}
+function tintWithMask(garment, mask, color, mode, brightness) {
+  const w = garment.naturalWidth || garment.width;
+  const h = garment.naturalHeight || garment.height;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.fillStyle = color || '#ffffff';
+  x.fillRect(0, 0, w, h);
+  x.globalCompositeOperation = 'destination-in';
+  x.drawImage(mask, 0, 0, w, h);
+  if (garment) {
+    x.globalCompositeOperation = 'multiply';
+    x.drawImage(garment, 0, 0, w, h);
+    x.globalCompositeOperation = 'destination-in';
+    x.drawImage(mask, 0, 0, w, h);
+  }
+  const b = Number(brightness);
+  if (isFinite(b) && b !== 1) {
+    x.globalCompositeOperation = 'source-atop';
+    const a = Math.min(1, Math.abs(b - 1));
+    x.fillStyle = b > 1 ? 'rgba(255,255,255,' + a + ')' : 'rgba(0,0,0,' + a + ')';
+    x.fillRect(0, 0, w, h);
+  }
+  return c;
 }
 function tintCanvas(src, color, mode, brightness) {
   const c = document.createElement('canvas');
@@ -924,23 +1018,38 @@ function drawPose(ctx, canvas, pose, o, m) {
   let gbox = null;
   if (g && g.file) {
     const gi = img(POSE_DIR + g.file);
+    const miRaw = g.mask ? img(POSE_DIR + g.mask) : null;
+    const miKey = g.mask ? 'maskalpha:' + g.mask : '';
+    const mi = miRaw ? (state.imgCache[miKey] && state.imgCache[miKey].done ? state.imgCache[miKey].el : (function () {
+      const cv = maskAlphaCanvas(miRaw);
+      state.imgCache[miKey] = { el: cv, done: true };
+      return cv;
+    })()) : null;
     if (gi) {
-      const painted = o.color ? tintCanvas(gi, o.color, (m.tint && m.tint.mode) || 'multiply', (m.tint && m.tint.brightness) || 1) : gi;
+      const painted = o.color
+        ? (mi ? tintWithMask(gi, mi, o.color, (m.tint && m.tint.mode) || 'multiply', (m.tint && m.tint.brightness) || 1)
+              : tintCanvas(gi, o.color, (m.tint && m.tint.mode) || 'multiply', (m.tint && m.tint.brightness) || 1))
+        : gi;
       ctx.drawImage(painted, 0, 0, W, H);
     }
     if (g.box) gbox = { x: g.box[0] * sx, y: g.box[1] * sy, w: g.box[2] * sx, h: g.box[3] * sy };
   }
-  if (o.logoId && gbox) {
+  if (o.logoId) {
     const L = m.logo || {};
-    const pct = o.logoSize === 'large' ? (L.largePct || 0.30) : (L.smallPct || 0.15);
-    const baseW = L.pctOf === 'canvasWidth' ? W : gbox.w;
-    const lw = baseW * pct;
-    const lh = lw / logoAspect(o.logoId);
-    const ax = (L.anchor && isFinite(L.anchor.x)) ? L.anchor.x : 0.507;
-    const ay = (L.anchor && isFinite(L.anchor.y)) ? L.anchor.y : 0.332;
-    const cx = gbox.x + gbox.w * ax, cy = gbox.y + gbox.h * ay;
     const li = img(logoFile(o.logoId));
-    if (li) ctx.drawImage(li, cx - lw / 2, cy - lh / 2, lw, lh);
+    const box = (pose.logoBoxes || {})[o.logoSize] || null;
+    if (box) {
+      ctx.drawImage(li, box[0] * sx, box[1] * sy, box[2] * sx, box[3] * sy);
+    } else if (li && gbox) {
+      const pct = o.logoSize === 'large' ? (L.largePct || 0.30) : (L.smallPct || 0.15);
+      const baseW = L.pctOf === 'canvasWidth' ? W : (pose.chestW ? pose.chestW * sx : gbox.w);
+      const lw = baseW * pct;
+      const lh = lw / logoAspect(o.logoId);
+      const ax = (L.anchor && isFinite(L.anchor.x)) ? L.anchor.x : 0.507;
+      const ay = (L.anchor && isFinite(L.anchor.y)) ? L.anchor.y : 0.332;
+      const cx = gbox.x + gbox.w * ax, cy = gbox.y + gbox.h * ay;
+      ctx.drawImage(li, cx - lw / 2, cy - lh / 2, lw, lh);
+    }
     if (pose.handOver && pose.handOver.file) {
       const hi = img(POSE_DIR + pose.handOver.file);
       if (hi) ctx.drawImage(hi, 0, 0, W, H);
