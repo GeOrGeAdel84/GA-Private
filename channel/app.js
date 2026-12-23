@@ -217,11 +217,38 @@ function logPush(level, action, message, extra) {
   return e ? e.id : null;
 }
 function appLog(level, action, message, extra) { return logPush(level, action, message, extra); }
+/* a cross-origin script gives no message and no file, so record every script
+   that is injected at runtime and name the newest one when an error fires */
+const INJECTED = [];
+(function trackScripts() {
+  try {
+    const orig = Node.prototype.appendChild;
+    Node.prototype.appendChild = function (n) {
+      try {
+        if (n && n.tagName === 'SCRIPT' && n.src) { INJECTED.push({ src: String(n.src).slice(0, 180), at: Date.now() }); if (INJECTED.length > 40) INJECTED.shift(); }
+      } catch (e) {}
+      return orig.apply(this, arguments);
+    };
+  } catch (e) {}
+})();
+function lastInjected() {
+  const now = Date.now();
+  const near = INJECTED.filter(x => now - x.at < 8000);
+  return near.length ? near[near.length - 1].src : '';
+}
 window.addEventListener('error', e => {
+  const t = e && e.target;
+  if (t && t !== window && t.tagName) {
+    /* a file that failed to load: name it, once per url */
+    const src = String(t.src || t.href || '').slice(0, 180);
+    if (src) appLog('error', 'ملف مالنّش: ' + String(t.tagName).toLowerCase(), src);
+    return;
+  }
   const where = e && e.filename ? (String(e.filename).split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0)) : '';
-  const msg = ((e && e.message) || 'script error') + (where ? ' @ ' + where : '');
+  const inj = lastInjected();
+  const msg = ((e && e.message) || 'script error') + (where ? ' @ ' + where : '') + (inj ? ' @script=' + inj : '');
   appLog('error', 'window', msg, { stack: e && e.error && e.error.stack });
-});
+}, true);
 window.addEventListener('unhandledrejection', e => appLog('error', 'promise', (e && e.reason && e.reason.message) || String(e && e.reason), { stack: e && e.reason && e.reason.stack }));
 /* a 1s tick that throws would otherwise be invisible: name it and keep the screen name */
 function tick() {
