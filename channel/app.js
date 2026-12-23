@@ -2799,6 +2799,32 @@ document.addEventListener('click', e => {
   const keep = logCtx;
   setTimeout(() => { if (logCtx === keep) logCtx = null; }, 1500);
 }, true);
+/* a publish request must leave a trace on the day itself: otherwise the day stays
+   "script_only" for ever and no «تم النشر» chip, no lock, ever appears.
+   scheduled in the future -> approved (it counts as published when the time passes)
+   published now -> published (and the day locks) */
+async function recordPublish(d, type) {
+  if (type !== 'publish') return;
+  const now = Date.now();
+  const at = publishAt(d);
+  const iso = new Date().toISOString();
+  const hist = (to) => [{ field: 'status', from: d.status, to, at: iso }, ...(d.history || [])].slice(0, 80);
+  try {
+    if (Number.isFinite(at) && at > now) {
+      await dayRef(d.day).update({ status: 'approved', publishRequestedAt: iso, history: hist('approved') });
+      d.status = 'approved'; d.publishRequestedAt = iso; d.history = hist('approved');
+      logPush('ok', 'طلب نشر', 'يوم ' + d.day + ' — اتسجل، وهيتحسب منشور ' + formatCairoClock(at));
+    } else {
+      const ts = (window.firebase && firebase.firestore && firebase.firestore.Timestamp) ? firebase.firestore.Timestamp.fromMillis(now) : new Date(now).toISOString();
+      await dayRef(d.day).update({ status: 'published', publishedAt: ts, publishRequestedAt: iso, history: hist('published') });
+      d.status = 'published'; d.publishRequestedAt = iso; d.publishedAt = { toMillis: () => now }; d.history = hist('published');
+      logPush('ok', 'طلب نشر', 'يوم ' + d.day + ' — اتسجل منشور، واليوم اتقفل للتعديل');
+    }
+    renderAll();
+  } catch (e) {
+    logPush('fail', 'طلب نشر', 'يوم ' + d.day + ' — الطلب اتسجل بس الحالة ما اتحدثتش: ' + ((e && e.message) || 'خطأ'));
+  }
+}
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
@@ -2919,7 +2945,7 @@ document.addEventListener('click', async e => {
       if (lockInfo(d).locked) { $('#modal').hidden = true; toast(T('lockToast')); return; }
       if (state.live && state.user) {
         state.db.collection('requests').add(Object.assign({ status: 'pending', createdAt: new Date().toISOString() }, payload))
-          .then(() => { $('#modal').hidden = true; toast(T('reqSaved')); logPush('ok', 'طلب ' + type, 'اتسجل: يوم ' + d.day); })
+          .then(() => { $('#modal').hidden = true; toast(T('reqSaved')); logPush('ok', 'طلب ' + type, 'اتسجل: يوم ' + d.day); recordPublish(d, type); })
           .catch(() => { $('#modal').hidden = true; toast(T('reqCopy')); logPush('fail', 'طلب ' + type, 'ما اتسجلش — انسخه بإيدك'); });
       } else { $('#modal').hidden = true; toast(T('reqCopy')); logPush('fail', 'طلب ' + type, 'مش متصل — الطلب ما اتسجلش'); }
     };
