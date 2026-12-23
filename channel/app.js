@@ -217,8 +217,27 @@ function logPush(level, action, message, extra) {
   return e ? e.id : null;
 }
 function appLog(level, action, message, extra) { return logPush(level, action, message, extra); }
-window.addEventListener('error', e => appLog('error', 'window', (e && e.message) || 'script error', { stack: e && e.error && e.error.stack }));
+window.addEventListener('error', e => {
+  const where = e && e.filename ? (String(e.filename).split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0)) : '';
+  const msg = ((e && e.message) || 'script error') + (where ? ' @ ' + where : '');
+  appLog('error', 'window', msg, { stack: e && e.error && e.error.stack });
+});
 window.addEventListener('unhandledrejection', e => appLog('error', 'promise', (e && e.reason && e.reason.message) || String(e && e.reason), { stack: e && e.reason && e.reason.stack }));
+/* a 1s tick that throws would otherwise be invisible: name it and keep the screen name */
+function tick() {
+  try {
+    if (!state.ready || needsPasswordChange || $('#appShell').hidden) return;
+    const id = Number(location.hash.match(/^#\/day\/(\d+)$/)?.[1]);
+    const d = id ? state.days.find(x => x.day === id) : null;
+    if (d && lockInfo(d).locked && !$('#dayDetail .lockbanner.is-pub, #dayDetail .lockbanner.is-soon')) renderDay(id);
+    if ($('#tab-plan.active') && !$('#planMain').hidden) {
+      const changed = state.days.some(day => { const card = $(`#planMain [data-day="${day.day}"]`); return card && lockInfo(day).locked !== Boolean(card.querySelector('.lockchip')); });
+      if (changed) renderPlan();
+    }
+  } catch (e) {
+    logPush('error', 'tick ' + (location.hash || '#/'), String((e && e.message) || e), { stack: e && e.stack });
+  }
+}
 function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, ms); }
 function dateLabel(iso) { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()]; }
 function statusLabel(key) { return T(key); }
@@ -966,12 +985,16 @@ function cairoTime(date, time) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 function lockInfo(d) {
-  if (!d) return { locked: false, closesAt:null };
-  if (isPublished(d)) return { locked: true, reason:'published', auto: autoPublished(d), closesAt:null };
+  /* the dashboard never blocks an edit. A published day, or one close to its
+     publish time, only raises a visible banner: George edits anything and
+     renders again, and the log records that the day was already published. */
+  if (!d) return { locked: false, published: false, closesAt: null };
+  const published = isPublished(d);
   const at = publishAt(d);
   const closesAt = at ? at - LOCK_MINUTES * 60000 : null;
-  if (closesAt && Date.now() >= closesAt) return { locked:true, reason:'soon', at, closesAt };
-  return { locked:false, closesAt };
+  const soon = !published && !!closesAt && Date.now() >= closesAt;
+  return { locked: false, published, auto: published ? autoPublished(d) : false,
+           reason: published ? 'published' : (soon ? 'soon' : null), at, closesAt };
 }
 function formatCairoClock(ms, withDate=false) {
   const opts={timeZone:CAIRO,hour:'numeric',minute:'2-digit',hour12:true};
@@ -982,11 +1005,21 @@ function editStateText(lk) {
   return esc(T('editingNow') + (lk.closesAt ? ' · '+T('editingUntil')+' '+formatCairoClock(lk.closesAt) : ''));
 }
 function lockBanner(d, lk) {
-  if(!lk.locked) return state.live ? `<div class="lockbanner is-open"><strong>${editStateText(lk)}</strong>${!lk.closesAt?`<span class="lockwhen">${T('noSchedule')}</span>`:''}</div>` : '';
-  if (lk.reason === 'published' && lk.auto) return '<div class="lockbanner is-pub"><span class="lockicon">'+LOCK_SVG+'</span><strong>'+(LANG==='en'?'Published automatically once the scheduled time passed':'اتحسب منشور أوتوماتيك لما الميعاد عدّى')+'</strong><span class="lockwhen">'+(LANG==='en'?'No link recorded yet':'اللينك مش متسجل لحد دلوقتي')+'</span></div>';
-  const txt=lk.reason==='published'?T('lockPub'):T('lockSoon');
-  const when=lk.reason==='soon'&&lk.closesAt?'<span class="lockwhen">'+esc(formatCairoClock(lk.closesAt,true))+'</span>':'';
-  return '<div class="lockbanner ' + (lk.reason==='published'?'is-pub':'is-soon') + '"><span class="lockicon">'+LOCK_SVG+'</span><strong>'+txt+'</strong>'+when+'</div>';
+  if (!state.live) return '';
+  const en = LANG === 'en';
+  if (lk.published) {
+    const head = en ? 'This day is published. Edits still save and show on the page; the video stays as it is until you render again.'
+                    : 'اليوم ده منشور. أي تعديل بيتحفظ وبيظهر على الصفحة، والفيديو بيفضل زي ما هو لحد ما تجهّزه تاني.';
+    const sub = lk.auto ? (en ? 'Counted as published automatically once the scheduled time passed' : 'اتحسب منشور أوتوماتيك لما الميعاد عدّى')
+                        : (en ? 'Editable' : 'التعديل مفتوح');
+    return '<div class="lockbanner is-pub"><span class="lockicon">' + LOCK_SVG + '</span><strong>' + head + '</strong><span class="lockwhen">' + esc(sub) + '</span></div>';
+  }
+  if (lk.reason === 'soon' && lk.closesAt) {
+    return '<div class="lockbanner is-soon"><span class="lockicon">' + LOCK_SVG + '</span><strong>' +
+      (en ? 'Publishing soon (' + formatCairoClock(lk.closesAt, true) + ') — editing stays open.' : 'معاد النشر قرب (' + formatCairoClock(lk.closesAt, true) + ') — التعديل مفتوح عادي.') +
+      '</strong></div>';
+  }
+  return `<div class="lockbanner is-open"><strong>${editStateText(lk)}</strong>${!lk.closesAt ? `<span class="lockwhen">${T('noSchedule')}</span>` : ''}</div>`;
 }
 
 /* ---------- فيديو اليوم ---------- */
@@ -2055,7 +2088,7 @@ function stage(d, field, value, label, choice = false, light = false) {
   const saved = choice ? (d.choices || {})[field] : d[field];
   const sameVal = JSON.stringify(value ?? null) === JSON.stringify(saved ?? null);
   if (sameVal) { delete draft[field]; logPush('noop', 'تعديل:' + field, 'نفس القيمة المحفوظة — التعديل اتشال'); }
-  else { draft[field] = { value, label: label || field, choice }; logPush('ok', 'تعديل:' + field, 'مستني حفظ: ' + String(value === null ? 'بدون' : value).slice(0, 140)); }
+  else { draft[field] = { value, label: label || field, choice }; logPush('ok', 'تعديل:' + field, 'مستني حفظ: ' + String(value === null ? 'بدون' : value).slice(0, 140) + (lockInfo(d).published ? ' (اليوم منشور)' : '')); }
   if (!Object.keys(draft).length) delete state.drafts[key];
   if (light) { paintDraftBar(d.day); return; }
   renderDay(d.day); renderPlan();
@@ -2757,16 +2790,7 @@ $('#themeBtn').onclick = () => {
 $('#modalClose').onclick = () => $('#modal').hidden = true;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').hidden = true; });
 window.addEventListener('hashchange', route);
-setInterval(() => {
-  if (!state.ready || needsPasswordChange || $('#appShell').hidden) return;
-  const id = Number(location.hash.match(/^#\/day\/(\d+)$/)?.[1]);
-  const d = id ? state.days.find(x => x.day === id) : null;
-  if (d && lockInfo(d).locked && !$('#dayDetail .lockbanner.is-pub, #dayDetail .lockbanner.is-soon')) renderDay(id);
-  if ($('#tab-plan.active') && !$('#planMain').hidden) {
-    const changed=state.days.some(day=>{const card=$(`#planMain [data-day="${day.day}"]`);return card && lockInfo(day).locked !== Boolean(card.querySelector('.lockchip'));});
-    if(changed)renderPlan();
-  }
-}, 1000);
+setInterval(tick, 1000);
 
 /* ---------- تسجيل قراءة جديدة وتسجيل النشر ---------- */
 function readingPanelHtml() {
