@@ -212,7 +212,9 @@ let logSeq = 0;
 let logCtx = null;
 function logRead() { try { const a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function logWrite(a) { try { localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(0, LOG_MAX))); } catch (e) {} }
+var CRUMBS = [];   /* declared before logPush: it is called during boot */
 function logPush(level, action, message, extra) {
+  if (level !== 'error') crumb(action);
   let e = null;
   try {
     e = { id: 'l' + Date.now().toString(36) + (++logSeq).toString(36), ts: new Date().toISOString(),
@@ -260,7 +262,8 @@ window.addEventListener('error', e => {
   }
   const where = e && e.filename ? (String(e.filename).split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0)) : '';
   const inj = lastInjected();
-  const msg = ((e && e.message) || 'script error') + (where ? ' @ ' + where : '') + (inj ? ' @script=' + inj : '');
+  let msg = ((e && e.message) || 'script error') + (where ? ' @ ' + where : '') + (inj ? ' @script=' + inj : '');
+  if (!where && !inj && crumbTrail()) msg += ' @ بعد: ' + crumbTrail();
   appLog('error', 'window', msg, { stack: e && e.error && e.error.stack });
 }, true);
 window.addEventListener('unhandledrejection', e => appLog('error', 'promise', (e && e.reason && e.reason.message) || String(e && e.reason), { stack: e && e.reason && e.reason.stack }));
@@ -300,12 +303,22 @@ function publishEvidence(d) {
   push(d.publishRequestedAt);
   Object.values(d.publishedTimes || {}).forEach(push);
   if (state.pubReq && Number.isFinite(state.pubReq[d.day])) nums.push(state.pubReq[d.day]);
-  const hasLink = Object.keys(d.links || {}).some(k => String((d.links || {})[k] || '').trim());
   const now = Date.now();
   const past = nums.filter(n => n <= now).sort((a, b) => a - b);
-  if (past.length) return past[0];
-  if (hasLink) return daySlotAt(d) != null && daySlotAt(d) <= now ? daySlotAt(d) : now;
-  return null;
+  /* a recorded link alone is NOT proof: a link can be typed before publishing.
+     Only a real publish timestamp counts. */
+  return past.length ? past[0] : null;
+}
+/* Safari masks an error thrown inside a cross-origin callback (a Firestore
+   snapshot, for one) as a bare "Script error." with no file and no line. These
+   helpers keep the real message, and the trail of what just happened. */
+function crumb(s) { try { const t = String(s || '').slice(0, 46); if (t) { CRUMBS.push(t); if (CRUMBS.length > 5) CRUMBS.shift(); } } catch (e) {} }
+function crumbTrail() { return CRUMBS.length ? CRUMBS.join(' → ') : ''; }
+function errText(e) {
+  if (!e) return 'خطأ من غير تفاصيل';
+  const msg = e.message || (e.reason && e.reason.message) || String(e);
+  const st = String((e.stack || (e.reason && e.reason.stack)) || '').split('\n')[1] || '';
+  return String(msg).slice(0, 220) + (st ? ' @ ' + st.trim().slice(0, 120) : '') + (crumbTrail() ? ' @ بعد: ' + crumbTrail() : '');
 }
 function autoPublished(d) { return !!d && d.status !== 'published' && publishEvidence(d) !== null; }
 function isPublished(d) { return !!d && (d.status === 'published' || publishEvidence(d) !== null); }
@@ -1049,6 +1062,31 @@ function paintPoster(n) {
     document.fonts.ready.then(() => paintPoster(n)).catch(() => {});
   }
 }
+/* a cover that is not on the server must never look like a broken page: fall
+   back to the poster of the published version, then say plainly that the file is
+   missing, and name the path once in the log. */
+const POSTER_MISSING = new Set();
+function posterFallback(img) {
+  try {
+    const day = Number(img.dataset.posterDay || 0);
+    const src = String(img.getAttribute('src') || '');
+    const repo = (repoMedia(day) || {}).poster || '';
+    if (repo && src && !src.endsWith(repo) && !img.dataset.fell) {
+      img.dataset.fell = '1';
+      img.src = repo;
+      if (!POSTER_MISSING.has(src)) { POSTER_MISSING.add(src); logPush('fail', 'الغلاف', 'الملف مش على السيرفر — بيستخدم غلاف النسخة المنشورة: ' + src.slice(-70)); }
+      return;
+    }
+    if (img.dataset.dead) return;
+    img.dataset.dead = '1';
+    img.style.display = 'none';
+    const note = document.createElement('span');
+    note.className = 'poster-ph';
+    note.textContent = LANG === 'en' ? 'The cover file is not on the server' : 'ملف الغلاف مش موجود على السيرفر';
+    if (img.parentNode) img.parentNode.appendChild(note);
+    if (!POSTER_MISSING.has(src)) { POSTER_MISSING.add(src); logPush('fail', 'الغلاف', 'مفيش ملف غلاف على المسار: ' + src.slice(-90)); }
+  } catch (e) {}
+}
 function posterFor(d) { return /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '') ? d.posterData : (safeUrl(d.imageUrl) || repoMedia(d.day).poster || ''); }
 function platformLinks(links) {
   const items = PLATFORMS.filter(p => safeUrl(links?.[p.key]));
@@ -1062,7 +1100,7 @@ function videoBlock(d) {
   if (!u) return '<div class="poster big"><span class="poster-ph">' + (d.day === 3 && d.status !== 'published' ? (LANG === 'en' ? 'Not published' : 'مش منشور') : T('noVideo')) + '</span></div>';
   const isYt = /youtube\.com|youtu\.be/.test(u);
   const isImg = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u);
-  if (isImg) return '<div class="poster big"><img src="' + esc(u) + '" alt="فيديو اليوم ' + d.day + '"></div>';
+  if (isImg) return '<div class="poster big"><img src="' + esc(u) + '" alt="فيديو اليوم ' + d.day + '" data-poster-day="' + d.day + '" onerror="posterFallback(this)"></div>';
   if (/\.(mp4|webm)(\?|$)/i.test(u)) { const po = posterFor(d); return '<video class="rvideo" controls playsinline preload="metadata"' + (po ? ' poster="' + esc(po) + '"' : '') + ' src="' + esc(u) + '"></video>'; }
   return '<a class="vlink" href="' + esc(u) + '" target="_blank" rel="noopener"><span class="vplay">▶</span><span>' + (isYt ? 'شاهد على يوتيوب' : 'شاهد الفيديو') + '</span></a>';
 }
@@ -1566,6 +1604,7 @@ function watchRenders() {
   if (!state.live || !state.db || state.renderUnsub) return;
   try {
     state.renderUnsub = state.db.collection('renders').onSnapshot(snap => {
+      try {
       let changed = false;
       snap.forEach(doc => {
         const prev = state.renders[doc.id];
@@ -1579,7 +1618,10 @@ function watchRenders() {
       const m = (location.hash || '').match(/^#\/day\/(\d+)/);
       if (m) paintRender(Number(m[1]));
       if (changed) renderPlan();
-    }, () => {});
+      } catch (err) {
+        logPush('error', 'تحديث الفيديو (لحظي)', errText(err));
+      }
+    }, err => logPush('fail', 'تحديث الفيديو', 'الاشتراك اللحظي وقع — ' + errText(err)));
   } catch (e) { /* realtime not available */ }
 }
 const PLAYABLE_MEDIA = {
@@ -1945,7 +1987,7 @@ function paintRender(n) {
         <div class="rrow"><span class="muted small" id="rElapsed" data-start="${st || ''}">${st ? (en ? 'Elapsed ' + Math.round((Date.now() - st) / 1000) + 's' : 'عدّى ' + perfNum(Math.round((Date.now() - st) / 1000)) + ' ثانية') : ''}</span><span class="muted small">${esc(r.message || '')}</span></div>
       </div>` : ''}
     ${r.status === 'failed' ? `<p class="rerr">${en ? 'Render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>` : ''}
-    ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}"></div>` : ''}
+    ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}" data-poster-day="${d.day}" onerror="posterFallback(this)"></div>` : ''}
     ${video ? `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
     ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
