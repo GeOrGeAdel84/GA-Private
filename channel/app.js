@@ -2053,7 +2053,9 @@ function paintRender(n) {
       </div>` : ''}
     ${r.status === 'failed' ? `<p class="rerr">${en ? 'Render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>` : ''}
     ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}" data-poster-day="${d.day}" onerror="posterFallback(this)"></div>` : ''}
-    ${video ? `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` : ''}
+    ${video ? (/^https?:\/\//i.test(video) && !/\.(mp4|webm|m4v|mov)(\?|$)/i.test(video)
+        ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
+        : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>`) : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
     ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
     <p class="muted small">${outfitLine(d, r, id, en)}</p>
