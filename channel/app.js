@@ -21,10 +21,10 @@ const I18N = {
     extra: 'أيام إضافية', extraSub: 'أفكار بعد ال٣٠ يوم',
     back: '→ رجوع', backPlan: '→ رجوع للخطة', backCompare: '→ رجوع للمقارنة',
     script: 'نص الفيديو وبدايته', scriptHint: 'اضغط وعدّل، الحفظ تلقائي',
-    title: 'العنوان', hook: 'البداية', problem: 'المشكلة', steps: 'الخطوات (سطر لكل خطوة)',
+    title: 'العنوان', hook: 'الهوك', problem: 'المشكلة', steps: 'الخطوات (سطر لكل خطوة)',
     narration: 'الكلام اللي بيتقال', cta: 'المطلوب من المشاهد', image: 'الصورة', video: 'الفيديو',
     imageUrl: 'رابط الصورة', videoUrl: 'رابط الفيديو', noImage: 'لسه مفيش صورة', noVideo: 'لسه مفيش فيديو',
-    clothes: 'اللبس والبداية', clothType: 'نوع اللبس', clothColor: 'لون اللبس', beard: 'اللحية',
+    clothes: 'اللبس', clothType: 'نوع اللبس', clothColor: 'لون اللبس', beard: 'اللحية',
     withBeard: 'بلحية', withoutBeard: 'بدون', status: 'الحالة',
     gen: 'اطلب تجهيز الفيديو', pub: 'اطلب النشر',
     history: 'سجل التعديلات', noHistory: 'لسه مفيش تعديلات مسجلة', edits: 'تعديل',
@@ -62,7 +62,7 @@ const I18N = {
     title: 'Title', hook: 'Hook', problem: 'Problem', steps: 'Steps (one per line)',
     narration: 'Narration', cta: 'المطلوب من المشاهد', image: 'Image', video: 'Video',
     imageUrl: 'Image URL', videoUrl: 'Video URL', noImage: 'No image yet', noVideo: 'No video yet',
-    clothes: 'Outfit & hook', clothType: 'Outfit type', clothColor: 'Outfit color', beard: 'Beard',
+    clothes: 'Outfit', clothType: 'Outfit type', clothColor: 'Outfit color', beard: 'Beard',
     withBeard: 'With beard', withoutBeard: 'Without', status: 'Status',
     gen: 'Generate request', pub: 'Request publish',
     history: 'Edit history', noHistory: 'No edits yet', edits: 'edits',
@@ -172,13 +172,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-47 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-48 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-47';
-  } catch (e) { return 'perf-47'; }
+    return v || 'perf-48';
+  } catch (e) { return 'perf-48'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -1253,15 +1253,32 @@ function mergeRenderRow(row) {
   if (next.status === 'done' && (next.videoUrl || (PLAYABLE_MEDIA[id] && PLAYABLE_MEDIA[id].video))) applyRender(next);
   if (next.status === 'done' || next.status === 'failed') stripRenderScript(id, next.status);
 }
-async function loadRenderBus() {
+/* the bus file is published separately from the page, so a missing or broken
+   renders.json must not turn into a request every few seconds: each failure
+   pushes the next attempt further out (5s -> 10 -> 20 -> 40 -> 60s cap) and a
+   good read resets it. The console stays quiet, the page keeps its last state. */
+let renderBusFails = 0;
+let renderBusNextAt = 0;
+async function loadRenderBus(force) {
+  const now = Date.now();
+  if (!force && renderBusNextAt && now < renderBusNextAt) return false;
   try {
-    const res = await fetch(RENDER_JSON + '?t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) return false;
+    const res = await fetch(RENDER_JSON + '?t=' + now, { cache: 'no-store' });
+    if (!res.ok) {
+      renderBusFails += 1;
+      renderBusNextAt = Date.now() + Math.min(60000, 5000 * Math.pow(2, Math.min(renderBusFails - 1, 4)));
+      return false;
+    }
     const data = await res.json();
     const rows = Array.isArray(data) ? data : (data.renders || []);
     if (rows.length) rows.forEach(mergeRenderRow);
+    renderBusFails = 0; renderBusNextAt = 0;
     return true;
-  } catch (e) { return false; }
+  } catch (e) {
+    renderBusFails += 1;
+    renderBusNextAt = Date.now() + Math.min(60000, 5000 * Math.pow(2, Math.min(renderBusFails - 1, 4)));
+    return false;
+  }
 }
 function loadRenderSheet() {
   if (!RENDER_SHEET_ID) return Promise.resolve(false);
@@ -1588,33 +1605,12 @@ function renderDay(n) {
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
       ${d.publishedTimes ? `<p class="muted small">${PLATFORMS.filter(p=>d.publishedTimes[p.key]).map(p=>{const t=Date.parse(d.publishedTimes[p.key]);return `${pLabel(p)}: ${Number.isFinite(t)?formatCairoClock(t):esc(d.publishedTimes[p.key])}`;}).join(' · ')}</p>` : ''}</div>
       <span class="status3 ${st.cls}">${d.status==='script_only' ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
-    <div class="day-cols">
-      <div class="glass col">
-        <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
-        ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
-        ${field(T('title'), 'title', fieldVal(d, 'title', d.title))}
-        ${field(T('hook'), 'hook', fieldVal(d, 'hook', ch.hook || d.hook || ''))}
-        ${hookEditor(d, lk, DIS)}
-        ${field(T('problem'), 'problem', fieldVal(d, 'problem', d.problem || ''), { area: true, rows: 2 })}
-        ${field(T('steps'), 'steps', (fieldVal(d, 'steps', d.steps) || []).join('\n'), { area: true, rows: 4 })}
-        ${field(T('narration'), 'narration', fieldVal(d, 'narration', d.narration || ''), { area: true, rows: 6 })}
-        ${field(LANG === 'en' ? 'CTA line 1' : 'الـCTA — سطر 1', 'ctaLine1', fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''))}
-        ${field(LANG === 'en' ? 'CTA line 2' : 'الـCTA — سطر 2', 'ctaLine2', fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''))}
-        ${field(T('cta'), 'cta', fieldVal(d, 'cta', d.cta || ''))}
-      </div>
-      <div class="glass col">
-        <h4>${T('image')}</h4>
-        <div class="poster big">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">'+T('noImage')+'</span>'}</div>
-        ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
-        <h4 style="margin-top:14px">${T('video')}</h4>
-        ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}${d.duration_estimated===true ? ` · ${LANG === 'en' ? 'estimated' : 'تقديري'}` : ''}</p>` : ''}
-        ${videoBlock(d)}
-        ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
-      </div>
+    <div class="glass col" style="margin-top:12px" id="hookBlock">
+      <h4>${LANG === 'en' ? 'Hook' : 'الهوك'}</h4>
+      ${field(T('hook'), 'hook', fieldVal(d, 'hook', ch.hook || d.hook || ''))}
+      ${hookEditor(d, lk, DIS)}
     </div>
-    ${previewHtml(d)}
-    <section class="glass col" style="margin-top:12px" id="renderPanel"></section>
-    <div class="glass col" style="margin-top:12px">
+    <div class="glass col" style="margin-top:12px" id="outfitBlock">
       <h4>${T('clothes')}</h4>
       <div class="ctl-grid">
         <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => {
@@ -1646,6 +1642,36 @@ function renderDay(n) {
         <div class="ctl"><label>${T('beard')}</label><div class="seg">
           <button class="seg-btn ${fieldVal(d, 'beard', ch.beard) !== false ? 'on' : ''}" data-beard="${d.day}" data-val="1"${DIS}>${T('withBeard')}</button>
           <button class="seg-btn ${fieldVal(d, 'beard', ch.beard) === false ? 'on' : ''}" data-beard="${d.day}" data-val="0"${DIS}>${T('withoutBeard')}</button></div></div>
+      </div>
+      ${previewHtml(d)}
+    </div>
+    <div class="day-cols">
+      <div class="glass col">
+        <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
+        ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
+        ${field(T('title'), 'title', fieldVal(d, 'title', d.title))}
+        ${field(T('problem'), 'problem', fieldVal(d, 'problem', d.problem || ''), { area: true, rows: 2 })}
+        ${field(T('steps'), 'steps', (fieldVal(d, 'steps', d.steps) || []).join('\n'), { area: true, rows: 4 })}
+        ${field(T('narration'), 'narration', fieldVal(d, 'narration', d.narration || ''), { area: true, rows: 6 })}
+        ${field(LANG === 'en' ? 'CTA line 1' : 'الـCTA — سطر 1', 'ctaLine1', fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''))}
+        ${field(LANG === 'en' ? 'CTA line 2' : 'الـCTA — سطر 2', 'ctaLine2', fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''))}
+        ${field(T('cta'), 'cta', fieldVal(d, 'cta', d.cta || ''))}
+      </div>
+      <div class="glass col" id="posterCol">
+        <h4>${T('image')}</h4>
+        <div class="poster big">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">'+T('noImage')+'</span>'}</div>
+        ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
+      </div>
+    </div>
+    <div class="glass col" style="margin-top:12px" id="videoBlock">
+      <h4>${T('video')}</h4>
+      ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}${d.duration_estimated===true ? ` · ${LANG === 'en' ? 'estimated' : 'تقديري'}` : ''}</p>` : ''}
+      ${videoBlock(d)}
+      ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
+    </div>
+    <section class="glass col" style="margin-top:12px" id="renderPanel"></section>
+    <div class="glass col" style="margin-top:12px" id="publishBlock">
+      <div class="ctl-grid">
         <div class="ctl ctl-wide"><label>${T('publishAt')}</label>
           <div class="sched-row">
             <input class="time-in" type="date" data-sched-date="${d.day}" value="${esc(schedDate({ ...d, scheduledAt: { toMillis: () => Number(fieldVal(d, 'scheduledAt', publishAt(d))) } }))}"${DIS}>
@@ -1660,7 +1686,6 @@ function renderDay(n) {
         <div class="ctl"><label>${T('status')}</label><div class="seg">
           ${Object.entries(STATUS3).map(([k, v]) => `<button class="seg-btn ${status3({ ...d, status: fieldVal(d, 'status', d.status) }) === k ? 'on' : ''}" data-status3="${d.day}" data-val="${k}"${DIS}>${statusLabel(k)}</button>`).join('')}</div></div>
       </div>
-
     </div>
     ${releasePanelHtml(d)}
     <div class="glass col" style="margin-top:12px">
