@@ -294,6 +294,16 @@ function daySlotAt(d) {
   const t = Date.parse(((d && d.date) || '') + 'T22:00:00+02:00');
   return Number.isFinite(t) ? t : null;
 }
+function hasLiveContent(d) {
+  if (!d) return false;
+  const link = Object.keys(d.links || {}).some(k => String((d.links || {})[k] || '').trim());
+  if (link) return true;
+  const id = 'day-' + String(d.day).padStart(2, '0');
+  const r = (state.renders || {})[id];
+  if (r && r.status === 'done' && r.videoUrl) return true;
+  const m = (typeof PLAYABLE_MEDIA === 'object' && PLAYABLE_MEDIA[id]) || null;
+  return !!(m && m.video);
+}
 function publishEvidence(d) {
   if (!d) return null;
   const nums = [];
@@ -305,9 +315,14 @@ function publishEvidence(d) {
   if (state.pubReq && Number.isFinite(state.pubReq[d.day])) nums.push(state.pubReq[d.day]);
   const now = Date.now();
   const past = nums.filter(n => n <= now).sort((a, b) => a - b);
-  /* a recorded link alone is NOT proof: a link can be typed before publishing.
-     Only a real publish timestamp counts. */
-  return past.length ? past[0] : null;
+  if (past.length) return past[0];
+  /* no timestamp anywhere. Fall back to the day's own slot: once the slot has
+     passed AND the day carries something live (a recorded link or a finished
+     video), it is published. A day whose slot has not come yet stays open, and
+     a day with nothing live stays open too. */
+  const slot = daySlotAt(d);
+  if (slot != null && slot <= now && hasLiveContent(d)) return slot;
+  return null;
 }
 /* Safari masks an error thrown inside a cross-origin callback (a Firestore
    snapshot, for one) as a bare "Script error." with no file and no line. These
@@ -1065,6 +1080,28 @@ function paintPoster(n) {
 /* a cover that is not on the server must never look like a broken page: fall
    back to the poster of the published version, then say plainly that the file is
    missing, and name the path once in the log. */
+/* before showing a cover, ask the server whether the file is there. A 404 is
+   caught here instead of after a broken image flashes, and the answer is cached
+   per url so one check is enough. */
+const POSTER_CHECK = new Map();
+function verifyPosterNodes(root) {
+  const nodes = (root || document).querySelectorAll('img[data-poster-day]');
+  Array.prototype.forEach.call(nodes, img => {
+    const src = img.getAttribute('src') || '';
+    if (!src || /^data:/.test(src)) return;
+    const known = POSTER_CHECK.get(src);
+    if (known === 'missing') { posterFallback(img); return; }
+    if (known) return;
+    POSTER_CHECK.set(src, 'pending');
+    const done = ok => {
+      POSTER_CHECK.set(src, ok ? 'ok' : 'missing');
+      if (!ok) posterFallback(img);
+    };
+    try {
+      fetch(src, { method: 'HEAD', cache: 'no-store' }).then(r => done(r.ok), () => done(false));
+    } catch (e) { done(false); }
+  });
+}
 const POSTER_MISSING = new Set();
 function posterFallback(img) {
   try {
@@ -1993,6 +2030,7 @@ function paintRender(n) {
     ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
     <p class="muted small">${outfitLine(d, r, id, en)}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
+  setTimeout(() => verifyPosterNodes(document), 0);
 }
 
 /* ---------- صفحة اليوم ---------- */
@@ -2141,6 +2179,7 @@ function renderDay(n) {
   state.previewDay = n;
   paintPreview();
   paintPoster(n);
+  setTimeout(() => verifyPosterNodes(box), 0);
 }
 
 /* ---------- drill downs ---------- */
