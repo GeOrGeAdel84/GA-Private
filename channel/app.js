@@ -1127,16 +1127,31 @@ function posterFallback(img) {
     if (!POSTER_MISSING.has(src)) { POSTER_MISSING.add(src); logPush('fail', 'الغلاف', 'مفيش ملف غلاف على المسار: ' + src.slice(-90)); }
   } catch (e) {}
 }
-function posterFor(d) { return /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '') ? d.posterData : (safeUrl(d.imageUrl) || repoMedia(d.day).poster || ''); }
+function posterFor(d) {
+  if (/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '')) return d.posterData;
+  const repo = (repoMedia(d.day) || {}).poster || '';
+  const stored = safeUrl(d.imageUrl) || '';
+  if (repo) return repo;                     /* the repo cover is the one that loads */
+  if (stored && !/drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(stored)) return stored;
+  return '';
+}
 function platformLinks(links) {
   const items = PLATFORMS.filter(p => safeUrl(links?.[p.key]));
   return items.length ? `<div class="platform-links">${items.map(p => `<a class="btn btn-ghost" href="${esc(safeUrl(links[p.key]))}" target="_blank" rel="noopener noreferrer">${pIcon(p)} <span>${pLabel(p)}</span></a>`).join('')}</div>` : '';
+}
+/* the repo file is the one the page can play and draw. A stored repo path from
+   an older version, or a Drive page link, must never beat it. */
+function dayVideoUrl(d) {
+  const repo = (repoMedia(d.day) || {}).video || '';
+  const stored = safeUrl(d.videoUrl) || '';
+  if (repo && (!stored || !/^https?:/i.test(stored))) return repo;
+  return stored || repo;
 }
 function videoBlock(d) {
   const links = platformLinks(d.links);
   if (links) return links;
 
-  const u = safeUrl(d.videoUrl) || repoMedia(d.day).video || '';
+  const u = dayVideoUrl(d);
   if (!u) return '<div class="poster big"><span class="poster-ph">' + (d.day === 3 && d.status !== 'published' ? (LANG === 'en' ? 'Not published' : 'مش منشور') : T('noVideo')) + '</span></div>';
   const isYt = /youtube\.com|youtu\.be/.test(u);
   const isImg = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u);
@@ -1672,14 +1687,15 @@ const PLAYABLE_MEDIA = {
   'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
   'day-05': { video: 'media/day-05/v4-142ea04d.mp4', poster: 'media/day-05/poster-v4-94b571b4.png', version: 4, durationSec: 62.967, renderedAt: '2026-12-24T01:20:00+02:00', outfit: { color: '#111111', colorName: 'أسود' } }
 };
-function playableUrl(dayId, kind, url, version) {
+function playableUrl(dayId, kind, url) {
   const m = PLAYABLE_MEDIA[String(dayId)];
-  /* the repo copy is used only when it is at least as new as the render it
-     replaces; otherwise an older repo file would hide a newer finished render */
-  const rv = Number(version) || 0;
-  const mv = Number(m && m.version) || 0;
-  if (m && m[kind] && /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '') && mv >= rv) return m[kind];
-  return url || (m && m[kind]) || '';
+  const isHosted = /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '');
+  /* the repo copy is the only thing the page can actually play and draw: it wins
+     whenever it exists. A Drive link is a web page, not a file - it can never be
+     an <img> and it cannot play inside a <video>. */
+  if (m && m[kind] && (isHosted || !url)) return m[kind];
+  if (kind === 'poster' && isHosted) return (m && m[kind]) || '';
+  return url || '';
 }
 /* the newest completed render, kept even while a newer version is still queued:
    the card keeps showing the last video that exists instead of falling back to
@@ -2172,7 +2188,7 @@ function renderDay(n) {
       ${secHead(T('video'), d.day, 'video', { publish: true, dis: DIS })}
       ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}${d.duration_estimated===true ? ` · ${LANG === 'en' ? 'estimated' : 'تقديري'}` : ''}</p>` : ''}
       ${videoBlock(d)}
-      ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
+      ${field(T('videoUrl'), 'videoUrl', dayVideoUrl(d))}
     </div>
     <section class="glass col" style="margin-top:12px" id="renderPanel"></section>
     <div class="glass col" style="margin-top:12px" id="publishBlock">
