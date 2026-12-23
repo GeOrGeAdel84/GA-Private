@@ -218,6 +218,13 @@ body.light .day-actions{background:rgba(255,255,255,.94)}
 body.light .ios-notify-hint{background:#fff;color:#0f172a;border-color:rgba(15,23,42,.2)}
 .seg-btn.soon{opacity:.55;cursor:not-allowed}
 .soon-badge{display:inline-block;margin-inline-start:5px;font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:999px;background:rgba(245,197,66,.16);color:var(--gold);vertical-align:1px}
+.preview-wrap{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.preview-main{width:min(260px,40vw);height:auto;border-radius:14px;background:rgba(6,13,31,.6);border:1px solid rgba(148,163,184,.22)}
+.pose-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;flex:1;min-width:220px;max-width:520px}
+@media (max-width:640px){.pose-strip{grid-template-columns:repeat(2,minmax(0,1fr));max-width:none}}
+.pose-thumb{padding:0;border:1px solid rgba(148,163,184,.25);border-radius:12px;background:rgba(255,255,255,.03);cursor:pointer;overflow:hidden}
+.pose-thumb canvas{width:100%;height:auto;display:block}
+.pose-thumb.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(245,197,66,.22)}
 .logo-row{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:thin}
 .logo-chip{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:64px;padding:7px 8px;border-radius:12px;border:1px solid rgba(148,163,184,.28);background:rgba(255,255,255,.03);color:inherit;font:inherit;font-size:10.5px;cursor:pointer}
 .logo-chip img{height:26px;width:auto;max-width:56px;object-fit:contain}

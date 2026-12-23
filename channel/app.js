@@ -162,7 +162,8 @@ const state = {
   data: null, days: [], weeks: [], snaps: [], notes: [],
   user: null, db: null, live: false,
   period: 'today', metric: 'all', platforms: new Set(PLATFORMS.map(p => p.key)),
-  editing: {}, statusFilter: new Set(), renders: {}, drafts: {}, custom: {}, renderSeen: {}, logos: []
+  editing: {}, statusFilter: new Set(), renders: {}, drafts: {}, custom: {}, renderSeen: {}, logos: [],
+  poses: null, poseId: 1, imgCache: {}
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -331,6 +332,7 @@ async function loadFirestore(quiet = false) {
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
     state.live = true; state.ready = true; notice.hidden = true; watchRenders();
     loadLogos().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
+    loadPoses().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
     refreshRenderState(); setInterval(refreshRenderState, 5000);
     setInterval(() => {
       const eta = document.getElementById('rEta');
@@ -840,6 +842,157 @@ async function loadLogos() {
   } catch (e) { return false; }
 }
 function logoById(id) { return state.logos.find(l => l.id === id) || null; }
+
+/* ---------- live outfit preview (canvas) ---------- */
+const POSE_DIR = 'assets/poses/';
+async function loadPoses() {
+  try {
+    const res = await fetch(POSE_DIR + 'manifest.json', { cache: 'force-cache' });
+    if (!res.ok) return false;
+    const m = await res.json();
+    if (!m || !Array.isArray(m.poses) || !m.poses.length) return false;
+    state.poses = m;
+    if (!state.poses.some(p => Number(p.id) === Number(state.poseId))) state.poseId = Number(m.poses[0].id) || 1;
+    return true;
+  } catch (e) { return false; }
+}
+function img(url) {
+  if (!url) return null;
+  const hit = state.imgCache[url];
+  if (hit) return hit.done ? hit.el : null;
+  const el = new Image();
+  el.decoding = 'async';
+  const rec = { el, done: false };
+  state.imgCache[url] = rec;
+  el.onload = () => { rec.done = true; paintPreview(); };
+  el.onerror = () => { rec.failed = true; };
+  el.src = url;
+  return null;
+}
+function poseById(id) { return state.poses ? (state.poses.poses || []).find(p => Number(p.id) === Number(id)) : null; }
+function logoAspect(id) {
+  const l = logoById(id);
+  return l && l.width && l.height ? l.width / l.height : 2.6;
+}
+function logoFile(id, size) {
+  const l = logoById(id);
+  if (!l) return '';
+  return POSE_DIR.replace('poses/', 'logos/') + l.file;
+}
+function tintCanvas(src, color, mode, brightness) {
+  const c = document.createElement('canvas');
+  c.width = src.naturalWidth || src.width;
+  c.height = src.naturalHeight || src.height;
+  const x = c.getContext('2d');
+  x.drawImage(src, 0, 0);
+  if (color) {
+    x.globalCompositeOperation = mode === 'source-atop' ? 'source-atop' : 'multiply';
+    x.fillStyle = color;
+    x.fillRect(0, 0, c.width, c.height);
+    x.globalCompositeOperation = 'destination-in';
+    x.drawImage(src, 0, 0);
+  }
+  const b = Number(brightness);
+  if (isFinite(b) && b !== 1) {
+    x.globalCompositeOperation = 'source-atop';
+    const a = Math.min(1, Math.abs(b - 1));
+    x.fillStyle = b > 1 ? 'rgba(255,255,255,' + a + ')' : 'rgba(0,0,0,' + a + ')';
+    x.fillRect(0, 0, c.width, c.height);
+  }
+  return c;
+}
+function previewOpts() {
+  const d = state.days.find(x => x.day === Number(state.previewDay)) || {};
+  const ch = d.choices || {};
+  const typeKey = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) || 'shirt';
+  const item = CLOTHES.find(c => c.key === typeKey && c.ready) ? typeKey : 'shirt';
+  return {
+    garment: item,
+    color: fieldVal(d, 'shirtColor', ch.shirtColor) || '',
+    logoId: fieldVal(d, 'logoId', ch.logoId) || '',
+    logoSize: fieldVal(d, 'logoSize', ch.logoSize) || 'small'
+  };
+}
+function drawPose(ctx, canvas, pose, o, m) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const sx = W / ((m.canvas && m.canvas.width) || W);
+  const sy = H / ((m.canvas && m.canvas.height) || H);
+  const base = img(POSE_DIR + pose.base);
+  if (base) ctx.drawImage(base, 0, 0, W, H);
+  const g = (pose.garments || {})[o.garment] || (pose.garments || {}).shirt;
+  let gbox = null;
+  if (g && g.file) {
+    const gi = img(POSE_DIR + g.file);
+    if (gi) {
+      const painted = o.color ? tintCanvas(gi, o.color, (m.tint && m.tint.mode) || 'multiply', (m.tint && m.tint.brightness) || 1) : gi;
+      ctx.drawImage(painted, 0, 0, W, H);
+    }
+    if (g.box) gbox = { x: g.box[0] * sx, y: g.box[1] * sy, w: g.box[2] * sx, h: g.box[3] * sy };
+  }
+  if (o.logoId && gbox) {
+    const L = m.logo || {};
+    const pct = o.logoSize === 'large' ? (L.largePct || 0.30) : (L.smallPct || 0.15);
+    const baseW = L.pctOf === 'canvasWidth' ? W : gbox.w;
+    const lw = baseW * pct;
+    const lh = lw / logoAspect(o.logoId);
+    const ax = (L.anchor && isFinite(L.anchor.x)) ? L.anchor.x : 0.507;
+    const ay = (L.anchor && isFinite(L.anchor.y)) ? L.anchor.y : 0.332;
+    const cx = gbox.x + gbox.w * ax, cy = gbox.y + gbox.h * ay;
+    const li = img(logoFile(o.logoId));
+    if (li) ctx.drawImage(li, cx - lw / 2, cy - lh / 2, lw, lh);
+    if (pose.handOver && pose.handOver.file) {
+      const hi = img(POSE_DIR + pose.handOver.file);
+      if (hi) ctx.drawImage(hi, 0, 0, W, H);
+    }
+  }
+}
+function paintPreview() {
+  const wrap = document.getElementById('outfitPreview');
+  if (!wrap) return;
+  const m = state.poses;
+  const note = wrap.querySelector('[data-preview-note]');
+  if (!m) { if (note) note.hidden = false; return; }
+  if (note) note.hidden = true;
+  const o = previewOpts();
+  const main = wrap.querySelector('[data-preview-main]');
+  if (main) {
+    const pose = poseById(state.poseId) || (m.poses || [])[0];
+    if (pose) drawPose(main.getContext('2d'), main, pose, o, m);
+  }
+  wrap.querySelectorAll('[data-pose-canvas]').forEach(cv => {
+    const pose = poseById(cv.dataset.poseCanvas);
+    if (pose) drawPose(cv.getContext('2d'), cv, pose, o, m);
+  });
+  const lab = wrap.querySelector('[data-preview-label]');
+  if (lab) {
+    const t = outfitText({ type: o.garment, color: o.color });
+    const li = logoById(o.logoId);
+    const brand = li ? ' · ' + li.name + ' (' + (o.logoSize === 'large' ? (LANG === 'en' ? 'large' : 'كبير') : (LANG === 'en' ? 'small' : 'صغير')) + ')' : '';
+    lab.textContent = t + brand;
+  }
+}
+function previewHtml(d) {
+  const m = state.poses;
+  const en = LANG === 'en';
+  if (!m) {
+    return `<div class="glass col" style="margin-top:12px" id="outfitPreview"><h4>${en ? 'Live preview' : 'معاينة اللبس'}</h4>
+      <div class="na" data-preview-note>${en ? 'Preview artwork is not published yet.' : 'أرت المعاينة لسه مش منشور.'}</div></div>`;
+  }
+  const cw = (m.canvas && m.canvas.width) || 540, chh = (m.canvas && m.canvas.height) || 960;
+  const mainPose = poseById(state.poseId) || (m.poses || [])[0];
+  return `<div class="glass col" style="margin-top:12px" id="outfitPreview">
+    <h4>${en ? 'Live preview' : 'معاينة اللبس'} <span class="hint" data-preview-label></span></h4>
+    <div class="preview-wrap">
+      <canvas data-preview-main width="${cw}" height="${chh}" class="preview-main"></canvas>
+      <div class="pose-strip">${(m.poses || []).map(p => `
+        <button type="button" class="pose-thumb${Number(p.id) === Number(state.poseId) ? ' on' : ''}" data-pose-pick="${p.id}" title="${en ? 'Pose ' : 'بوزة '}${p.id}">
+          <canvas data-pose-canvas="${p.id}" width="${Math.round(cw / 3)}" height="${Math.round(chh / 3)}"></canvas>
+        </button>`).join('')}</div>
+    </div>
+    <div class="muted small" data-preview-note hidden>${en ? 'Preview artwork is not published yet.' : 'أرت المعاينة لسه مش منشور.'}</div>
+  </div>`;
+}
 const LOGO_SIZES = [{ key: 'small', ar: 'صغير', en: 'Small' }, { key: 'large', ar: 'كبير', en: 'Large' }];
 const SCRIPT_STRIPPED = {};
 function deleteFieldValue() {
@@ -1266,6 +1419,7 @@ function renderDay(n) {
         ${field(T('videoUrl'), 'videoUrl', d.videoUrl || '')}
       </div>
     </div>
+    ${previewHtml(d)}
     <section class="glass col" style="margin-top:12px" id="renderPanel"></section>
     <div class="glass col" style="margin-top:12px">
       <h4>${T('clothes')}</h4>
@@ -1329,6 +1483,8 @@ function renderDay(n) {
       <button type="button" class="btn btn-ghost" data-pub="${d.day}">${T('pub')}</button>
     </div>` : ''}`;
   paintRender(n);
+  state.previewDay = n;
+  paintPreview();
 }
 
 /* ---------- drill downs ---------- */
@@ -1888,7 +2044,7 @@ function setHookColor(n, i, color) {
 
 /* ---------- أحداث ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+  const t = e.target.closest('[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
@@ -1926,21 +2082,30 @@ document.addEventListener('click', e => {
   if (t.dataset.metric) { state.metric = t.dataset.metric; renderCompare(); return; }
   if (t.dataset.day) { location.hash = '#/day/' + t.dataset.day; return; }
   if (t.dataset.back) { location.hash = '#/' + t.dataset.back; return; }
+  if (t.dataset.posePick) {
+    state.poseId = Number(t.dataset.posePick);
+    const wrap = document.getElementById('outfitPreview');
+    if (wrap) wrap.querySelectorAll('[data-pose-pick]').forEach(b => b.classList.toggle('on', Number(b.dataset.posePick) === state.poseId));
+    paintPreview();
+    return;
+  }
   if (t.dataset.logo !== undefined && t.dataset.logoId !== undefined) {
     const d = state.days.find(x => x.day === Number(t.dataset.logo));
     stage(d, 'logoId', t.dataset.logoId, LANG === 'en' ? 'Brand' : 'البراند');
+    paintPreview();
     return;
   }
   if (t.dataset.logoSize) {
     const d = state.days.find(x => x.day === Number(t.dataset.logoSize));
     stage(d, 'logoSize', t.dataset.val, LANG === 'en' ? 'Logo size' : 'حجم اللوجو', true);
     renderDay(d.day);
+    paintPreview();
     return;
   }
   if (t.dataset.color || t.dataset.type || t.dataset.beard) {
     const d = state.days.find(x => x.day === Number(t.dataset.color || t.dataset.type || t.dataset.beard));
-    if (t.dataset.color) { stage(d,'shirtColor',t.dataset.hex,T('clothColor'),true); paintLook(d.day); }
-    if (t.dataset.type) { stage(d,'shirtType',t.dataset.val,T('clothType'),true); paintLook(d.day); }
+    if (t.dataset.color) { stage(d,'shirtColor',t.dataset.hex,T('clothColor'),true); paintLook(d.day); paintPreview(); }
+    if (t.dataset.type) { stage(d,'shirtType',t.dataset.val,T('clothType'),true); paintLook(d.day); paintPreview(); }
     if (t.dataset.beard) stage(d,'beard',t.dataset.val === '1',T('beard'),true);
     return;
   }
