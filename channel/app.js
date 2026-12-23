@@ -1791,6 +1791,40 @@ async function loadRenderBus(force) {
   }
 }
 let sheetPromise = null, sheetAt = 0, sheetFails = 0, sheetStopped = false;
+function applySheetPayload(payload) {
+  const cols = (payload.table.cols || []).map(c => c.label || c.id || '');
+  const rows = (payload.table.rows || []).map(r => {
+    const obj = {};
+    cols.forEach((name, i) => { const cell = r.c && r.c[i]; obj[name] = cell ? (cell.v == null ? '' : (typeof cell.v === 'object' ? (cell.f || '') : cell.v)) : ''; });
+    return obj;
+  });
+  rows.forEach(mergeRenderRow);
+  return rows.length;
+}
+/* the old way, kept only as a fallback: if fetch is refused (no CORS header,
+   a proxy, an offline cache) the sheet still arrives, once, and the log says so. */
+let SHEET_VIA_JSONP = false;
+function loadSheetJsonp() {
+  return new Promise(resolve => {
+    let done = false;
+    const el = document.createElement('script');
+    const finish = ok => { if (done) return; done = true; try { el.remove(); } catch (e) {} resolve(ok); };
+    window.google = window.google || {};
+    window.google.visualization = window.google.visualization || {};
+    window.google.visualization.Query = window.google.visualization.Query || {};
+    window.google.visualization.Query.setResponse = payload => {
+      try { applySheetPayload(payload); finish(true); } catch (e) { finish(false); }
+    };
+    el.src = 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + Date.now();
+    el.onerror = () => finish(false);
+    document.head.appendChild(el);
+    setTimeout(() => finish(false), 8000);
+  });
+}
+/* the sheet is fetched, not injected: a <script> tag from another origin blanks
+   every error to "Script error." with no file and no line, and a slow or empty
+   answer becomes a burst of uncaught errors. As data it is one failure with a
+   message, and a 404 or an empty sheet is just an empty list. */
 function loadRenderSheet(force) {
   if (!RENDER_SHEET_ID) return Promise.resolve(false);
   const now = Date.now();
@@ -1800,40 +1834,39 @@ function loadRenderSheet(force) {
     if (sheetFails && now - sheetAt < Math.min(300000, 60000 * sheetFails)) return Promise.resolve(false);
   }
   sheetAt = now;
-  sheetPromise = new Promise(resolve => {
-    let done = false;
-    const el = document.createElement('script');
-    const finish = ok => {
-      if (done) return; done = true;
-      try { el.remove(); } catch (e) {}
-      if (ok) sheetFails = 0;
-      else {
-        sheetFails += 1;
-        if (sheetFails >= 3 && !sheetStopped) { sheetStopped = true; logPush('error', 'شيت الحالة', 'مش راضي يقرا بعد ٣ محاولات — وقفت المحاولة لحد ما الصفحة تتفتح تاني'); }
-      }
-      resolve(ok);
-    };
-    const parse = payload => {
-      try {
-        const cols = (payload.table.cols || []).map(c => c.label || c.id || '');
-        const rows = (payload.table.rows || []).map(r => {
-          const obj = {};
-          cols.forEach((name, i) => { const cell = r.c && r.c[i]; obj[name] = cell ? (cell.v == null ? '' : (typeof cell.v === 'object' ? (cell.f || '') : cell.v)) : ''; });
-          return obj;
+  const url = 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + now;
+  sheetPromise = fetch(url, { cache: 'no-store', credentials: 'omit' })
+    .then(res => {
+      if (!res.ok) throw new Error('الشيت رجّع HTTP ' + res.status);
+      return res.text();
+    })
+    .then(text => {
+      const a = text.indexOf('{');
+      const b = text.lastIndexOf('}');
+      if (a < 0 || b <= a) throw new Error('رد الشيت مش JSON');
+      const payload = JSON.parse(text.slice(a, b + 1));
+      if (payload.status && payload.status !== 'ok') throw new Error('الشيت رجّع: ' + payload.status);
+      const n = applySheetPayload(payload);
+      sheetFails = 0;
+      return n >= 0;
+    })
+    .catch(e => {
+      if (!SHEET_VIA_JSONP) {
+        SHEET_VIA_JSONP = true;
+        return loadSheetJsonp().then(ok => {
+          if (ok) { sheetFails = 0; logPush('fail', 'شيت الحالة', 'القراءة المباشرة اترفضت — رجعت لطريقة السكريبت: ' + errText(e)); }
+          return ok;
         });
-        rows.forEach(mergeRenderRow);
-      } catch (e) {}
-      finish(true);
-    };
-    window.google = window.google || {};
-    window.google.visualization = window.google.visualization || {};
-    window.google.visualization.Query = window.google.visualization.Query || {};
-    window.google.visualization.Query.setResponse = parse;
-    el.src = 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + Date.now();
-    el.onerror = () => finish(false);
-    document.head.appendChild(el);
-    setTimeout(() => finish(false), 8000);
-  });
+      }
+      sheetFails += 1;
+      if (sheetFails >= 3 && !sheetStopped) {
+        sheetStopped = true;
+        logPush('error', 'شيت الحالة', 'مش راضي يقرا بعد ٣ محاولات — وقفت المحاولة لحد ما الصفحة تتفتح تاني · ' + errText(e));
+      } else {
+        logPush('fail', 'شيت الحالة', errText(e));
+      }
+      return false;
+    });
   return sheetPromise;
 }
 const NOTIFY_KEY = 'ga-notified-renders';
