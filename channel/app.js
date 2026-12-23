@@ -172,13 +172,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-46 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-47 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-46';
-  } catch (e) { return 'perf-46'; }
+    return v || 'perf-47';
+  } catch (e) { return 'perf-47'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -978,12 +978,15 @@ function neutralHoles(neutral, w, h) {
   return hole;
 }
 
-function growFabric(inc, body, w, h, hole) {
+function growFabric(inc, body, w, h, hole, maxY) {
   const N = w * h;
   const fab = new Uint8Array(N);
+  const limit = (maxY > 0 && maxY < h) ? maxY : h;
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     if (body[p + 3] < 160) continue;
     if (hole && hole[i]) continue;
+    /* the fill is for the collar band and the shoulder tops, nothing lower down */
+    if (((i / w) | 0) > limit) continue;
     const r = body[p], g = body[p + 1], b = body[p + 2];
     const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
     const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -1038,7 +1041,7 @@ function tintLayer(neutral, mask, color, bodySrc, targetW) {
     const bx = bc.getContext('2d');
     bx.drawImage(bodySrc, 0, 0, w, h);
     body = bx.getImageData(0, 0, w, h).data;
-    c.fabricAdded = growFabric(inc, body, w, h, neutralHoles(d, w, h));
+    c.fabricAdded = growFabric(inc, body, w, h, neutralHoles(d, w, h), topRow + Math.round(0.25 * h));
   }
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     const mIn = mData[p + 3] ? (mData[p] * 0.299 + mData[p + 1] * 0.587 + mData[p + 2] * 0.114) / 255 : 0;
