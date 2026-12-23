@@ -985,16 +985,17 @@ function cairoTime(date, time) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 function lockInfo(d) {
-  /* the dashboard never blocks an edit. A published day, or one close to its
-     publish time, only raises a visible banner: George edits anything and
-     renders again, and the log records that the day was already published. */
+  /* a published day is read-only: it is live, so nothing about it changes.
+     The lock is shown, never silent — every control is disabled and the day
+     carries a banner. A day within an hour of its publish time is closed the
+     same way. Every refused edit is written to the log tab. */
   if (!d) return { locked: false, published: false, closesAt: null };
   const published = isPublished(d);
   const at = publishAt(d);
   const closesAt = at ? at - LOCK_MINUTES * 60000 : null;
-  const soon = !published && !!closesAt && Date.now() >= closesAt;
-  return { locked: false, published, auto: published ? autoPublished(d) : false,
-           reason: published ? 'published' : (soon ? 'soon' : null), at, closesAt };
+  if (published) return { locked: true, published: true, auto: autoPublished(d), reason: 'published', at, closesAt: null };
+  if (closesAt && Date.now() >= closesAt) return { locked: true, published: false, reason: 'soon', at, closesAt };
+  return { locked: false, published: false, reason: null, at, closesAt };
 }
 function formatCairoClock(ms, withDate=false) {
   const opts={timeZone:CAIRO,hour:'numeric',minute:'2-digit',hour12:true};
@@ -1007,16 +1008,17 @@ function editStateText(lk) {
 function lockBanner(d, lk) {
   if (!state.live) return '';
   const en = LANG === 'en';
-  if (lk.published) {
-    const head = en ? 'This day is published. Edits still save and show on the page; the video stays as it is until you render again.'
-                    : 'اليوم ده منشور. أي تعديل بيتحفظ وبيظهر على الصفحة، والفيديو بيفضل زي ما هو لحد ما تجهّزه تاني.';
-    const sub = lk.auto ? (en ? 'Counted as published automatically once the scheduled time passed' : 'اتحسب منشور أوتوماتيك لما الميعاد عدّى')
-                        : (en ? 'Editable' : 'التعديل مفتوح');
+  if (lk.reason === 'published') {
+    const head = en ? 'Published — view only, editing is locked' : 'منشور — للعرض فقط، التعديل مقفول';
+    const sub = lk.auto
+      ? (en ? 'Counted as published once the scheduled time passed' : 'اتحسب منشور لما الميعاد عدّى')
+      : (en ? 'Everything is visible: text, look, poster, video and links' : 'كل حاجة ظاهرة: النص واللبس والبوستر والفيديو واللينكات');
     return '<div class="lockbanner is-pub"><span class="lockicon">' + LOCK_SVG + '</span><strong>' + head + '</strong><span class="lockwhen">' + esc(sub) + '</span></div>';
   }
   if (lk.reason === 'soon' && lk.closesAt) {
     return '<div class="lockbanner is-soon"><span class="lockicon">' + LOCK_SVG + '</span><strong>' +
-      (en ? 'Publishing soon (' + formatCairoClock(lk.closesAt, true) + ') — editing stays open.' : 'معاد النشر قرب (' + formatCairoClock(lk.closesAt, true) + ') — التعديل مفتوح عادي.') +
+      (en ? 'Publishing at ' + formatCairoClock(lk.closesAt, true) + ' — editing is locked until then'
+          : 'النشر الساعة ' + formatCairoClock(lk.closesAt, true) + ' — التعديل مقفول لحد المعاد') +
       '</strong></div>';
   }
   return `<div class="lockbanner is-open"><strong>${editStateText(lk)}</strong>${!lk.closesAt ? `<span class="lockwhen">${T('noSchedule')}</span>` : ''}</div>`;
