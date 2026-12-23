@@ -172,13 +172,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-43 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-44 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-43';
-  } catch (e) { return 'perf-43'; }
+    return v || 'perf-44';
+  } catch (e) { return 'perf-44'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -957,11 +957,14 @@ function hsvToRgb(h, s, v) {
 /* the fabric the mask stops short of (collar band, shoulder tops, placket):
    flood the mask out through fabric-coloured body pixels only. Skin, hair,
    glasses and trousers are saturated or dark, so the fill cannot cross them. */
-function growFabric(inc, body, w, h) {
+function growFabric(inc, body, w, h, neutral) {
   const N = w * h;
   const fab = new Uint8Array(N);
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     if (body[p + 3] < 160) continue;
+    /* never grow the fill into a punched hole in the neutral layer (the watch, hardware):
+       those pixels are meant to show the body art, not the garment colour */
+    if (neutral && neutral[p + 3] < 20) continue;
     const r = body[p], g = body[p + 1], b = body[p + 2];
     const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
     const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -1016,7 +1019,7 @@ function tintLayer(neutral, mask, color, bodySrc, targetW) {
     const bx = bc.getContext('2d');
     bx.drawImage(bodySrc, 0, 0, w, h);
     body = bx.getImageData(0, 0, w, h).data;
-    c.fabricAdded = growFabric(inc, body, w, h);
+    c.fabricAdded = growFabric(inc, body, w, h, d);
   }
   for (let i = 0, p = 0; i < N; i++, p += 4) {
     const mIn = mData[p + 3] ? (mData[p] * 0.299 + mData[p + 1] * 0.587 + mData[p + 2] * 0.114) / 255 : 0;
