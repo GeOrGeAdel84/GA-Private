@@ -216,6 +216,8 @@ body.light .day-actions{background:rgba(255,255,255,.94)}
 .ios-notify-hint{position:fixed;inset-inline:14px;bottom:16px;z-index:80;background:rgba(6,13,31,.96);border:1px solid rgba(245,197,66,.45);color:#f1f5f9;border-radius:12px;padding:11px 13px;font-size:12.5px;line-height:1.6;transition:opacity .6s}
 .ios-notify-hint.fade{opacity:0}
 body.light .ios-notify-hint{background:#fff;color:#0f172a;border-color:rgba(15,23,42,.2)}
+.seg-btn.soon{opacity:.55;cursor:not-allowed}
+.soon-badge{display:inline-block;margin-inline-start:5px;font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:999px;background:rgba(245,197,66,.16);color:var(--gold);vertical-align:1px}
 .swatches{display:flex;gap:7px;flex-wrap:wrap}
 .custom-color{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
 .custom-color .hex-in{max-width:110px;font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:center}

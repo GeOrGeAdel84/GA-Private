@@ -124,7 +124,27 @@ const STATUS3 = {
   approved:  { label: 'تمت الموافقة',    cls: 'st-app'  },
   pending:   { label: 'لم يتم التأكيد',  cls: 'st-pend' }
 };
-const CLOTHES = ['تيشيرت', 'هودي', 'بدلة', 'كلاسيك'];
+const CLOTHES = [
+  { key: 'shirt', ar: 'قميص', en: 'Shirt', ready: true },
+  { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt', ready: false },
+  { key: 'hoodie', ar: 'هودي', en: 'Hoodie', ready: false }
+];
+const CLOTH_ALIASES = {
+  'shirt': 'shirt', 'قميص': 'shirt', 'classic': 'shirt', 'كلاسيك': 'shirt', 'بدلة': 'shirt', 'suit': 'shirt',
+  'tshirt': 'tshirt', 't-shirt': 'tshirt', 'تيشيرت': 'tshirt', 'تي شيرت': 'tshirt',
+  'hoodie': 'hoodie', 'هودي': 'hoodie'
+};
+function clothKey(v) {
+  const raw = String(v || '').trim();
+  if (!raw) return '';
+  return CLOTH_ALIASES[raw.toLowerCase()] || CLOTH_ALIASES[raw] || '';
+}
+function clothLabel(v, en) {
+  const k = clothKey(v);
+  const c = CLOTHES.find(x => x.key === k);
+  if (!c) return String(v || '');
+  return (en === undefined ? LANG === 'en' : en) ? c.en : c.ar;
+}
 const SHIRT_COLORS = [
   { hex: '#1F2937', name: 'كحلي' }, { hex: '#111111', name: 'أسود' },
   { hex: '#3F4A2E', name: 'زيتي' }, { hex: '#5B5F66', name: 'رمادي' },
@@ -1003,8 +1023,10 @@ async function requestRender(n) {
   const version = Number(cur.version || 0) + 1;
   const ch = d.choices || {};
   const oColor = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
+  const wantedType = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
+  const readyType = (CLOTHES.find(c => c.key === wantedType && c.ready) || CLOTHES.find(c => c.ready) || CLOTHES[0]).key;
   const outfit = {
-    type: fieldVal(d, 'shirtType', ch.shirtType) || '',
+    type: readyType,
     color: oColor,
     colorName: (SHIRT_COLORS.find(c => c.hex.toLowerCase() === oColor.toLowerCase()) || {}).name || oColor
   };
@@ -1060,20 +1082,17 @@ function paintLook(n) {
   const ch = d.choices || {};
   const type = fieldVal(d, 'shirtType', ch.shirtType) || '';
   const color = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
-  document.querySelectorAll('[data-type]').forEach(b => { if (Number(b.dataset.type) === n) b.classList.toggle('on', b.dataset.val === type); });
+  const typeKey = clothKey(type);
+  document.querySelectorAll('[data-type]').forEach(b => {
+    if (Number(b.dataset.type) !== n) return;
+    const item = CLOTHES.find(c => c.key === b.dataset.val);
+    b.classList.toggle('on', !!item && item.ready && b.dataset.val === typeKey);
+  });
   document.querySelectorAll('[data-color]').forEach(b => { if (Number(b.dataset.color) === n) b.classList.toggle('on', String(b.dataset.hex).toLowerCase() === color.toLowerCase()); });
   const hexIn = document.querySelector('[data-custom-hex]');
   if (hexIn && document.activeElement !== hexIn) hexIn.value = color;
   const pick = document.querySelector('[data-custom-pick]');
   if (pick && /^#[0-9a-fA-F]{6}$/.test(color)) pick.value = color;
-}
-const CLOTH_KEYS = { classic: 'كلاسيك', tshirt: 'تيشيرت', 't-shirt': 'تيشيرت', polo: 'بولو', hoodie: 'هودي', shirt: 'قميص' };
-function clothLabel(t) {
-  if (!t) return '';
-  const k = String(t).trim();
-  const ar = CLOTH_KEYS[k.toLowerCase()];
-  if (!ar) return k;
-  return LANG === 'en' ? k : ar;
 }
 function outfitText(o) {
   if (!o) return '';
@@ -1082,7 +1101,11 @@ function outfitText(o) {
 }
 function outfitLine(d, r, id, en) {
   const ch = d.choices || {};
-  const chosen = outfitText({ type: fieldVal(d, 'shirtType', ch.shirtType), color: fieldVal(d, 'shirtColor', ch.shirtColor) });
+  const chosenType = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
+  const chosenItem = CLOTHES.find(c => c.key === chosenType);
+  const notReady = chosenItem && !chosenItem.ready;
+  const chosen = outfitText({ type: chosenType, color: fieldVal(d, 'shirtColor', ch.shirtColor) })
+    + (notReady ? (en ? ' (not available yet — renders as a shirt)' : ' (مش متاح لسه — هيتولّد بقميص)') : '');
   const fromDoc = r && r.outfit && (r.outfit.colorName || r.outfit.color) ? r.outfit : null;
   const fromSheet = r && (r.outfitColorName || r.outfitColor) ? { type: r.outfitType, color: r.outfitColor, colorName: r.outfitColorName } : null;
   const rendered = fromDoc || fromSheet || (PLAYABLE_MEDIA[id] || {}).outfit || null;
@@ -1210,7 +1233,12 @@ function renderDay(n) {
     <div class="glass col" style="margin-top:12px">
       <h4>${T('clothes')}</h4>
       <div class="ctl-grid">
-        <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => `<button class="seg-btn ${(fieldVal(d, 'shirtType', ch.shirtType) || '') === t ? 'on' : ''}" data-type="${d.day}" data-val="${t}"${DIS}>${t}</button>`).join('')}</div></div>
+        <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => {
+          const on = t.ready && clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === t.key;
+          const dis = DIS || (t.ready ? '' : ' disabled');
+          const soon = t.ready ? '' : `<span class="soon-badge">${LANG === 'en' ? 'soon' : 'قريبًا'}</span>`;
+          return `<button class="seg-btn${on ? ' on' : ''}${t.ready ? '' : ' soon'}" data-type="${d.day}" data-val="${t.key}"${dis} title="${t.ready ? '' : (LANG === 'en' ? 'Not available yet' : 'مش متاح لسه')}">${LANG === 'en' ? t.en : t.ar}${soon}</button>`;
+        }).join('')}</div></div>
         <div class="ctl ctl-wide"><label>${T('clothColor')}</label>
           <div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${(fieldVal(d, 'shirtColor', ch.shirtColor) || '').toLowerCase() === c.hex.toLowerCase() ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"${DIS}></button>`).join('')}</div>
           <div class="custom-color">
@@ -1367,6 +1395,7 @@ function describeChange(field, before, after, entry) {
     return { label: en ? 'Publish time' : 'موعد النشر', from: f(before), to: f(after) };
   }
   if (field === 'status') return { label: en ? 'Status' : 'الحالة', from: statusLabel(status3({ status: before })), to: statusLabel(status3({ status: after })) };
+  if (field === 'shirtType') return { label: en ? 'Outfit type' : 'نوع اللبس', from: clothLabel(before, en) || '—', to: clothLabel(after, en) || '—' };
   if (field === 'shirtColor') return { label: en ? 'Outfit colour' : 'لون اللبس', from: (SHIRT_COLORS.find(c => c.hex === before) || {}).name || before || '—', to: (SHIRT_COLORS.find(c => c.hex === after) || {}).name || after || '—' };
   const label = (entry && entry.label) || field;
   const fmt = v => Array.isArray(v) ? v.join(' / ') : (v === null || v === undefined || v === '' ? (en ? 'Empty' : 'فاضي') : String(v));
@@ -1509,6 +1538,19 @@ async function runSelfTest() {
       if (draftCount(4)) throw new Error('draft not cleared after save');
       if (!writes.length) throw new Error('no write attempted');
     });
+    await step('clothes types', async () => {
+      const d4 = state.days.find(x => x.day === 4);
+      if (d4) { d4.choices = { ...(d4.choices || {}), shirtType: 'classic' }; }
+      location.hash = '#/day/4';
+      await new Promise(res => setTimeout(res, 450));
+      const btns = [...document.querySelectorAll('[data-type]')];
+      const vals = btns.map(b => b.dataset.val);
+      if (vals.join(',') !== 'shirt,tshirt,hoodie') throw new Error('types: ' + vals.join(','));
+      const soon = btns.filter(b => b.disabled && b.querySelector('.soon-badge'));
+      if (soon.length !== 2) throw new Error('tshirt/hoodie must be marked soon and disabled');
+      const on = btns.filter(b => b.classList.contains('on')).map(b => b.dataset.val);
+      if (on.join(',') !== 'shirt') throw new Error('legacy classic did not map to shirt: ' + on.join(','));
+    });
     await step('render request', async () => {
       state.drafts['d4'] = {};
       const d4r = state.days.find(x => x.day === 4);
@@ -1537,6 +1579,7 @@ async function runSelfTest() {
       if (String(pay.outfit.color).toLowerCase() !== eff.toLowerCase()) throw new Error('outfit colour does not match the chosen one: ' + pay.outfit.color + ' vs ' + eff);
       if (String(pay.outfit.color).toUpperCase() !== '#F5C542') throw new Error('unsaved colour did not reach the request: ' + pay.outfit.color);
       if (pay.outfit.colorName !== 'أصفر') throw new Error('colour name missing: ' + pay.outfit.colorName);
+      if (pay.outfit.type !== 'shirt') throw new Error('render type must be shirt, got: ' + pay.outfit.type);
       if (pay.script.outfit.color !== pay.outfit.color) throw new Error('script.outfit and outfit disagree');
     });
     await step('strip render script', async () => {
