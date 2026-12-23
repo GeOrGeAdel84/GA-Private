@@ -175,7 +175,7 @@ const state = {
   user: null, db: null, live: false,
   period: 'today', metric: 'all', platforms: new Set(PLATFORMS.map(p => p.key)),
   editing: {}, statusFilter: new Set(), renders: {}, drafts: {}, custom: {}, renderSeen: {}, logos: [],
-  poses: null, poseId: 1, imgCache: {}
+  poses: null, poseId: 1, imgCache: {}, shown: {}
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -184,13 +184,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-52 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-53 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-52';
-  } catch (e) { return 'perf-52'; }
+    return v || 'perf-53';
+  } catch (e) { return 'perf-53'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -783,6 +783,81 @@ function renderPlan() {
 const LOCK_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm0 2a3 3 0 0 1 3 3v2H9V7a3 3 0 0 1 3-3Zm0 10a1.8 1.8 0 0 1 1 3.3V19a1 1 0 0 1-2 0v-1.7A1.8 1.8 0 0 1 12 14Z"/></svg>';
 function safeUrl(raw) { try { const u = new URL(raw); return ['https:','http:'].includes(u.protocol) ? u.href : ''; } catch (_) { return ''; } }
 function repoMedia(day) { return PLAYABLE_MEDIA['day-' + String(day).padStart(2, '0')] || {}; }
+/* the poster is drawn from the day's own fields, so a title edit or a hook word
+   colour shows up on it straight away instead of sitting in a baked PNG */
+const POSTER_W = 1080, POSTER_H = 1920;
+const POSTER_TEXT = { x: 48, y: 420, w: 984, h: 440 };
+const POSTER_FONT = '"Cairo", system-ui, -apple-system, sans-serif';
+const POSTER_CLEAN = /[^\u0600-\u06FFA-Za-z0-9]/g;
+function shownOf(sec, n) { return (state.shown && state.shown[sec + '@' + n]) || null; }
+function posterWordList(d) {
+  const shown = shownOf('first', d.day);
+  const title = String((shown ? shown.title : d.title) || '').trim();
+  const hook = String((shown ? shown.hook : ((d.choices || {}).hook || d.hook || '')) || '').trim();
+  const list = (shown ? shown.hookWords : ((d.choices || {}).hookWords || hookWords(d))) || [];
+  const map = {};
+  (Array.isArray(list) ? list : []).forEach(w => {
+    const k = String((w && w.text) || '').replace(POSTER_CLEAN, '');
+    if (k && w && w.color) map[k] = w.color;
+  });
+  const split = txt => String(txt || '').split(/\s+/).filter(Boolean).map(t => ({ text: t, color: map[t.replace(POSTER_CLEAN, '')] || '' }));
+  const out = split(title);
+  if (hook && title.indexOf(hook) < 0) out.push(...split(hook));
+  return out;
+}
+function drawPoster(ctx, W, H, d) {
+  const sc = W / POSTER_W;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const src = posterFor(d);
+  const base = src ? img(src) : null;
+  if (base) ctx.drawImage(base, 0, 0, W, H);
+  else { ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H); }
+  const bx = POSTER_TEXT.x * sc, by = POSTER_TEXT.y * sc, bw = POSTER_TEXT.w * sc, bh = POSTER_TEXT.h * sc;
+  let bg = '#0b1220';
+  if (base) {
+    try { const px = ctx.getImageData(Math.round(bx + 2), Math.round(by + 2), 1, 1).data; bg = 'rgb(' + px[0] + ',' + px[1] + ',' + px[2] + ')'; } catch (e) { /* tainted canvas: keep the default */ }
+  }
+  ctx.fillStyle = bg; ctx.fillRect(bx, by, bw, bh);
+  const words = posterWordList(d);
+  if (!words.length) return;
+  ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+  const lhOf = sz => Math.round(sz * 1.18);
+  /* lines are measured and drawn with the same font, so the text can never
+     spill past the zone it was fitted into */
+  const buildLines = sz => {
+    ctx.font = '900 ' + sz + 'px ' + POSTER_FONT;
+    const lines = []; let cur = []; let sum = 0;
+    words.forEach(w => {
+      const wd = ctx.measureText(w.text + ' ').width;
+      if (cur.length && sum + wd > bw) { lines.push(cur); cur = []; sum = 0; }
+      cur.push({ w: w, wd: wd }); sum += wd;
+    });
+    if (cur.length) lines.push(cur);
+    return lines;
+  };
+  let size = Math.round(bw * 0.105);
+  let lines = buildLines(size);
+  while (size > 14 && lines.length * lhOf(size) > bh) { size -= 2; lines = buildLines(size); }
+  const lh = lhOf(size);
+  lines.forEach((ln, i) => {
+    let x = bx + bw; const y = by + i * lh;
+    ln.forEach(cell => { ctx.fillStyle = cell.w.color || '#ffffff'; ctx.fillText(cell.w.text, x, y); x -= cell.wd; });
+  });
+}
+function paintPoster(n) {
+  paintPoster.last = n;
+  const boxes = document.querySelectorAll('[data-poster-canvas="' + n + '"]');
+  if (!boxes.length) return;
+  const d = state.days.find(x => x.day === Number(n));
+  if (!d) return;
+  boxes.forEach(cv => drawPoster(cv.getContext('2d'), cv.width, cv.height, d));
+  /* the webfont lands after the first paint; repaint once it is ready */
+  if (!paintPoster.fontsDone && document.fonts && document.fonts.ready) {
+    paintPoster.fontsDone = true;
+    document.fonts.ready.then(() => paintPoster(n)).catch(() => {});
+  }
+}
 function posterFor(d) { return /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '') ? d.posterData : (safeUrl(d.imageUrl) || repoMedia(d.day).poster || ''); }
 function platformLinks(links) {
   const items = PLATFORMS.filter(p => safeUrl(links?.[p.key]));
@@ -897,7 +972,7 @@ function normPoses(raw) {
   Object.keys(raw.poses || {}).forEach(k => {
     const p = raw.poses[k];
     const mk = g => (g ? {
-      body: g.body || '', mask: g.mask || '', neutral: g.neutral_layer || '', hand: g.hand || '',
+      body: g.body || '', bodyHoodie: g.body_hoodie || g.bodyHoodie || '', mask: g.mask || '', neutral: g.neutral_layer || '', hand: g.hand || '',
       boxSmall: (g.logo_box_px || {}).small_15 || null,
       boxLarge: (g.logo_box_px || {}).large_30 || null,
       largeTop: Number(g.large_logo_top_y),
@@ -923,7 +998,7 @@ function img(url) {
   el.decoding = 'async';
   const rec = { el, done: false };
   state.imgCache[url] = rec;
-  el.onload = () => { rec.done = true; paintPreview(); };
+  el.onload = () => { rec.done = true; paintPreview(); if (paintPoster.last) paintPoster(paintPoster.last); };
   el.onerror = () => { rec.failed = true; };
   el.src = url;
   return null;
@@ -1103,7 +1178,10 @@ function tintedGarment(poseId, kind, g, color, targetW) {
 function previewOpts() {
   const d = state.days.find(x => x.day === Number(state.previewDay)) || {};
   const ch = d.choices || {};
-  const wanted = String(fieldVal(d, 'shirtType', ch.shirtType) || '');
+  /* nothing reaches the canvas until عرض is pressed for this section */
+  const shown = shownOf('outfit', Number(state.previewDay));
+  const val = f => (shown ? shown[f] : ch[f]);
+  const wanted = String(val('shirtType') || '');
   const typeKey = clothKey(wanted);
   const ready = typeKey ? CLOTHES.find(c => c.key === typeKey && c.ready) : null;
   /* a garment whose art is missing for any pose must never be drawn as a shirt
@@ -1116,9 +1194,9 @@ function previewOpts() {
     unmapped: !!wanted && !typeKey,
     artMissing: artMissing,
     notReady: !!typeKey && !ready,
-    color: fieldVal(d, 'shirtColor', ch.shirtColor) || '',
-    logoId: fieldVal(d, 'logoId', ch.logoId) || '',
-    logoSize: fieldVal(d, 'logoSize', ch.logoSize) || 'small'
+    color: val('shirtColor') || '',
+    logoId: val('logoId') || '',
+    logoSize: val('logoSize') || 'small'
   };
 }
 function previewWarning(o) {
@@ -1140,7 +1218,10 @@ function drawPose(ctx, canvas, pose, o, m) {
   const sx = W / m.canvas.width, sy = H / m.canvas.height;
   const g = garmentOf(pose, o.garment) || garmentOf(pose, 'shirt');
   if (!g) return;
-  const body = img(POSE_DIR + g.body);
+  /* a hoodie day stands on its own body layer; the shirt body has the collar and
+     buttons baked in, which is what made a hoodie read as a shirt behind the mask */
+  const bodyFile = (o.garment === 'hoodie' && g.bodyHoodie) ? g.bodyHoodie : g.body;
+  const body = img(POSE_DIR + bodyFile);
   if (body) ctx.drawImage(body, 0, 0, W, H);
   const painted = tintedGarment(pose.id, o.garment, g, o.color, W);
   if (painted) ctx.drawImage(painted, 0, 0, W, H);
@@ -1661,7 +1742,7 @@ function renderDay(n) {
         </div>
         <div class="col" id="posterCol">
           <h4>${T('image')}</h4>
-          <div class="poster big">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}">` : '<span class="poster-ph">'+T('noImage')+'</span>'}</div>
+          <div class="poster big"><canvas data-poster-canvas="${d.day}" width="540" height="960" style="width:100%;height:auto;display:block"></canvas></div>
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
         </div>
       </div>
@@ -1751,6 +1832,7 @@ function renderDay(n) {
   paintRender(n);
   state.previewDay = n;
   paintPreview();
+  paintPoster(n);
 }
 
 /* ---------- drill downs ---------- */
@@ -1875,6 +1957,7 @@ function describeChange(field, before, after, entry) {
   return { label, from: cut(fmt(before)), to: cut(fmt(after)) };
 }
 function paintDraftBar(n) {
+  paintPoster(n);
   const bar = document.querySelector('.draftbar');
   if (!bar) return;
   const c = draftCount(n);
@@ -1937,11 +2020,12 @@ function openSectionView(n, sec) {
   }
   box.innerHTML = '';
   if (sec === 'first') {
-    const src = posterFor(d);
-    if (!src) { box.innerHTML = '<div class="glass" style="padding:18px">' + (LANG === 'en' ? 'No poster yet' : 'مفيش بوستر لسه') + '</div>'; return; }
-    const im = new Image(); im.src = src;
-    im.style.cssText = 'max-height:92vh;max-width:92vw;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6)';
-    box.appendChild(im);
+    const cv = document.createElement('canvas');
+    cv.width = POSTER_W; cv.height = POSTER_H;
+    cv.dataset.posterCanvas = String(d.day);
+    cv.style.cssText = 'max-height:92vh;max-width:92vw;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6)';
+    drawPoster(cv.getContext('2d'), cv.width, cv.height, d);
+    box.appendChild(cv);
   } else {
     const m = state.poses; if (!m) return;
     const cv = document.createElement('canvas');
@@ -1993,6 +2077,7 @@ async function saveDraft(n, onlyFields) {
       delete state.drafts[key];
     }
     Object.assign(d, next);
+    if (state.shown) { delete state.shown['first@' + n]; delete state.shown['outfit@' + n]; }
     renderPlan(); renderDay(n);
     toast(en ? 'Saved' : 'تم الحفظ');
   } catch (e) {
@@ -2439,7 +2524,33 @@ document.addEventListener('click', async e => {
     return;
   }
   if (t.dataset.secSave) { saveDraft(Number(t.dataset.secSave), SECTION_FIELDS[t.dataset.sec] || null); return; }
-  if (t.dataset.secView) { openSectionView(Number(t.dataset.secView), t.dataset.sec); return; }
+  if (t.dataset.secView) {
+    const n = Number(t.dataset.secView), sec = t.dataset.sec;
+    const d = state.days.find(x => x.day === n);
+    if (!d) return;
+    state.shown = state.shown || {};
+    if (sec === 'first') {
+      state.shown['first@' + n] = {
+        title: fieldVal(d, 'title', d.title),
+        hook: fieldVal(d, 'hook', (d.choices || {}).hook || d.hook || ''),
+        hookWords: fieldVal(d, 'hookWords', hookWords(d))
+      };
+      paintPoster(n);
+    } else if (sec === 'outfit') {
+      const ch = d.choices || {};
+      state.shown['outfit@' + n] = {
+        shirtType: fieldVal(d, 'shirtType', ch.shirtType),
+        shirtColor: fieldVal(d, 'shirtColor', ch.shirtColor),
+        logoId: fieldVal(d, 'logoId', ch.logoId),
+        logoSize: fieldVal(d, 'logoSize', ch.logoSize),
+        beard: fieldVal(d, 'beard', ch.beard)
+      };
+      state.previewDay = n;
+      paintPreview();
+    }
+    openSectionView(n, sec);
+    return;
+  }
   if (t.dataset.gen || t.dataset.pub) {
     const n = Number(t.dataset.gen || t.dataset.pub);
     const d = state.days.find(x => x.day === n);
