@@ -902,10 +902,66 @@ function loadRenderSheet() {
     setTimeout(() => finish(false), 8000);
   });
 }
+const NOTIFY_KEY = 'ga-notified-renders';
+function notifiedSet() { try { return new Set(JSON.parse(localStorage.getItem(NOTIFY_KEY) || '[]')); } catch (e) { return new Set(); } }
+function markNotified(key) { try { const set = notifiedSet(); set.add(key); localStorage.setItem(NOTIFY_KEY, JSON.stringify([...set].slice(-200))); } catch (e) {} }
+function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function isStandalone() { try { return navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); } catch (e) { return false; } }
+function canNotify() { return ('Notification' in window) && Notification.permission === 'granted'; }
+function askNotifyPermission() {
+  try {
+    if (!('Notification' in window)) return;
+    if (Notification.permission !== 'default') return;
+    const p = Notification.requestPermission();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+function iosHintOnce() {
+  try {
+    if (!isIOS() || isStandalone()) return;
+    if (localStorage.getItem('ga-ios-notify-hint')) return;
+    localStorage.setItem('ga-ios-notify-hint', '1');
+    const en = LANG === 'en';
+    const el = document.createElement('div');
+    el.className = 'ios-notify-hint';
+    el.textContent = en ? 'To get notifications on iPhone, add this page to your Home Screen.' : 'عشان يوصلك إشعار على الآيفون، ضيف الصفحة على الشاشة الرئيسية.';
+    document.body.appendChild(el);
+    setTimeout(() => { el.classList.add('fade'); setTimeout(() => { try { el.remove(); } catch (e) {} }, 700); }, 9000);
+  } catch (e) {}
+}
+function checkRenderNotifications() {
+  const rows = Object.entries(state.renders).filter(([, r]) => r && r.status === 'done' && (String(r.notify) === '1' || r.notify === 1 || r.notify === true));
+  if (!rows.length) return;
+  const seen = notifiedSet();
+  if (!localStorage.getItem('ga-notify-baseline')) {
+    rows.forEach(([id, r]) => seen.add(id + ':' + (r.version || 1)));
+    try { localStorage.setItem('ga-notified-renders', JSON.stringify([...seen].slice(-200))); localStorage.setItem('ga-notify-baseline', '1'); } catch (e) {}
+    return;
+  }
+  const en = LANG === 'en';
+  rows.forEach(([id, r]) => {
+    const key = id + ':' + (r.version || 1);
+    if (seen.has(key)) return;
+    markNotified(key);
+    const dayNum = Number(String(id).replace(/\D+/g, '')) || 0;
+    const title = en ? 'The video is ready — day ' + dayNum : 'الفيديو جاهز — يوم ' + perfNum(dayNum);
+    const body = r.message ? String(r.message).slice(0, 120) : (en ? 'Tap to open the day' : 'دوس تفتح صفحة اليوم');
+    if (canNotify()) {
+      try {
+        const n = new Notification(title, { body: body, tag: key });
+        n.onclick = () => { try { window.focus(); } catch (e) {} location.hash = '#/day/' + dayNum; try { n.close(); } catch (e) {} };
+        return;
+      } catch (e) {}
+    }
+    toast(title);
+    iosHintOnce();
+  });
+}
 function refreshRenderState() {
   const m = (location.hash || '').match(/^#\/day\/(\d+)/);
   return Promise.all([loadRenderBus(), loadRenderSheet()]).then(() => {
     if (m) paintRender(Number(m[1]));
+    checkRenderNotifications();
   });
 }
 
@@ -936,6 +992,7 @@ function serverTs() {
   return new Date().toISOString();
 }
 async function requestRender(n) {
+  askNotifyPermission();
   const d = state.days.find(x => x.day === n); if (!d) return;
   if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
   const id = dayDocId(n);
@@ -1016,12 +1073,15 @@ function outfitLine(d, r, id, en) {
   const ch = d.choices || {};
   const chosen = outfitText({ type: fieldVal(d, 'shirtType', ch.shirtType), color: fieldVal(d, 'shirtColor', ch.shirtColor) });
   const fromDoc = r && r.outfit && (r.outfit.colorName || r.outfit.color) ? r.outfit : null;
-  const rendered = fromDoc || (PLAYABLE_MEDIA[id] || {}).outfit || null;
+  const fromSheet = r && (r.outfitColorName || r.outfitColor) ? { type: r.outfitType, color: r.outfitColor, colorName: r.outfitColorName } : null;
+  const rendered = fromDoc || fromSheet || (PLAYABLE_MEDIA[id] || {}).outfit || null;
   const renderedText = rendered ? outfitText(rendered) : '';
+  const swHex = rendered && /^#[0-9a-fA-F]{6}$/.test(String(rendered.color || '')) ? rendered.color : '';
+  const sw = swHex ? '<span class="outfit-sw" style="background:' + esc(swHex) + '"></span>' : '';
   if (renderedText && chosen && renderedText !== chosen) {
-    return (en ? 'Chosen: ' : 'المختار: ') + esc(chosen) + ' — ' + (en ? 'in the last render: ' : 'في آخر نسخة: ') + esc(renderedText);
+    return (en ? 'Chosen: ' : 'المختار: ') + esc(chosen) + ' — ' + (en ? 'in the last render: ' : 'في آخر نسخة: ') + sw + esc(renderedText);
   }
-  if (renderedText) return (en ? 'Outfit in the last render: ' : 'اللبس في آخر نسخة: ') + esc(renderedText);
+  if (renderedText) return (en ? 'Outfit in the last render: ' : 'اللبس في آخر نسخة: ') + sw + esc(renderedText);
   if (chosen) return (en ? 'Requested outfit: ' : 'اللبس المطلوب: ') + esc(chosen) + (en ? ' (not recorded in the render)' : ' (مش مسجل في آخر نسخة)');
   return en ? 'Outfit: not set' : 'اللبس: مش محدد';
 }
@@ -1497,6 +1557,37 @@ async function runSelfTest() {
       if (!draft.shirtColor || String(draft.shirtColor.value).toUpperCase() !== '#7B4FD1') throw new Error('custom colour not staged');
       const shown = document.querySelector('[data-custom-hex]');
       if (!shown || shown.value.toUpperCase() !== '#7B4FD1') throw new Error('custom colour not shown');
+    });
+    await step('render notification', async () => {
+      const savedN = window.Notification;
+      const shown = [];
+      function FakeN(t, o) { shown.push({ t: t, o: o }); this.close = () => {}; }
+      FakeN.permission = 'granted';
+      FakeN.requestPermission = async () => 'granted';
+      window.Notification = FakeN;
+      try {
+        try { localStorage.setItem('ga-notify-baseline', '1'); localStorage.removeItem(NOTIFY_KEY); } catch (e) {}
+        state.renders['day-04'] = { status: 'done', notify: '1', version: 99, dayId: 'day-04', message: 'test' };
+        checkRenderNotifications();
+        if (!shown.length) throw new Error('no notification shown');
+        shown.length = 0;
+        checkRenderNotifications();
+        if (shown.length) throw new Error('notification repeated');
+      } finally {
+        window.Notification = savedN;
+        try { localStorage.removeItem(NOTIFY_KEY); localStorage.removeItem('ga-notify-baseline'); } catch (e) {}
+        delete state.renders['day-04'];
+      }
+    });
+    await step('outfit from the sheet row', async () => {
+      state.renders['day-04'] = { status: 'done', version: 99, dayId: 'day-04', outfitColor: '#2E9E9B', outfitColorName: 'تركواز', outfitType: 'تيشيرت' };
+      location.hash = '#/day/4';
+      await new Promise(res => setTimeout(res, 400));
+      paintRender(4);
+      const txt = (document.getElementById('renderPanel') || {}).innerText || '';
+      if (txt.indexOf('تركواز') === -1) throw new Error('sheet colour not shown');
+      if (!document.querySelector('.outfit-sw')) throw new Error('no colour swatch');
+      delete state.renders['day-04'];
     });
     await step('tabs + language + theme', async () => {
       for (const t of document.querySelectorAll('.tab')) { t.click(); await new Promise(res => setTimeout(res, 200)); }
