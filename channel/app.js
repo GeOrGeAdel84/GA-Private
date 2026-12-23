@@ -1725,6 +1725,13 @@ async function requestRender(n) {
   askNotifyPermission();
   const d = state.days.find(x => x.day === n); if (!d) return;
   if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  /* whatever is on screen is what gets rendered: save pending edits first,
+     so the hook in the video and in the poster is the hook he sees */
+  if (draftCount(n)) {
+    const pending = Object.keys(draftOf(n)).map(k => (draftOf(n)[k].label || k)).join(' · ');
+    await saveDraft(n);
+    logPush('ok', 'طلب رندر', 'اتحفظ الأول: ' + pending, { dayId: dayDocId(n) });
+  }
   const id = dayDocId(n);
   const cur = state.renders[id] || {};
   const version = Number(cur.version || 0) + 1;
@@ -1763,7 +1770,7 @@ async function requestRender(n) {
     await state.db.collection('renders').doc(id).set(payload);
     state.renders[id] = { ...payload, requestedAt: null };
     paintRender(n);
-    toast(LANG === 'en' ? 'Request sent — rendering' : 'الطلب اتبعت — بنجهّز الفيديو');
+    toast(LANG === 'en' ? 'Request saved with the current hook — the worker picks it up in its next cycle (up to 5 min)' : 'الطلب اتسجل بالهوك الحالي — العامل بياخده في أقرب دورة (٥ دقايق كتير)', 5000);
     logPush('ok', 'طلب رندر', 'v' + version + ' اتبعت', { dayId: id });
     refreshRenderState(true);
   } catch (e) {
