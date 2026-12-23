@@ -184,13 +184,13 @@ const ar = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleStri
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v, t) => t ? Math.round((v / t) * 100) : 0;
 
-/* single source of truth: the cache marker on this file's own <script src> (?v=perf-49 in index.html) */
+/* single source of truth: the cache marker on this file's own <script src> (?v=perf-50 in index.html) */
 const APP_VERSION = (function () {
   try {
     const s = document.currentScript || Array.prototype.find.call(document.scripts, t => /(^|\/)app\.js(\?|$)/.test(t.src || ''));
     const v = s && s.src ? new URL(s.src, location.href).searchParams.get('v') : '';
-    return v || 'perf-49';
-  } catch (e) { return 'perf-49'; }
+    return v || 'perf-50';
+  } catch (e) { return 'perf-50'; }
 })();
 function appLog(level, action, message, extra) {
   try {
@@ -1651,6 +1651,9 @@ function renderDay(n) {
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
       ${d.publishedTimes ? `<p class="muted small">${PLATFORMS.filter(p=>d.publishedTimes[p.key]).map(p=>{const t=Date.parse(d.publishedTimes[p.key]);return `${pLabel(p)}: ${Number.isFinite(t)?formatCairoClock(t):esc(d.publishedTimes[p.key])}`;}).join(' · ')}</p>` : ''}</div>
       <span class="status3 ${st.cls}">${d.status==='script_only' ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
+    <div class="glass col" style="margin-top:12px" id="titleBlock">
+      ${field(T('title'), 'title', fieldVal(d, 'title', d.title))}
+    </div>
     <div class="glass col" style="margin-top:12px" id="hookBlock">
       <h4>${LANG === 'en' ? 'Hook' : 'الهوك'}</h4>
       ${field(T('hook'), 'hook', fieldVal(d, 'hook', ch.hook || d.hook || ''))}
@@ -1695,7 +1698,6 @@ function renderDay(n) {
       <div class="glass col">
         <h4>${T('script')} ${lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`}</h4>
         ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
-        ${field(T('title'), 'title', fieldVal(d, 'title', d.title))}
         ${field(T('problem'), 'problem', fieldVal(d, 'problem', d.problem || ''), { area: true, rows: 2 })}
         ${field(T('steps'), 'steps', (fieldVal(d, 'steps', d.steps) || []).join('\n'), { area: true, rows: 4 })}
         ${field(T('narration'), 'narration', fieldVal(d, 'narration', d.narration || ''), { area: true, rows: 6 })}
