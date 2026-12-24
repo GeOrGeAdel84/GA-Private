@@ -433,9 +433,15 @@ function hookWords(d) {
   return splitWords(hookText(d));
 }
 const HOOK_COLORS = ['#ff5a5a', '#f5c542', '#10b981', '#38bdf8', '#a78bfa', '#fb923c', '#ffffff'];
-function coloredWords(words, cls) {
+function coloredWords(words, cls, day) {
   if (!words.length) return '';
-  return `<span class="${cls}">${words.map(w => `<span class="hw"${w.color ? ` style="color:${esc(w.color)}"` : ''}>${esc(w.text)}</span>`).join(' ')}</span>`;
+  const dd = day ? state.days.find(x => x.day === Number(day)) : null;
+  const imgs = dd ? hookImagesOf(dd) : {};
+  return `<span class="${cls}">${words.map(w => {
+    const src = HOOK_TOKEN.test(String(w.text || '').trim()) ? String(imgs[String(w.text).trim()] || '') : '';
+    if (src) return `<img class="hook-em" src="${esc(src)}" alt="">`;
+    return `<span class="hw"${w.color ? ` style="color:${esc(w.color)}"` : ''}>${esc(w.text)}</span>`;
+  }).join(' ')}</span>`;
 }
 function timeLabel(iso) { try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return iso; } }
 function pIcon(p, size) { return `<span class="picon" style="--pc:${p.color};${size ? 'width:' + size + 'px;height:' + size + 'px' : ''}">${ICONS[p.key]}</span>`; }
@@ -1244,7 +1250,7 @@ function drawPoster(ctx, W, H, d) {
     ctx.font = '900 ' + sz + 'px ' + POSTER_FONT;
     const lines = []; let cur = []; let sum = 0;
     words.forEach(w => {
-      const wd = ctx.measureText(w.text + ' ').width;
+      const wd = HOOK_TOKEN.test(String(w.text || '').trim()) ? sz + Math.round(sz * 0.14) : ctx.measureText(w.text + ' ').width;
       if (cur.length && sum + wd > bw) { lines.push(cur); cur = []; sum = 0; }
       cur.push({ w: w, wd: wd }); sum += wd;
     });
@@ -1273,7 +1279,16 @@ function drawPoster(ctx, W, H, d) {
   lines.forEach((ln, i) => {
     let x = bx + bw; const y = by + i * lh;
     if (y + size > by + Math.min(boxH, Math.max(needH, bh)) + 1) return;   /* never draw past the zone */
-    ln.forEach(cell => { ctx.fillStyle = cell.w.color || '#ffffff'; ctx.fillText(cell.w.text, x, y); x -= cell.wd; });
+    ln.forEach(cell => {
+      const tokSrc = HOOK_TOKEN.test(String(cell.w.text || '').trim()) ? hookImageFor(d, cell.w.text) : '';
+      if (tokSrc) {
+        const el = img(tokSrc);
+        if (el) ctx.drawImage(el, x - size, y, size, size);
+        x -= size + Math.round(size * 0.14);
+        return;
+      }
+      ctx.fillStyle = cell.w.color || '#ffffff'; ctx.fillText(cell.w.text, x, y); x -= cell.wd;
+    });
   });
 }
 /* one poster, one source of truth: every canvas on the page - the plan grid's
@@ -2490,6 +2505,7 @@ async function requestRender(n) {
       title: fieldVal(d, 'title', d.title),
       hook: fieldVal(d, 'hook', hookText(d)),
       hookWords: hookWords(d),
+      hookImages: hookImagesOf(d),
       narration: fieldVal(d, 'narration', d.narration || ''),
       cta: fieldVal(d, 'cta', d.cta || ''),
       ctaLine1: fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''),
@@ -2794,6 +2810,91 @@ function paintRender(n) {
 }
 
 /* ---------- صفحة اليوم ---------- */
+/* ---------- an emoji he made himself (Genmoji) ----------
+   A Genmoji is not a Unicode character, it is an image, and a text field will not
+   hold it. So the hook carries a word-token {img1} where the picture goes, and the
+   picture itself is stored with the day as a data URL. The preview draws it, the
+   render request carries it, and the renderer draws it at the token. */
+const HOOK_TOKEN = /^\{img(\d+)\}$/;
+const HOOK_IMG_MAX_BYTES = 300 * 1024;
+function hookImagesOf(d) { const m = (d && d.choices || {}).hookImages; return (m && typeof m === 'object') ? m : {}; }
+function hookImageFor(d, token) { const m = hookImagesOf(d); const k = String(token || '').trim(); return HOOK_TOKEN.test(k) ? String(m[k] || '') : ''; }
+function nextHookImageToken(d) {
+  const m = hookImagesOf(d); let n = 1;
+  Object.keys(m).forEach(k => { const x = Number((HOOK_TOKEN.exec(k) || [])[1]) || 0; if (x >= n) n = x + 1; });
+  return '{img' + n + '}';
+}
+/* square, transparent, small: what the renderer wants, and what keeps the whole
+   day document far below Firestore's 1 MiB */
+function downscaleHookImage(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('read'));
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => reject(new Error('decode'));
+      im.onload = () => {
+        const sizes = [256, 192, 128, 96];
+        for (const side of sizes) {
+          const cv = document.createElement('canvas');
+          cv.width = side; cv.height = side;
+          const ctx = cv.getContext('2d');
+          const sc = Math.min(side / im.width, side / im.height);
+          const w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
+          ctx.drawImage(im, Math.round((side - w) / 2), Math.round((side - h) / 2), w, h);
+          const url = cv.toDataURL('image/png');
+          if (url.length * 0.75 <= HOOK_IMG_MAX_BYTES) return resolve(url);
+        }
+        resolve(null);
+      };
+      im.src = String(fr.result || '');
+    };
+    fr.readAsDataURL(file);
+  });
+}
+async function addHookImage(day, file) {
+  const d = state.days.find(x => x.day === Number(day));
+  if (!d || !file) return;
+  if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  try {
+    const dataUrl = await downscaleHookImage(file);
+    if (!dataUrl) { toast(LANG === 'en' ? 'That image is too big even after shrinking' : 'الصورة كبيرة — جرّب صورة أصغر'); return; }
+    const token = nextHookImageToken(d);
+    const map = Object.assign({}, hookImagesOf(d), { [token]: dataUrl });
+    await patchDay(d, 'hookImages', map, LANG === 'en' ? 'Hook emoji image' : 'إيموجي الهوك', true);
+    insertHookToken(d, token);
+    logPush('ok', 'إيموجي الهوك', 'اتحفظت صورة ' + token + ' (' + Math.round(dataUrl.length * 0.75 / 1024) + ' كيلوبايت)');
+    renderDay(d.day);
+  } catch (e) {
+    logPush('fail', 'إيموجي الهوك', (e && e.message) || 'upload');
+    toast(LANG === 'en' ? 'The image was not added' : 'الصورة ما اتضافتش');
+  }
+}
+/* the token goes where his cursor is, so the picture lands where he meant it */
+function insertHookToken(d, token) {
+  const f = document.querySelector('[data-edit="' + d.day + '"][data-field="hook"]');
+  if (!f) return;
+  const v = String(f.value || '');
+  const at = (typeof f.selectionStart === 'number') ? f.selectionStart : v.length;
+  const before = v.slice(0, at), after = v.slice(at);
+  const sep = (before && !/\s$/.test(before)) ? ' ' : '';
+  f.value = before + sep + token + after;
+  f.dispatchEvent(new Event('input', { bubbles: true }));
+}
+(function hookImgStyles() {
+  try {
+    if (document.getElementById('hookImgCss')) return;
+    const st = document.createElement('style');
+    st.id = 'hookImgCss';
+    st.textContent = '.hook-em{height:1em;width:auto;vertical-align:-.15em;display:inline-block}'
+      + '.hook-img-row{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}'
+      + '.hook-img-pick{cursor:pointer}'
+      + '.hook-img-list{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}'
+      + '.hook-img-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid rgba(255,255,255,.16);border-radius:8px;cursor:pointer;font-size:11px}'
+      + '.hook-img-chip img{height:22px;width:22px;object-fit:contain}';
+    document.head.appendChild(st);
+  } catch (e) {}
+})();
 function hookEditor(d, lk, DIS) {
   const words = liveHookWords(d);
   const en = LANG === 'en';
@@ -2805,7 +2906,13 @@ function hookEditor(d, lk, DIS) {
       <span class="muted small">${en ? 'Pick a word, then its colour' : 'دوس على كلمة وبعدها اختار لونها'}</span>
       ${HOOK_COLORS.map(c => `<button type="button" class="hw-sw" style="background:${c}" data-hw-color="${d.day}" data-hw-i="${pick}" data-hex="${c}" aria-label="${c}"></button>`).join('')}
       <button type="button" class="hw-sw none" data-hw-color="${d.day}" data-hw-i="${pick}" data-hex="" aria-label="${en ? 'No colour' : 'بدون لون'}">×</button>
-    </div>`}</div>`;
+    </div>
+    <div class="hook-img-row">
+      <label class="btn btn-ghost hook-img-pick">${en ? 'Hook emoji image' : 'إيموجي صورة في الهوك'}
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/*" data-hook-img="${d.day}" hidden></label>
+      <span class="muted small">${en ? 'pick or paste an image - it goes into the hook as an emoji' : 'اختار أو الصق صورة — بتتحول لإيموجي جوّه الهوك'}</span>
+    </div>
+    ${Object.keys(hookImagesOf(d)).length ? `<div class="hook-img-list">${Object.keys(hookImagesOf(d)).map(k => `<span class="hook-img-chip" data-hook-img-del="${d.day}" data-token="${esc(k)}" title="${en ? 'tap to remove' : 'دوس عشان تشيلها'}"><img src="${esc(hookImagesOf(d)[k])}" alt=""><span>${esc(k)}</span></span>`).join('')}</div>` : ''}`}</div>`;
 }
 function renderDay(n) {
   try {
@@ -4023,7 +4130,7 @@ document.addEventListener('click', async e => {
     /* publish and generate send what is saved, so pending edits go in first */
     if (draftCount(n)) { await saveDraft(n); }
     const type = t.dataset.gen ? 'generate' : 'publish';
-    const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook, hookWords: hookWords(d),
+    const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook, hookWords: hookWords(d), hookImages: hookImagesOf(d),
       look: { shirtType: 'hoodie', shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false,
         logoId: normLogoId((d.choices || {}).logoId || d.logoId), logoSize: normLogoId((d.choices || {}).logoId || d.logoId) ? ((d.choices || {}).logoSize || 'small') : '' },
       script: { narration: d.narration, steps: d.steps, cta: d.cta,
@@ -4123,6 +4230,42 @@ document.addEventListener('change', e => {
   }
 });
 
+/* picking an image, or pasting one, puts it in the hook as an emoji */
+document.addEventListener('change', e => {
+  const inp = e.target && e.target.closest ? e.target.closest('input[data-hook-img]') : null;
+  if (!inp) return;
+  const f = (inp.files && inp.files[0]) || null;
+  inp.value = '';
+  if (f) addHookImage(inp.dataset.hookImg, f);
+});
+document.addEventListener('paste', e => {
+  const m = (location.hash || '').match(/^#\/day\/(\d+)/);
+  if (!m) return;
+  const items = (e.clipboardData && e.clipboardData.items) || [];
+  for (const it of items) {
+    if (it && it.type && it.type.indexOf('image/') === 0) {
+      const f = it.getAsFile();
+      if (f) { e.preventDefault(); addHookImage(Number(m[1]), f); return; }
+    }
+  }
+});
+document.addEventListener('click', async e => {
+  const del = e.target && e.target.closest ? e.target.closest('[data-hook-img-del]') : null;
+  if (!del) return;
+  e.preventDefault();
+  const d = state.days.find(x => x.day === Number(del.dataset.hookImgDel));
+  if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  const token = String(del.dataset.token || '');
+  const map = Object.assign({}, hookImagesOf(d));
+  delete map[token];
+  await patchDay(d, 'hookImages', map, LANG === 'en' ? 'Hook emoji image' : 'إيموجي الهوك', true);
+  const f = document.querySelector('[data-edit="' + d.day + '"][data-field="hook"]');
+  if (f && token) {
+    f.value = String(f.value || '').split(token).join(' ').replace(/\s+/g, ' ').trim();
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  renderDay(d.day);
+}, true);
 $$('.tab').forEach(t => t.addEventListener('click', () => { location.hash = '#/' + t.dataset.tab; }));
 (function initTheme(){
   const saved = localStorage.getItem('ga-theme') || 'dark';
