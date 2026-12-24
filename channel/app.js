@@ -2905,6 +2905,14 @@ function renderMatchesContent(d, r) {
   const typeSame = !o.type || String(o.type) === typeNow;
   return hookSame && wordsSame && colorSame && typeSame;
 }
+/* the look is his hook picture now, so the render panel says that instead of
+   describing garments and brands that are no longer chosen on the page */
+function lookLine(d, en) {
+  const has = /^data:image\//.test((d && d.posterData) || '');
+  return has
+    ? (en ? 'The look: your uploaded hook picture is the first frame.' : 'الشكل: صورة الهوك اللي رفعتها هي أول فريم.')
+    : (en ? 'No hook picture yet. Upload one above and the video is made from it.' : 'مفيش صورة هوك مرفوعة. ارفع صورة فوق، والفيديو هيتعمل منها.');
+}
 function paintRender(n) {
   const box = document.getElementById('renderPanel');
   if (!box) return;
@@ -2964,7 +2972,7 @@ function paintRender(n) {
         : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>`) : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
     ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
-    <p class="muted small">${outfitLine(d, r, id, en)}</p>
+    <p class="muted small">${lookLine(d, en)}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
   setTimeout(() => verifyPosterNodes(document), 0);
 }
