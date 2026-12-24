@@ -1143,6 +1143,12 @@ function renderPlan() {
     ${weeksHtml}
     ${extra.length ? `<div class="week"><div class="week-head"><h3>${T('extra')}</h3><span class="muted small">${T('extraSub')}</span></div>
       <div class="day-grid">${extra.map(card).join('')}</div></div>` : ''}`;
+
+  /* the grid builds fresh canvases every time it runs. nothing painted them until
+     something else asked, which is why a fresh load showed empty cards and the
+     theme toggle was the only thing that filled them in. paint them here, once per
+     frame, from the images already in memory. */
+  repaintPostersSoon();
 }
 
 /* ---------- قفل التعديل ---------- */
@@ -2836,6 +2842,12 @@ function renderDay(n) {
   } catch (err) {
     logPush('error', 'رسم اليوم', 'يوم ' + n + ' — ' + errText(err));
   }
+
+  /* the day page builds fresh canvases every time it runs. nothing painted them until
+     something else asked, which is why a fresh load showed empty cards and the
+     theme toggle was the only thing that filled them in. paint them here, once per
+     frame, from the images already in memory. */
+  repaintPostersSoon();
 }
 
 /* ---------- drill downs ---------- */
