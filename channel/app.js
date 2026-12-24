@@ -1947,16 +1947,11 @@ function deleteFieldValue() {
   return null;
 }
 function stripRenderScript(id, status) {
-  if (!state.live || !state.db) return;
-  if (status !== 'done' && status !== 'failed') return;
-  if (SCRIPT_STRIPPED[id]) return;
-  const del = deleteFieldValue();
-  if (!del) return;
-  SCRIPT_STRIPPED[id] = true;
-  try {
-    Promise.resolve(state.db.collection('renders').doc(id).update({ script: del }))
-      .catch(() => { delete SCRIPT_STRIPPED[id]; });
-  } catch (e) { delete SCRIPT_STRIPPED[id]; }
+  /* the render document keeps its script. the worker reads renders/<day>.script to
+     know what to build, and deleting it after a finished render left the next
+     request with nothing to read - which is how a day gets re-rendered into the
+     wrong thing. nothing on this page deletes it now. */
+  return;
 }
 /* the publish request is the second proof of publication: the button writes it
    to `requests`, so a day with a recorded publish request is live even when the
@@ -2036,6 +2031,10 @@ function repoHasPath(dayId, path) {
   if (REPO_MEDIA_ERR[dayId]) return true;
   const row = REPO_MEDIA[dayId];
   if (!row) return false;
+  /* every name in the folder counts, not only the ones the version pattern
+     recognises: a poster the renderer publishes under its own name is still a file
+     the page can show, and refusing it was a fallback the row never asked for */
+  if (row.all && row.all[want.slice(want.lastIndexOf('/') + 1)]) return true;
   return Object.values(row.poster || {}).includes(want) || Object.values(row.video || {}).includes(want);
 }
 function repoMediaFile(dayId, version, kind) {
@@ -2054,9 +2053,10 @@ async function loadRepoMedia(dayId) {
     const res = await fetch('https://api.github.com/repos/GeOrGeAdel84/GA-Private/contents/channel/media/' + encodeURIComponent(dayId), { cache: 'no-cache' });
     if (!res.ok) { REPO_MEDIA_ERR[dayId] = 1; delete REPO_MEDIA_ASKED[dayId]; return; }
     const list = await res.json();
-    const out = { video: {}, poster: {} };
+    const out = { video: {}, poster: {}, all: {} };
     (Array.isArray(list) ? list : []).forEach(f => {
       const name = String((f && f.name) || '');
+      if (name) out.all[name] = 1;
       /* one published file per version: v<version>-<hash>.mp4 and
          v<version>-<hash>-poster.png, with the older poster-v<n>-<hash>.png
          names still understood */
@@ -3763,7 +3763,11 @@ async function patchDay(d, field, value, label, choice = false) {
       const changes = choice ? { choices: { ...old.choices, [field]: value } }
         : (field === 'hookWords' ? {} : { [field]: value });
       if (field === 'imageUrl') changes.posterData = '';
-      if (field === 'hook') changes.choices = {...old.choices, hook: value, hookWords: splitWords(value)};
+      /* the hook text and its word colours are two settings, not one: re-splitting
+         the text used to hand back words with no colour, so saving a typo erased
+         every colour he had set on that hook. the colours are carried over by the
+         word and its occurrence, exactly as they are drawn. */
+      if (field === 'hook') changes.choices = {...old.choices, hook: value, hookWords: colourWordsByOccurrence(value, (old.choices || {}).hookWords)};
       if (field === 'hookWords') changes.choices = {...(old.choices || {}), hookWords: value};
       if (field === 'publishTime') {
         const ms = value ? cairoTime(old.date,value) : null;
