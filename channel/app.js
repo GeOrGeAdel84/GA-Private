@@ -1188,6 +1188,13 @@ function posterWordList(d) {
      title in the platform; it is never drawn onto the poster. */
   return colourWordsByOccurrence(hook, saved);
 }
+function dayExpectsPoster(d) {
+  const id = dayDocId(d.day);
+  if (d.publishedAt || d.videoUrl) return true;
+  if (state.renders[id] || state.rendersDone[id]) return true;
+  const row = REPO_MEDIA[id];
+  return !!(row && Object.keys(row.poster || {}).length);
+}
 function drawPoster(ctx, W, H, d) {
   const sc = W / POSTER_W;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1200,6 +1207,15 @@ function drawPoster(ctx, W, H, d) {
        repaint until it has decoded. a card that stays flat because the one repaint
        it asked for happened before the path even arrived is how his poster went
        missing for a whole page load. */
+    ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
+    posterPendingTick();
+    return;
+  }
+  else if (dayExpectsPoster(d)) {
+    /* this day has a render or is published, so a poster exists somewhere: while
+       the row and the file listing are still on their way, paint the card flat and
+       wait. drawing the live words here is what made the words look like the poster
+       for the two seconds before the real one arrived. */
     ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
     posterPendingTick();
     return;
