@@ -127,7 +127,11 @@ const STATUS3 = {
 /* what the renderer can actually draw tonight. the hoodie works end to end; the
    tee's neckline and the suit's jacket are still being fixed, and a garment that
    comes back refused must not be offered as if it worked. */
-const RENDER_GARMENTS = { hoodie: 1 };
+/* the garments the renderer draws correctly. the shirt went off with the tee and
+   the suit in one sweep at 8:29pm, but the shirt is not broken: day 4's published
+   render is a shirt (off-white, collar clean, no jagged neckline), so it goes back
+   on. the tee and the suit stay off until their art is fixed. */
+const RENDER_GARMENTS = { hoodie: 1, shirt: 1 };
 const CLOTHES = [
   { key: 'shirt', ar: 'قميص', en: 'Shirt' },
   { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt' },
@@ -3348,10 +3352,10 @@ function renderDay(n) {
           const badge = ready ? '' : `<span class="soon-badge">${LANG === 'en' ? 'not ready' : 'مش جاهز'}</span>`;
           const why = ready ? '' : (drawable
             ? (LANG === 'en' ? 'The ' + t.en + ' art is not published yet' : 'أرت ' + t.ar + ' لسه مش منشور')
-            : (LANG === 'en' ? 'The renderer cannot draw the ' + t.en + ' yet' : 'الريندرر لسه مش بيعرف يرسم ' + t.ar + ' — الهودي بس شغال دلوقتي'));
+            : (LANG === 'en' ? 'The renderer cannot draw the ' + t.en + ' yet' : 'الريندرر لسه مش بيعرف يرسم ' + t.ar + ' — القميص والهودي شغالين دلوقتي'));
           return `<button class="seg-btn${on ? ' on' : ''}${ready ? '' : ' soon'}" data-type="${d.day}" data-val="${t.key}"${dis} title="${why}">${LANG === 'en' ? t.en : t.ar}${badge}</button>`;
         }).join('')}</div>
-        <div class="muted small" style="margin-top:6px">${LANG === 'en' ? 'Only the hoodie is ready to render. The tee and the suit are still being fixed, and the buttons come back on their own when they are.' : 'الهودي بس اللي جاهز للرندر دلوقتي. التيشيرت والبدلة لسه بيتصلحوا، والزراير ترجع لوحدها لما يخلصوا.'}</div></div>
+        <div class="muted small" style="margin-top:6px">${LANG === 'en' ? 'The shirt and the hoodie are ready to render. The tee and the suit are still being fixed, and their buttons come back on their own when they are.' : 'القميص والهودي جاهزين للرندر دلوقتي. التيشيرت والبدلة لسه بيتصلحوا، والزراير ترجع لوحدها لما يخلصوا.'}</div></div>
         <div class="ctl ctl-wide"><label>${LANG === 'en' ? 'Brand' : 'البراند'}</label>
           <div class="logo-row">
             <button type="button" class="logo-chip${logoId ? '' : ' on'}" data-logo="${d.day}" data-logo-id=""${DIS}>${LANG === 'en' ? 'No brand' : 'بدون براند'}</button>
