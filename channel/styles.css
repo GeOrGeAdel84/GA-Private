@@ -506,3 +506,15 @@ body.light .sw.on{border-color:#c99a1c;box-shadow:0 0 0 2px rgba(184,134,11,.35)
 body.light .tab.active{color:#3a2c00}
 .seg-btn.on{font-weight:900}
 .chip-btn.on{font-weight:900}
+
+/* ---------- البراند في الوضع الأبيض ---------- */
+/* صور البراندات بيضا، فالشيبس في الوضع الأبيض بيقعد على سطح غامق عشان العلامة
+   تبان، والمختار بيتعلّم بحلقة دهبي واضحة مش تظليل خفيف */
+body.light .logo-chip{background:#101b30;border-color:#2c3d5c;color:#e8eefc}
+body.light .logo-chip.on{background:#1b2942;border-color:var(--gold);color:#fff;box-shadow:0 0 0 3px rgba(245,197,66,.55)}
+body.light .logo-chip:disabled{opacity:.7}
+body.light .logo-chip:hover{border-color:rgba(245,197,66,.6)}
+body.light .logo-row{padding-bottom:10px}
+/* المختار في كل صف: تعبئة دهبي + حدود واضحة + خط أعرض */
+body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
+.seg-btn.on,.logo-chip.on{position:relative}
