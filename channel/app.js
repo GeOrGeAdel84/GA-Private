@@ -4183,6 +4183,18 @@ document.addEventListener('input', e => {
       const draft = state.drafts[key] || (state.drafts[key] = {});
       draft[fld] = { value: val, label: ds.label || fld, choice: HOOK_CHOICE_FIELDS.indexOf(fld) >= 0 };
       paintDraftBar(dn);
+      /* the edit saves itself once he stops typing. this branch used to return
+         before the autosave below it, so a typed edit sat in a draft and was only
+         written when he pressed Save - which is why an edit could look ignored.
+         the wait lets a composition finish, so an emoji is stored whole. */
+      const k = dn + '|' + fld;
+      clearTimeout(AUTOSAVE_T[k]);
+      AUTOSAVE_T[k] = setTimeout(() => {
+        delete AUTOSAVE_T[k];
+        if (!draftOf(dn)[fld]) return;
+        logPush('ok', 'حفظ تلقائي', (ds.label || fld) + ' — بيتحفظ لوحده', { dayId: 'day-' + String(dn).padStart(2, '0') });
+        saveDraft(dn, [fld]);
+      }, 900);
     }
     return;
   }
