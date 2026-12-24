@@ -3128,6 +3128,8 @@ window.__gapiStubNote = function () {
   try { logPush('ok', 'سكربت خارجي', 'apis.google.com ما اتحملش — الصفحة بتدخل باسم وكلمة سر، مش ببوب-أب'); } catch (e) {}
 };
 const HOOK_CHOICE_FIELDS = ['hook', 'ctaLine1', 'ctaLine2'];
+/* one pending autosave per day and field */
+const AUTOSAVE_T = {};
 function stage(d, field, value, label, choice = false, light = false) {
   if (!d) { logPush('fail', 'تعديل:' + field, 'اليوم مش موجود'); return; }
   if (!state.live || lockInfo(d).locked) { logPush('fail', 'تعديل:' + field, state.live ? 'اليوم مقفول — التعديل ما اتنفذش' : 'الصفحة مش متصلة — التعديل ما اتنفذش'); toast(T('lockToast')); return; }
@@ -3779,7 +3781,12 @@ async function patchDay(d, field, value, label, choice = false) {
     });
     if (!next || state.user !== user) return;
     Object.assign(d,next); renderPlan();
-    if (location.hash === '#/day/' + d.day) renderDay(d.day);
+    /* rebuilding the editor while he is typing in it replaces the field he is in
+       and drops whatever was half-typed into it. the field already holds the text
+       he typed, so there is nothing to redraw until he leaves it. */
+    const act = document.activeElement;
+    const typing = !!(act && act.dataset && act.dataset.edit && Number(act.dataset.edit) === Number(d.day));
+    if (location.hash === '#/day/' + d.day && !typing) renderDay(d.day);
     toast(T('saved'));
   } catch (e) {
     if (state.user !== user) return;
@@ -4102,8 +4109,17 @@ document.addEventListener('change', e => {
   /* the edit saves itself. a block whose Save button never receives a press is a
      block that loses his work, so there is nothing left for him to press. */
   if (d && state.live && !lockInfo(d).locked && draftOf(d.day)[fld]) {
-    logPush('ok', 'حفظ تلقائي', (e.target.dataset.label || fld) + ' — بيتحفظ لوحده', { dayId: 'day-' + String(d.day).padStart(2, '0') });
-    saveDraft(d.day, [fld]);
+    /* typing must not save mid-character: an emoji from the keyboard arrives as a
+       composition, and a write that fires between its halves stores the text
+       without it. the save waits for the typing to stop. */
+    const k = d.day + '|' + fld;
+    clearTimeout(AUTOSAVE_T[k]);
+    AUTOSAVE_T[k] = setTimeout(() => {
+      delete AUTOSAVE_T[k];
+      if (!draftOf(d.day)[fld]) return;
+      logPush('ok', 'حفظ تلقائي', (e.target.dataset.label || fld) + ' — بيتحفظ لوحده', { dayId: 'day-' + String(d.day).padStart(2, '0') });
+      saveDraft(d.day, [fld]);
+    }, 900);
   }
 });
 
