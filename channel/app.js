@@ -868,6 +868,9 @@ function renderPerfTable() {
     </tr>`;}).join('')}</tbody></table>`:`<p class="perf-empty">${P(query?'notFound':'noVideos')}</p>`;
   $('#perfPageInfo').textContent=filtered.length?`${P('page')} ${perfNum(start+1)}–${perfNum(start+batch.length)} ${P('from')} ${perfNum(filtered.length)}`:perfNum(0);
   $('#perfPrev').disabled=perf.page===0;$('#perfNext').disabled=perf.page>=max;
+  /* a disabled button says why, in his language, on the button itself */
+  $('#perfPrev').title = perf.page===0 ? (LANG==='en'?'No earlier page — you are on the first one':'مفيش صفحة قبل دي — إنت في أول صفحة') : '';
+  $('#perfNext').title = perf.page>=max ? (LANG==='en'?'No later page — this is the last one':'مفيش صفحة بعد دي — دي آخر صفحة') : '';
   $('#perfSortMobile').value=perf.sort;
   $('#perfSortDirection').textContent=perf.ascending?'↑':'↓';$('#perfSortDirection').title=P(perf.ascending?'sortedAsc':'sortedDesc');
   $('#perfSortDirection').setAttribute('aria-label',P(perf.ascending?'sortedAsc':'sortedDesc'));
@@ -4414,6 +4417,16 @@ document.addEventListener('change', e => {
     const f = document.querySelector('[data-cmp-from]'), t2 = document.querySelector('[data-cmp-to]');
     state.custom.from = f ? f.value : state.custom.from; state.custom.to = t2 ? t2.value : state.custom.to;
     state.period = 'custom'; state.periodTouched = true; renderCompare(); return;
+  }
+  /* the two publish fields were drawn and never read: typing a date or a time
+     changed nothing and nothing said so. they go through the same setSchedule the
+     quick buttons use, so a bad time answers in his language instead of vanishing. */
+  if ('schedDate' in ds0 || 'schedTime' in ds0) {
+    const n = Number(ds0.schedDate || ds0.schedTime);
+    const di = document.querySelector('[data-sched-date="' + n + '"]');
+    const ti = document.querySelector('[data-sched-time="' + n + '"]');
+    setSchedule(n, di ? di.value : '', ti ? ti.value : '');
+    return;
   }
   if ('customHex' in ds0 || 'customPick' in ds0) {
     const n = Number(ds0.customHex || ds0.customPick);
