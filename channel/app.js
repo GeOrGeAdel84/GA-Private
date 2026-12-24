@@ -1196,10 +1196,12 @@ function drawPoster(ctx, W, H, d) {
   const base = src ? img(src) : null;
   if (base) ctx.drawImage(base, 0, 0, W, H);
   else if (src) {
-    /* the file is named and on its way: paint the card flat and let the decode
-       repaint it. drawing the day's words here is what made a loading poster look
-       like a design the renderer never made. */
+    /* the file is named and on its way: paint the card flat and keep asking for a
+       repaint until it has decoded. a card that stays flat because the one repaint
+       it asked for happened before the path even arrived is how his poster went
+       missing for a whole page load. */
     ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
+    posterPendingTick();
     return;
   }
   else {
@@ -1297,16 +1299,26 @@ function drawPoster(ctx, W, H, d) {
    is why the grid and the day page used to disagree. */
 /* one repaint per frame no matter how many images land together */
 let REPAINT_PENDING = 0;
+/* while any card is waiting on an image, paint again every 300 ms for a few
+   seconds. it stops on its own and costs nothing once every poster is drawn. */
+let POSTER_WAIT = 0;
+function posterPendingTick() {
+  if (POSTER_WAIT) return;
+  POSTER_WAIT = 1;
+  let tries = 0;
+  const tick = () => {
+    try { paintAllPosters(); } catch (e) {}
+    if (++tries < 20) setTimeout(tick, 300); else POSTER_WAIT = 0;
+  };
+  setTimeout(tick, 300);
+}
 function repaintPostersSoon() {
   if (REPAINT_PENDING) return;
   REPAINT_PENDING = setTimeout(() => { REPAINT_PENDING = 0; try { paintAllPosters(); } catch (e) {} }, 0);
   /* a poster can decode after the paint that asked for it, and a re-render can
      replace the canvas in between: two more passes settle both without waiting
      for anything the browser tells us */
-  if (!repaintPostersSoon.armed) {
-    repaintPostersSoon.armed = 1;
-    [400, 1500, 4000].forEach(ms => setTimeout(() => { try { paintAllPosters(); } catch (e) {} }, ms));
-  }
+  [400, 1500, 4000].forEach(ms => setTimeout(() => { try { paintAllPosters(); } catch (e) {} }, ms));
 }
 function paintAllPosters() {
   document.querySelectorAll('[data-poster-canvas]').forEach(cv => {
@@ -1425,6 +1437,7 @@ function videoBlock(d) {
   if (!u) return '<div class="poster big"><span class="poster-ph">' + (d.day === 3 && d.status !== 'published' ? (LANG === 'en' ? 'Not published' : 'مش منشور') : T('noVideo')) + '</span></div>';
   const isYt = /youtube\.com|youtu\.be/.test(u);
   const isImg = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u);
+  if (/drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(u)) return '<div class="poster big"><span class="poster-ph">' + (LANG === 'en' ? 'The video is not on the page yet' : 'الفيديو لسه مش على الصفحة') + '</span></div>';
   if (isImg) return '<div class="poster big"><img src="' + esc(u) + '" alt="فيديو اليوم ' + d.day + '" data-poster-day="' + d.day + '" onerror="posterFallback(this)"></div>';
   if (/\.(mp4|webm)(\?|$)/i.test(u)) { const po = posterFor(d); return '<video class="rvideo" controls playsinline preload="metadata"' + (po ? ' poster="' + esc(po) + '"' : '') + ' src="' + esc(u) + '"></video>'; }
   return '<a class="vlink" href="' + esc(u) + '" target="_blank" rel="noopener"><span class="vplay">▶</span><span>' + (isYt ? 'شاهد على يوتيوب' : 'شاهد الفيديو') + '</span></a>';
@@ -3047,13 +3060,13 @@ function renderDay(n) {
     </div>
     ${state.live && !lk.locked ? `<div class="day-actions">
       ${(() => {
+        /* he generates whenever he wants. the page says what is already done in the
+           line above; it never takes the button away. */
         const rs = renderState(d.day);
         const rNow = currentRender(d.day) || {};
         const busy = rNow.status === 'queued' || rNow.status === 'running';
-        const same = renderMatchesContent(d, mediaRender(d.day) || {});
-        if (busy) return `<button type="button" class="btn btn-gold" data-render="${d.day}" disabled>${LANG === 'en' ? 'Rendering…' : 'بيتجهز…'}</button>`;
-        if (same) return `<button type="button" class="btn btn-gold" data-render="${d.day}" disabled>${LANG === 'en' ? 'Ready — nothing new to render' : 'جاهزة — مفيش حاجة جديدة تتجهز'}</button>`;
-        return `<button type="button" class="btn btn-gold" data-render="${d.day}">${(rs.v || d.videoUrl) ? (LANG === 'en' ? 'Render the changes' : 'جهّز التغييرات') : (LANG === 'en' ? 'Render the video' : 'جهّز الفيديو')}</button>`;
+        const label = busy ? (LANG === 'en' ? 'Render again' : 'جهّز تاني') : ((rs.v || d.videoUrl) ? (LANG === 'en' ? 'Render again' : 'جهّز تاني') : (LANG === 'en' ? 'Render the video' : 'جهّز الفيديو'));
+        return `<button type="button" class="btn btn-gold" data-render="${d.day}">${label}</button>`;
       })()}
       <button type="button" class="btn btn-solid" data-review="${d.day}" data-save-all${draftCount(d.day) ? '' : ' disabled'}>${LANG === 'en' ? 'Review & save' : 'مراجعة وحفظ'}${draftCount(d.day) ? ' (' + perfNum(draftCount(d.day)) + ')' : ''}</button>
       <button type="button" class="btn btn-ghost" data-pub="${d.day}">${T('pub')}</button>
