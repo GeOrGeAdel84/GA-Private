@@ -1272,6 +1272,39 @@ function logoById(id) { return state.logos.find(l => l.id === id) || null; }
    resolves to it instead of drawing a brand that is no longer offered */
 const ONLY_LOGO = 'new-balance';
 function normLogoId(v) { return String(v || '').trim() ? ONLY_LOGO : ''; }
+/* one resolver for the garment he is looking at. The preview, the header, the
+   render document and the request all read this, so the brand on the chest is
+   the brand in the payload. Draft first, then the saved choices, then the day. */
+function outfitNow(n) {
+  const d = state.days.find(x => x.day === Number(n));
+  if (!d) return { garment: '', type: 'hoodie', color: '', colorName: '', logoId: '', logoSize: '' };
+  const ch = d.choices || {};
+  const garment = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
+  const color = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
+  const raw = String(fieldVal(d, 'logoId', ch.logoId || d.logoId) || '').trim();
+  const logoId = normLogoId(raw);
+  const size = String(fieldVal(d, 'logoSize', ch.logoSize) || 'small');
+  return {
+    garment: garment,
+    type: 'hoodie',
+    color: color,
+    colorName: colorNameFor(color) || String(ch.shirtColorName || '').trim() || color,
+    logoId: logoId,
+    logoSize: logoId ? (size === 'large' ? 'large' : 'small') : ''
+  };
+}
+/* the outfit canvas draws a snapshot taken when عرض was pressed. The brand is
+   the one field that must never lag behind it, or the page shows a logo the
+   save does not have. */
+function syncShownOutfit(n) {
+  const snap = state.shown && state.shown['outfit@' + n];
+  if (!snap) return;
+  const o = outfitNow(n);
+  if (o.garment) snap.shirtType = o.garment;
+  if (o.color) snap.shirtColor = o.color;
+  snap.logoId = o.logoId;
+  snap.logoSize = o.logoSize;
+}
 
 /* ---------- live outfit preview (canvas, matches the render engine) ---------- */
 const POSE_DIR = 'assets/poses/';
@@ -1779,8 +1812,9 @@ async function syncRenderDoc(id, row) {
     colorName: row.outfitColorName || ''
   };
   if (outfit.type || outfit.color || outfit.colorName) fields.outfit = outfit;
-  if (row.logoId) fields.logoId = row.logoId;
-  if (row.logoSize) fields.logoSize = row.logoSize;
+  /* both keys every time: an empty value is a fact, a missing key is not */
+  fields.logoId = row.logoId || cur.logoId || '';
+  fields.logoSize = row.logoSize || ((row.logoId || cur.logoId) ? (cur.logoSize || 'small') : '');
   if (status === 'done') {
     const at = ms(row.renderedAt) || Date.now();
     Object.assign(fields, {
@@ -2047,20 +2081,23 @@ async function requestRender(n) {
   const id = dayDocId(n);
   const cur = state.renders[id] || {};
   const version = Number(cur.version || 0) + 1;
+  const en = LANG === 'en';
   const ch = d.choices || {};
-  const oColor = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
-  const wantedType = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
-  const readyType = (wantedType && clothReady(wantedType)) ? wantedType : 'shirt';
-  const wearType = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) || 'shirt';
-  const suitDay = wearType === 'suit';
-  const logoId = suitDay ? '' : (fieldVal(d, 'logoId', ch.logoId || d.logoId) || '');
-  const logoSize = logoId ? (fieldVal(d, 'logoSize', ch.logoSize) || 'small') : '';
-  const outfit = {
-    type: readyType,
-    color: oColor,
-    colorName: (SHIRT_COLORS.find(c => c.hex.toLowerCase() === oColor.toLowerCase()) || {}).name || oColor,
-    ...(logoId ? { logoId, logoSize } : {})
-  };
+  const o = outfitNow(n);
+  /* the renderer only draws the hoodie, so the row says hoodie whatever garment
+     the day was saved with. The brand is not optional any more: without one the
+     pickup refuses the row, so the page refuses to send it and says why. */
+  if (!o.color) {
+    toast(en ? 'No colour is picked for this day. Pick a colour and save first.' : 'مفيش لون مختار لليوم ده. اختار لون واحفظ الأول.', 7000);
+    logPush('fail', 'طلب رندر', 'مفيش لون — الطلب ما اتبعتش');
+    return;
+  }
+  if (!o.logoId) {
+    toast(en ? 'No brand is picked. Pick a brand, save, then request the render.' : 'مفيش براند مختار. اختار براند، احفظ، وبعدين اطلب الريندر.', 8000);
+    logPush('fail', 'طلب رندر', 'مفيش براند — الطلب ما اتبعتش، الريندرر بيرفض من غير براند');
+    return;
+  }
+  const outfit = { type: 'hoodie', color: o.color, colorName: o.colorName, logoId: o.logoId, logoSize: o.logoSize };
   const payload = {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
     requestedAt: serverTs(), startedAt: null, finishedAt: null, error: null,
@@ -2076,7 +2113,8 @@ async function requestRender(n) {
       outfit
     },
     outfit,
-    ...(logoId ? { logoId, logoSize } : {})
+    logoId: o.logoId,
+    logoSize: o.logoSize
   };
   try {
     await state.db.collection('renders').doc(id).set(payload);
@@ -2245,8 +2283,10 @@ function renderDay(n) {
   const hist = d.history || [];
   const lk = lockInfo(d);
   const DIS = lk.locked || !state.live ? ' disabled' : '';
-  const suitDay = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === 'suit';
-  const logoId = suitDay ? '' : (fieldVal(d, 'logoId', ch.logoId || d.logoId) || '');
+  /* the renderer only draws the hoodie, so the brand row is always offered:
+     hiding it on a day saved as a suit is how a brand the request needs could
+     stay invisible on the page */
+  const logoId = fieldVal(d, 'logoId', ch.logoId || d.logoId) || '';
   const logoSize = fieldVal(d, 'logoSize', ch.logoSize) || 'small';
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
       ${opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
@@ -2286,7 +2326,7 @@ function renderDay(n) {
           const why = ready ? '' : (LANG === 'en' ? 'The ' + t.en + ' art is not published yet' : 'أرت ' + t.ar + ' لسه مش منشور');
           return `<button class="seg-btn${on ? ' on' : ''}${ready ? '' : ' soon'}" data-type="${d.day}" data-val="${t.key}"${dis} title="${why}">${LANG === 'en' ? t.en : t.ar}${badge}</button>`;
         }).join('')}</div></div>
-        ${suitDay ? '' : `<div class="ctl ctl-wide"><label>${LANG === 'en' ? 'Brand' : 'البراند'}</label>
+        <div class="ctl ctl-wide"><label>${LANG === 'en' ? 'Brand' : 'البراند'}</label>
           <div class="logo-row">
             <button type="button" class="logo-chip${logoId ? '' : ' on'}" data-logo="${d.day}" data-logo-id=""${DIS}>${LANG === 'en' ? 'No brand' : 'بدون براند'}</button>
             ${state.logos.map(l => `<button type="button" class="logo-chip${logoId === l.id ? ' on' : ''}" data-logo="${d.day}" data-logo-id="${esc(l.id)}" title="${esc(l.name)}"${DIS}>
@@ -2295,7 +2335,7 @@ function renderDay(n) {
             </button>`).join('')}
           </div>
           ${state.logos.length ? '' : `<div class="muted small">${LANG === 'en' ? 'Logos did not load' : 'اللوجوهات ماوصلتش'}</div>`}
-        </div>`}
+        </div>
         ${logoId ? `<div class="ctl"><label>${LANG === 'en' ? 'Logo size' : 'حجم اللوجو'}</label><div class="seg">
           ${LOGO_SIZES.map(z => `<button type="button" class="seg-btn${logoSize === z.key ? ' on' : ''}" data-logo-size="${d.day}" data-val="${z.key}"${DIS}>${LANG === 'en' ? z.en : z.ar}</button>`).join('')}
         </div></div>` : ''}
@@ -2581,27 +2621,36 @@ function colorNameFor(hex) {
   const hit = (typeof SHIRT_COLORS !== 'undefined' ? SHIRT_COLORS : []).find(c => String(c.hex || '').toUpperCase() === h);
   return hit ? hit.name : '';
 }
-async function syncOutfitDoc(n, day) {
-  if (!state.live || !state.user || !state.db) return;
+async function syncOutfitDoc(n, day, loud) {
+  if (!state.live || !state.user || !state.db) return true;
   const id = 'day-' + String(n).padStart(2, '0');
-  const ch = (day && day.choices) || {};
-  const hex = String(ch.shirtColor || '').toUpperCase();
-  if (!hex) return;
-  const nm = colorNameFor(hex) || String(ch.shirtColorName || '').trim() || hex;
+  const en = LANG === 'en';
+  const o = outfitNow(n);
+  if (!o.color) { if (loud) logPush('noop', 'اللبس في السجل', id + ' — مفيش لون متسجل'); return true; }
+  /* logoId and logoSize go in on every save, empty when no brand is picked. A
+     missing key is what let a logo-less request reach the renderer while the
+     page was showing a brand on the chest; an empty value is a fact. */
+  if (!o.logoId) {
+    logPush(loud ? 'fail' : 'noop', 'اللبس في السجل', id + ' — مفيش براند مختار، الريندرر ما اتحدّثش');
+    if (loud) toast(en ? 'Saved here. No brand is picked, so the renderer was not updated — pick a brand and save again.' : 'اتحفظ هنا. مفيش براند مختار، فالريندرر ما اتحدّثش — اختار براند واضغط حفظ تاني.', 7000);
+    return false;
+  }
   const payload = {
     dayId: id,
     day: Number(n),
-    outfit: { type: 'hoodie', color: hex, colorName: nm },
-    logoId: normLogoId(ch.logoId || (day && day.logoId)),
-    logoSize: normLogoId(ch.logoId || (day && day.logoId)) ? (ch.logoSize || 'small') : '',
+    outfit: { type: 'hoodie', color: o.color, colorName: o.colorName },
+    logoId: o.logoId,
+    logoSize: o.logoSize,
     outfitUpdatedAt: new Date().toISOString()
   };
   try {
     await state.db.collection('renders').doc(id).set(payload, { merge: true });
-    logPush('ok', 'اللبس في السجل', id + ' — ' + hex + (nm && nm !== hex ? ' ' + nm : '') + (ch.logoId ? ' · ' + ch.logoId + ' ' + (ch.logoSize || 'small') : ''));
+    logPush('ok', 'اللبس في السجل', id + ' — ' + o.color + (o.colorName && o.colorName !== o.color ? ' ' + o.colorName : '') + ' · هودي · ' + o.logoId + ' ' + o.logoSize);
+    return true;
   } catch (e) {
     logPush('fail', 'اللبس في السجل', id + ' — ما اتكتبش: ' + errText(e));
     toast(LANG === 'en' ? 'Saved here, but the renderer did not receive the outfit' : 'اتحفظ هنا، بس اللبس ما وصلش للريندرر');
+    return false;
   }
 }
 async function saveDraft(n, onlyFields) {
@@ -2645,11 +2694,14 @@ async function saveDraft(n, onlyFields) {
       delete state.drafts[key];
     }
     Object.assign(d, next);
-    if (Object.keys(draft).some(k => ['shirtColor', 'shirtType', 'logoId', 'logoSize'].indexOf(k) >= 0)) await syncOutfitDoc(n, d);
     if (state.shown) { delete state.shown['first@' + n]; delete state.shown['outfit@' + n]; }
     renderPlan(); renderDay(n);
     toast(en ? 'Saved' : 'تم الحفظ');
     logPush('ok', 'حفظ', 'اتحفظ: ' + Object.keys(draft).map(k => (draft[k].label || k)).join(' · '), { dayId: 'day-' + String(n).padStart(2, '0') });
+    /* every save mirrors the outfit, not only the ones that touch it: a day
+       saved before a brand was picked still needs the brand once it is. */
+    const touchedOutfit = Object.keys(draft).some(k => ['shirtColor', 'shirtType', 'logoId', 'logoSize'].indexOf(k) >= 0);
+    await syncOutfitDoc(n, d, touchedOutfit);
   } catch (e) {
     appLog('error', 'saveDraft', (e && e.code) || (e && e.message) || 'unknown', { stack: e && e.stack, dayId: 'day-' + String(n).padStart(2, '0') });
     logPush('fail', 'حفظ', (e && e.message === 'locked') ? 'اليوم مقفول' : ('ما اتحفظش: ' + String((e && e.message) || e)), { dayId: 'day-' + String(n).padStart(2, '0') });
@@ -3225,12 +3277,14 @@ document.addEventListener('click', async e => {
   if (t.dataset.logo !== undefined && t.dataset.logoId !== undefined) {
     const d = state.days.find(x => x.day === Number(t.dataset.logo));
     stage(d, 'logoId', t.dataset.logoId, LANG === 'en' ? 'Brand' : 'البراند', true);
+    syncShownOutfit(d.day);
     paintPreview();
     return;
   }
   if (t.dataset.logoSize) {
     const d = state.days.find(x => x.day === Number(t.dataset.logoSize));
     stage(d, 'logoSize', t.dataset.val, LANG === 'en' ? 'Logo size' : 'حجم اللوجو', true);
+    syncShownOutfit(d.day);
     renderDay(d.day);
     paintPreview();
     return;
