@@ -1160,7 +1160,23 @@ function drawPoster(ctx, W, H, d) {
   const src = posterFor(d);
   const base = src ? img(src) : null;
   if (base) ctx.drawImage(base, 0, 0, W, H);
-  else { ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H); }
+  else {
+    /* no poster for this day: draw the day's number, never an empty card */
+    ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#3b4a63';
+    ctx.font = '900 ' + Math.round(W * 0.42) + 'px ' + POSTER_FONT;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'ltr';
+    ctx.fillText(String(d.day || ''), W / 2, H / 2);
+    return;
+  }
+  /* the image may not be decoded yet: paint again when it is, otherwise the card
+     stays the empty background it was drawn on */
+  if (base && !base.complete) {
+    if (!base.__posterReload) {
+      base.__posterReload = true;
+      base.addEventListener('load', () => { try { paintAllPosters(); } catch (e) {} });
+    }
+  }
   const bx = POSTER_TEXT.x * sc, by = POSTER_TEXT.y * sc, bw = POSTER_TEXT.w * sc, bh = POSTER_TEXT.h * sc;
   let bg = '#0b1220';
   if (base) {
