@@ -1341,7 +1341,12 @@ function rowPosterPath(d) {
   const done = state.rendersDone[id] || {};
   const cur = state.renders[id] || {};
   const p = String(done.W || done.posterPath || cur.W || cur.posterPath || '').trim();
-  return /^media\/[A-Za-z0-9._\/-]+\.(png|jpe?g|webp)$/i.test(p) ? p : '';
+  if (!/^media\/[A-Za-z0-9._\/-]+\.(png|jpe?g|webp)$/i.test(p)) return '';
+  /* the row names the file the renderer wrote, not the file the page has: a row
+     that says "done" before its files are pushed names a 404, and a 404 poster is
+     a blank card with the words drawn over it. the listing decides. */
+  if (!repoHasPath(id, p)) return '';
+  return p;
 }
 function posterFor(d) {
   if (/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '')) return d.posterData;
