@@ -274,6 +274,22 @@ function errLine(e) {
   /* a blanked message is a cross-origin throw, and this page loads no cross-origin
      script any more. the build stamp is what tells a stale tab apart from a real
      fault: a tab left open across a publish keeps running the file it loaded. */
+  /* a masked message hides which script threw it. name every other origin the
+     page has loaded from at that moment, so the next one can be identified
+     instead of argued about. */
+  if (/^Script error\.?$/i.test(msg)) {
+    try {
+      const hosts = [];
+      performance.getEntriesByType('resource').forEach(r => {
+        try {
+          const h = new URL(r.name).host;
+          if (h && h !== location.host && hosts.indexOf(h) < 0) hosts.push(h);
+        } catch (e) {}
+      });
+      if (hosts.length) out += ' @أصول=' + hosts.slice(0, 6).join(',');
+      else out += ' @أصول=مفيش';
+    } catch (e) {}
+  }
   out += ' @ إصدار=' + APP_VERSION + (BUILD_LATEST && BUILD_LATEST !== APP_VERSION ? ' (الأحدث على السيرفر: ' + BUILD_LATEST + ')' : '');
   if (!where && !inj && crumbTrail()) out += ' @ بعد: ' + crumbTrail();
   return { out, key: (file ? file.split('/').pop() : '') + '|' + msg.slice(0, 60) };
