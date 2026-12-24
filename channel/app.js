@@ -596,8 +596,12 @@ async function loadFirestore(quiet = false) {
     }
     if (days.empty || !meta.exists) throw new Error('Dashboard data not seeded');
     state.days = days.docs.map(x => x.data()); state.snaps = snaps.docs.map(x => x.data());
-    await mergeReadingsFile();
-    fitPeriod();
+    /* the readings file and the period fit are extras. neither may decide whether
+       the dashboard is writable: when one of them threw, the whole boot fell into
+       read-only mode while he was signed in, and every save was refused with «مش
+       متصل» - which is the shape of "I saved it and nothing happened". */
+    try { await mergeReadingsFile(); } catch (e) { logPush('fail', 'ملف القراءات', errText(e)); }
+    try { fitPeriod(); } catch (e) { logPush('fail', 'الفترة', errText(e)); }
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
     state.live = true; state.ready = true; notice.hidden = true; watchRenders();
     loadPublishRequests();
@@ -618,6 +622,9 @@ async function loadFirestore(quiet = false) {
   } catch (e) {
     if (state.user !== user) return;
     pill.textContent = LANG === 'en' ? 'Not connected' : 'مش متصل';
+    /* say why in the log, in his own language: a read-only page with no reason in
+       it is the thing that made a whole evening look like the page ignoring him */
+    try { logPush('fail', 'الاتصال بقاعدة البيانات', errText(e)); } catch (_e) {}
     if (quiet) return;
     try {
       const res = await fetch('data.json', {cache:'no-store'});
