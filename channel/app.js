@@ -1013,7 +1013,7 @@ function renderPlan() {
       running ? (en ? 'a new version is rendering' : 'فيه نسخة جديدة بتتجهز') : ''
     ].filter(Boolean).join(' · ');
     return `<div class="day-video"${openVideos.has(d.day) ? '' : ' hidden'}>
-      ${pos ? `<div class="dv-poster"><img src="${esc(pos)}" alt="${en ? 'Cover' : 'الغلاف'}" loading="lazy" onerror="posterFallback(this)"></div>` : ''}
+      ${pos && !vid ? `<div class="dv-poster"><img src="${esc(pos)}" alt="${en ? 'Cover' : 'الغلاف'}" loading="lazy" onerror="posterFallback(this)"></div>` : ''}
       ${vid ? (/^https?:\/\//i.test(vid) && !/\.(mp4|webm|m4v|mov)(\?|$)/i.test(vid)
         ? `<a class="vlink" href="${esc(vid)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
         : `<video class="dv-video" controls playsinline preload="metadata"${pos ? ` poster="${esc(pos)}"` : ''} src="${esc(vid)}"></video>`)
