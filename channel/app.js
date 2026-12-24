@@ -2891,7 +2891,10 @@ function insertHookToken(d, token) {
   const at = (typeof f.selectionStart === 'number') ? f.selectionStart : v.length;
   const before = v.slice(0, at), after = v.slice(at);
   const sep = (before && !/\s$/.test(before)) ? ' ' : '';
-  f.value = before + sep + token + after;
+  /* the token has to stand alone as a word, or the renderer and the card read it
+     as part of the neighbouring word and draw the text instead of the picture */
+  const sepAfter = (after && !/^\s/.test(after)) ? ' ' : '';
+  f.value = before + sep + token + sepAfter + after;
   f.dispatchEvent(new Event('input', { bubbles: true }));
 }
 (function hookImgStyles() {
@@ -3889,7 +3892,12 @@ async function patchDay(d, field, value, label, choice = false) {
          the text used to hand back words with no colour, so saving a typo erased
          every colour he had set on that hook. the colours are carried over by the
          word and its occurrence, exactly as they are drawn. */
-      if (field === 'hook') changes.choices = {...old.choices, hook: value, hookWords: colourWordsByOccurrence(value, (old.choices || {}).hookWords)};
+      if (field === 'hook') {
+        /* a token glued to a word is not a word: put the space in, and change
+           nothing else in what he typed */
+        const norm = String(value || '').replace(/([^\s])(\{img\d+\})/g, '$1 $2').replace(/(\{img\d+\})([^\s])/g, '$1 $2');
+        changes.choices = {...old.choices, hook: norm, hookWords: colourWordsByOccurrence(norm, (old.choices || {}).hookWords)};
+      }
       if (field === 'hookWords') changes.choices = {...(old.choices || {}), hookWords: value};
       if (field === 'publishTime') {
         const ms = value ? cairoTime(old.date,value) : null;
