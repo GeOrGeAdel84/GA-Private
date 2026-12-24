@@ -2963,6 +2963,32 @@ async function addHookImage(day, file) {
 }
 /* the token goes where his cursor is, so the picture lands where he meant it */
 function insertHookToken(d, token) {
+  const line = document.querySelector('[data-hook-line="' + d.day + '"]');
+  if (line) {
+    /* put the picture where the caret is, then let the normal input path save it */
+    try { line.focus(); } catch (e) {}
+    const sel = window.getSelection();
+    let range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    if (!range || !line.contains(range.startContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(line);
+      range.collapse(false);
+    }
+    range.deleteContents();
+    const img = document.createElement('img');
+    img.className = 'hook-em';
+    img.dataset.token = token;
+    img.src = (hookImagesOf(d) || {})[token] || '';
+    img.alt = token;
+    range.insertNode(img);
+    const after = document.createTextNode(' ');
+    img.parentNode.insertBefore(after, img.nextSibling);
+    const r2 = document.createRange();
+    r2.setStartAfter(after); r2.collapse(true);
+    sel.removeAllRanges(); sel.addRange(r2);
+    line.dispatchEvent(new Event('input', { bubbles: true }));
+    return;
+  }
   const f = document.querySelector('[data-edit="' + d.day + '"][data-field="hook"]');
   if (!f) return;
   const v = String(f.value || '');
@@ -2985,10 +3011,44 @@ function insertHookToken(d, token) {
       + '.hook-img-pick{cursor:pointer}'
       + '.hook-img-list{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}'
       + '.hook-img-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid rgba(255,255,255,.16);border-radius:8px;cursor:pointer;font-size:11px}'
-      + '.hook-img-chip img{height:22px;width:22px;object-fit:contain}';
+      + '.hook-img-chip img{height:22px;width:22px;object-fit:contain}'
+      + '.hook-line{min-height:38px;padding:9px 11px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(255,255,255,.03);color:#f1f5f9;font:inherit;line-height:1.7;outline:none;white-space:pre-wrap;word-break:break-word}'
+      + '.hook-line:focus{border-color:#f5c542}'
+      + '.hook-line .hook-em{height:1.1em;width:auto;vertical-align:-.2em;display:inline-block;margin:0 1px}';
     document.head.appendChild(st);
   } catch (e) {}
 })();
+/* the hook he edits is a line of text with his pictures in it. a text input
+   cannot hold an image, so the field is an editable line that draws {img1} as the
+   picture itself, at the height of the text, and the text behind it still carries
+   the plain token - which is what gets saved, sent and rendered. */
+function hookInlineHtml(d, text) {
+  const imgs = hookImagesOf(d);
+  const parts = String(text || '').split(/(\{img\d+\})/g);
+  return parts.map(part => {
+    if (!part) return '';
+    if (HOOK_TOKEN.test(part) && imgs[part]) {
+      return `<img class="hook-em" data-token="${esc(part)}" src="${esc(imgs[part])}" alt="${esc(part)}">`;
+    }
+    return esc(part);
+  }).join('');
+}
+function hookFieldHtml(d, value, DIS) {
+  return `<input type="hidden" data-edit="${d.day}" data-field="hook" data-label="${T('hook')}" value="${esc(value)}"${DIS}>
+    <div class="hook-line" data-hook-line="${d.day}" contenteditable="${DIS ? 'false' : 'true'}" spellcheck="false" dir="rtl">${hookInlineHtml(d, value)}</div>`;
+}
+/* what the editable line says, back as the plain string he would have typed */
+function hookLineText(el) {
+  let out = '';
+  el.childNodes.forEach(n => {
+    if (n.nodeType === 3) { out += n.textContent; return; }
+    if (n.nodeType !== 1) return;
+    if (n.dataset && n.dataset.token) { out += n.dataset.token; return; }
+    if (n.tagName === 'BR') { out += '\n'; return; }
+    out += n.textContent;
+  });
+  return out;
+}
 function hookEditor(d, lk, DIS) {
   const words = liveHookWords(d);
   const en = LANG === 'en';
@@ -3029,8 +3089,10 @@ function renderDay(n) {
   const logoId = fieldVal(d, 'logoId', ch.logoId || d.logoId) || '';
   const logoSize = fieldVal(d, 'logoSize', ch.logoSize) || 'small';
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
-      ${opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
-        : `<input data-edit="${d.day}" data-field="${name}" data-label="${label}" value="${esc(value)}"${DIS}>`}</label>`;
+      ${(name === 'hook' && !opts.plain)
+        ? hookFieldHtml(d, value, DIS)
+        : (opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
+        : `<input data-edit="${d.day}" data-field="${name}" data-label="${label}" value="${esc(value)}"${DIS}>`)}</label>`;
 
   box.innerHTML = `
     <button class="btn btn-ghost" data-back="plan">${T('backPlan')}</button>
@@ -4351,6 +4413,17 @@ document.addEventListener('change', e => {
   }
 });
 
+/* typing in the editable hook line: the plain text goes into the hidden input,
+   which is the field every other part of the page already reads and saves */
+document.addEventListener('input', e => {
+  const line = e.target && e.target.closest ? e.target.closest('[data-hook-line]') : null;
+  if (!line) return;
+  const n = Number(line.dataset.hookLine);
+  const hidden = document.querySelector('input[type=hidden][data-edit="' + n + '"][data-field="hook"]');
+  if (!hidden) return;
+  hidden.value = hookLineText(line);
+  hidden.dispatchEvent(new Event('input', { bubbles: true }));
+});
 /* picking an image, or pasting one, puts it in the hook as an emoji */
 document.addEventListener('change', e => {
   const inp = e.target && e.target.closest ? e.target.closest('input[data-hook-img]') : null;
