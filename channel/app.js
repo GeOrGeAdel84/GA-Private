@@ -303,6 +303,16 @@ window.addEventListener('unhandledrejection', e => {
 function tick() {
   try {
     if (!state.ready || needsPasswordChange || $('#appShell').hidden) return;
+    const leftEl = document.getElementById('rLeft');
+    if (leftEl) {
+      const sent = Number(leftEl.dataset.sent) || 0;
+      const est = Number(leftEl.dataset.est) || 0;
+      if (sent && est) {
+        const elapsed = Math.max(0, Math.round((Date.now() - sent) / 1000));
+        const text = renderLeftText({ left: Math.max(0, est - elapsed), elapsed, est, over: elapsed >= est, sent });
+        if (text !== leftEl.textContent) leftEl.textContent = text;
+      }
+    }
     const id = Number(location.hash.match(/^#\/day\/(\d+)$/)?.[1]);
     const d = id ? state.days.find(x => x.day === id) : null;
     if (d && lockInfo(d).locked && !$('#dayDetail .lockbanner.is-pub, #dayDetail .lockbanner.is-soon')) renderDay(id);
@@ -1216,7 +1226,8 @@ function lockInfo(d) {
   const at = publishAt(d);
   const closesAt = at ? at - LOCK_MINUTES * 60000 : null;
   if (published) return { locked: true, published: true, auto: autoPublished(d), reason: 'published', at, closesAt: null };
-  if (closesAt && Date.now() >= closesAt) return { locked: true, published: false, reason: 'soon', at, closesAt };
+  /* an unpublished day stays open however close its publish time is: he works on
+     a day until it is right, and a clock must not take the controls away */
   return { locked: false, published: false, reason: null, at, closesAt };
 }
 function formatCairoClock(ms, withDate=false) {
@@ -1296,13 +1307,15 @@ function outfitNow(n, savedOnly) {
   const raw = String(pick('logoId', ch.logoId || d.logoId) || '').trim();
   const logoId = normLogoId(raw);
   const size = String(pick('logoSize', ch.logoSize) || '');
+  const logoInk = logoInkKey(pick('logoInk', ch.logoInk));
   return {
     garment: garment,
     type: 'hoodie',
     color: color,
     colorName: colorNameFor(color) || String(ch.shirtColorName || '').trim() || color,
     logoId: logoId,
-    logoSize: logoId ? (size === 'large' ? 'large' : 'small') : ''
+    logoSize: logoId ? (size === 'large' ? 'large' : 'small') : '',
+    logoInk: logoId ? logoInk : ''
   };
 }
 /* the outfit canvas draws a snapshot taken when عرض was pressed. The brand is
@@ -1628,7 +1641,7 @@ function drawPose(ctx, canvas, pose, o, m) {
         }
       }
     }
-    const li = img(logoUrl(o.logoId, inkFor(o.color)));
+    const li = img(logoUrl(o.logoId, logoInkFor(o)));
     if (li && lx !== null && ly !== null) {
       const px = { x: lx * sx, y: ly * sy, w: lw * sx, h: lh * sy };
       /* the print is burned into the fabric, then everything that stands in
@@ -1668,7 +1681,9 @@ function paintPreview() {
   const lab = wrap.querySelector('[data-preview-label]');
   if (lab) {
     const li = logoById(o.logoId);
-    const brand = li ? ' · ' + li.name + ' (' + (o.logoSize === 'large' ? (LANG === 'en' ? 'large' : 'كبير') : (LANG === 'en' ? 'small' : 'صغير')) + ')' : '';
+    const ink = logoInkKey(o.logoInk);
+    const inkLabel = ink === 'auto' ? '' : ' · ' + (ink === 'white' ? (LANG === 'en' ? 'white' : 'أبيض') : (LANG === 'en' ? 'black' : 'أسود'));
+    const brand = li ? ' · ' + li.name + ' (' + (o.logoSize === 'large' ? (LANG === 'en' ? 'large' : 'كبير') : (LANG === 'en' ? 'small' : 'صغير')) + ')' + inkLabel : '';
     lab.textContent = outfitText({ type: o.garment, color: o.color }) + brand;
   }
 }
@@ -1693,6 +1708,18 @@ function previewHtml(d) {
   </div>`;
 }
 const LOGO_SIZES = [{ key: 'small', ar: 'صغير', en: 'Small' }, { key: 'large', ar: 'كبير', en: 'Large' }];
+/* the print's own colour: white on a dark garment, black on a light one, or his
+   own choice when the automatic one is not what he wants */
+const LOGO_INKS = [{ key: 'auto', ar: 'تلقائي', en: 'Auto' }, { key: 'white', ar: 'أبيض', en: 'White' }, { key: 'black', ar: 'أسود', en: 'Black' }];
+function logoInkKey(v) {
+  const k = String(v || '').trim().toLowerCase();
+  return (k === 'white' || k === 'black') ? k : 'auto';
+}
+function logoInkFor(o) {
+  const k = logoInkKey(o && o.logoInk);
+  if (k !== 'auto') return k;
+  return inkFor(o && o.color);
+}
 const SCRIPT_STRIPPED = {};
 function deleteFieldValue() {
   try {
@@ -1826,6 +1853,11 @@ const RENDER_JSON = '../renders.json';
    mirrors the sheet row into it: queued -> rendering -> done/failed. Without this
    the document stays "queued" for ever and the card never acknowledges a press. */
 const RENDER_SYNCED = new Map();
+/* what the render sheet itself holds: the highest version it has a row for, and
+   whether it has ever been read. a request with no row there is a request the
+   pipeline never took. */
+const SHEET_MAX = {};
+let SHEET_OK = false;
 async function syncRenderDoc(id, row) {
   if (!state.live || !state.user || !state.db) return;
   const status = String(row.status || '').toLowerCase();
@@ -1887,6 +1919,7 @@ function mergeRenderRow(row) {
   const id = String(row.dayId);
   const cur = state.renders[id] || {};
   const v = Number(String(row.version || '').replace(/[^0-9.]/g, '')) || 0;
+  if (v > (Number(SHEET_MAX[id]) || 0)) SHEET_MAX[id] = v;
   const cv = Number(cur.version) || 0;
   if (String(row.status) === 'done') {
     const prevDone = state.rendersDone[id];
@@ -1992,6 +2025,7 @@ function loadRenderSheet(force) {
       const payload = JSON.parse(text.slice(a, b + 1));
       if (payload.status && payload.status !== 'ok') throw new Error('الشيت رجّع: ' + payload.status);
       const n = applySheetPayload(payload);
+      SHEET_OK = true;
       sheetFails = 0;
       return n >= 0;
     })
@@ -2090,6 +2124,9 @@ async function applyRender(r) {
   if (Number(meta.version || 0) >= target && d.videoUrl) return;
   if (!state.live || lockInfo(d).locked) return;
   const at = r.renderedAt && r.renderedAt.toMillis ? r.renderedAt.toMillis() : (Date.parse(r.renderedAt || '') || null);
+  /* the countdown is built from real renders: this one just became a measurement */
+  const sentAt = startMs(r);
+  if (at && sentAt) recordRenderTime((at - sentAt) / 1000);
   const vid = playableUrl(r.dayId, 'video', r.videoUrl, r.version);
   const pos = playableUrl(r.dayId, 'poster', r.posterUrl, r.version);
   if (!vid) return;
@@ -2115,7 +2152,7 @@ async function requestRender(n) {
   /* a garment or brand he only clicked to look at is not a choice. it must not
      be committed by this button, and it must not reach the renderer, so the
      request stops and points him at the outfit block's own save. */
-  const stagedOutfit = Object.keys(draftOf(n)).filter(k => ['shirtType', 'shirtColor', 'logoId', 'logoSize'].indexOf(k) >= 0);
+  const stagedOutfit = Object.keys(draftOf(n)).filter(k => ['shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk'].indexOf(k) >= 0);
   if (stagedOutfit.length) {
     toast(en ? 'The outfit has unsaved changes. Press Save in the outfit block, then request the render.' : 'اللبس فيه تعديلات مش محفوظة. اضغط «حفظ» في بلوك اللبس، وبعدين اطلب الريندر.', 9000);
     logPush('fail', 'طلب رندر', 'تعديلات لبس مش محفوظة (' + stagedOutfit.join(' · ') + ') — الطلب ما اتبعتش');
@@ -2145,7 +2182,7 @@ async function requestRender(n) {
     logPush('fail', 'طلب رندر', 'مفيش براند — الطلب ما اتبعتش، الريندرر بيرفض من غير براند');
     return;
   }
-  const outfit = { type: 'hoodie', color: o.color, colorName: o.colorName, logoId: o.logoId, logoSize: o.logoSize };
+  const outfit = { type: 'hoodie', color: o.color, colorName: o.colorName, logoId: o.logoId, logoSize: o.logoSize, logoInk: o.logoInk };
   const payload = {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
     requestedAt: serverTs(), startedAt: null, finishedAt: null, error: null,
@@ -2162,7 +2199,8 @@ async function requestRender(n) {
     },
     outfit,
     logoId: o.logoId,
-    logoSize: o.logoSize
+    logoSize: o.logoSize,
+    logoInk: o.logoInk
   };
   try {
     await state.db.collection('renders').doc(id).set(payload);
@@ -2248,6 +2286,66 @@ function outfitLine(d, r, id, en) {
   if (chosen) return (en ? 'Requested outfit: ' : 'اللبس المطلوب: ') + esc(chosen) + (en ? ' (not recorded in the render)' : ' (مش مسجل في آخر نسخة)');
   return en ? 'Outfit: not set' : 'اللبس: مش محدد';
 }
+/* how long a render really takes: measured, not promised. every finished render
+   records requestedAt -> renderedAt and the countdown counts from the median of
+   those. the one real measurement so far is day-4 v4 at 696 s, which is the
+   starting value until more arrive. */
+const RENDER_TIME_KEY = 'ga.render.times';
+const RENDER_TIME_DEFAULT = 696;
+function renderTimes() {
+  try {
+    const a = JSON.parse(localStorage.getItem(RENDER_TIME_KEY) || '[]');
+    return Array.isArray(a) ? a.map(Number).filter(n => Number.isFinite(n) && n > 60) : [];
+  } catch (e) { return []; }
+}
+function recordRenderTime(sec) {
+  const n = Math.round(Number(sec));
+  if (!Number.isFinite(n) || n < 60) return;
+  const base = renderTimes();
+  /* the first measurement keeps the day-4 one as a prior, so one new render
+     nudges the estimate instead of replacing it */
+  const a = (base.length ? base : [RENDER_TIME_DEFAULT]).concat([n]).sort((x, y) => x - y).slice(-10);
+  try { localStorage.setItem(RENDER_TIME_KEY, JSON.stringify(a)); } catch (e) {}
+}
+function renderEstimateSec() {
+  const a = renderTimes().sort((x, y) => x - y);
+  if (!a.length) return RENDER_TIME_DEFAULT;
+  const mid = Math.floor(a.length / 2);
+  return a.length % 2 ? a[mid] : Math.round((a[mid - 1] + a[mid]) / 2);
+}
+/* what is left, from the render document's own timestamps. it never counts below
+   zero and it never restarts: past the estimate it reports how long it has
+   actually been, and whether the pipeline ever produced a row for this version. */
+function renderClock(r, id) {
+  const est = renderEstimateSec();
+  const sent = startMs(r);
+  const version = Number(r && r.version) || 0;
+  const sheetV = Number(SHEET_MAX[id]) || 0;
+  if (!sent) return { est, sent: null, elapsed: null, left: null, over: false, ignored: false, version, sheetV };
+  const elapsed = Math.max(0, Math.round((Date.now() - sent) / 1000));
+  const left = Math.max(0, est - elapsed);
+  const over = elapsed >= est;
+  const ignored = over && SHEET_OK && version > 0 && sheetV < version;
+  return { est, sent, elapsed, left, over, ignored, version, sheetV };
+}
+function renderLeftText(c) {
+  const en = LANG === 'en';
+  if (c.left === null) return en ? 'Waiting for the renderer' : 'مستني الريندرر';
+  if (c.over) {
+    const mins = Math.floor(c.elapsed / 60);
+    const waited = mins >= 1 ? (en ? 'it has been ' + perfNum(mins) + ' min' : 'عدّى عليه ' + perfNum(mins) + ' دقيقة') : (en ? 'it has been ' + perfNum(c.elapsed) + ' sec' : 'عدّى عليه ' + perfNum(c.elapsed) + ' ثانية');
+    return (en ? 'Taking longer than usual — ' : 'بياخد أطول من المعتاد — ') + waited;
+  }
+  const s = Math.round(c.left);
+  if (s >= 90) {
+    const m = Math.round(s / 60);
+    const word = m === 2 ? (en ? 'two minutes' : 'دقيقتين') : (m <= 10 ? (en ? perfNum(m) + ' minutes' : perfNum(m) + ' دقايق') : (en ? perfNum(m) + ' minutes' : perfNum(m) + ' دقيقة'));
+    return en ? 'About ' + word + ' until the video is done' : 'فاضل ' + word + ' والفيديو يخلص';
+  }
+  if (s >= 50) return en ? 'About a minute until the video is done' : 'فاضل دقيقة والفيديو يخلص';
+  const tens = Math.max(10, Math.round(s / 10) * 10);
+  return en ? 'About ' + tens + ' seconds until the video is done' : 'فاضل ' + perfNum(tens) + ' ثانية والفيديو يخلص';
+}
 function paintRender(n) {
   const box = document.getElementById('renderPanel');
   if (!box) return;
@@ -2279,18 +2377,19 @@ function paintRender(n) {
   const remain = st ? Math.max(0, RENDER_TOTAL - Math.max((Date.now() - st) / 1000, stage.estSec)) : null;
   const stageName = en ? stage.en : stage.ar;
   box.innerHTML = `<h4>${en ? 'Today\u2019s video' : 'فيديو اليوم'}</h4>
-    ${isQueued ? `<div class="rprog">
-        <div class="rbar indet"><span style="width:12%"></span></div>
-        <div class="rrow"><strong>${en ? 'In the queue' : 'في الطابور'}</strong><span class="rstage">${en ? 'Starts within 5 minutes' : 'بيبدأ خلال ٥ دقايق'}</span></div>
-        <div class="rrow"><span class="muted small">${st ? (en ? 'Requested ' : 'الطلب اتبعت ') + formatCairoClock(st) : (en ? 'Waiting for the renderer' : 'مستني الريندرر')}</span><span class="muted small">${en ? 'The renderer checks for new requests every 5 minutes' : 'الريندرر بيفحص الطلبات كل ٥ دقايق'}</span></div>
-      </div>` : ''}
-    ${isRunning ? `<div class="rprog">
-        <div class="rbar${pct < 1 ? ' indet' : ''}"><span style="width:${Math.max(pct, 1)}%"></span></div>
-        <div class="rrow"><strong>${perfNum(pct)}%</strong><span class="rstage">${esc(stalled ? (en ? 'Stalled — we are following up' : 'واقف — هيتابع') : stageName)}</span>
-          <span class="reta" id="rEta" data-start="${st || ''}" data-est="${stage.estSec}">${stalled ? '' : (remain !== null ? fmtRemain(remain) : (en ? 'Starting…' : 'بيبدأ…'))}</span></div>
-        <div class="rrow"><span class="muted small" id="rElapsed" data-start="${st || ''}">${st ? (en ? 'Elapsed ' + Math.round((Date.now() - st) / 1000) + 's' : 'عدّى ' + perfNum(Math.round((Date.now() - st) / 1000)) + ' ثانية') : ''}</span><span class="muted small">${esc(r.message || '')}</span></div>
-      </div>` : ''}
-    ${r.status === 'failed' ? `<p class="rerr">${en ? 'Render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>` : ''}
+    ${running ? (() => {
+      const c = renderClock(r, id);
+      const barPct = c.elapsed === null ? 10 : Math.max(6, Math.min(100, Math.round((c.elapsed / c.est) * 100)));
+      return `<div class="rprog">
+        <div class="rbar${c.elapsed === null ? ' indet' : ''}"><span style="width:${barPct}%"></span></div>
+        <div class="rrow"><strong id="rLeft" data-sent="${c.sent || ''}" data-est="${c.est}" data-id="${esc(id)}">${esc(renderLeftText(c))}</strong></div>
+        <div class="rrow"><span class="muted small">${c.sent ? (en ? 'Sent ' : 'اتبعث ') + formatCairoClock(c.sent) : (en ? 'Waiting for the renderer' : 'مستني الريندرر')}</span>${isRunning && !c.over ? `<span class="rstage">${esc(stageName)}</span>` : ''}</div>
+        ${c.ignored ? `<div class="rrow"><span class="rerr" style="margin:0">${en ? 'The renderer has no row for this request, so nothing is running for it' : 'الريندرر ماخدش الطلب ده — مفيش حاجة بتتنفذ'}</span></div>
+          <div class="rrow"><span class="muted small">${c.sheetV ? (en ? 'The last version it recorded is ' : 'آخر نسخة سجلها ') + perfNum(c.sheetV) + (en ? ', this request is ' : '، وطلبك ') + perfNum(c.version) : (en ? 'No row for this version in the render sheet' : 'مفيش صف للنسخة دي في شيت الريندر')} — ${en ? 'press “Render again” to send it again.' : 'اضغط «جهّز تاني» لتبعته تاني.'}</span></div>` : ''}
+      </div>`;
+    })() : ''}
+    ${r.status === 'failed' ? `<p class="rerr">${en ? 'The render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>
+      <p class="muted small">${en ? 'Nothing is running. Fix what the line above asks for, then press “Render again”.' : 'مفيش حاجة شغالة. ظبط اللي مكتوب فوق، وبعدين اضغط «جهّز تاني».'}</p>` : ''}
     ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}" data-poster-day="${d.day}" onerror="posterFallback(this)"></div>` : ''}
     ${video ? (/^https?:\/\//i.test(video) && !/\.(mp4|webm|m4v|mov)(\?|$)/i.test(video)
         ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
@@ -2386,6 +2485,9 @@ function renderDay(n) {
         </div>
         ${logoId ? `<div class="ctl"><label>${LANG === 'en' ? 'Logo size' : 'حجم اللوجو'}</label><div class="seg">
           ${LOGO_SIZES.map(z => `<button type="button" class="seg-btn${logoSize === z.key ? ' on' : ''}" data-logo-size="${d.day}" data-val="${z.key}"${DIS}>${LANG === 'en' ? z.en : z.ar}</button>`).join('')}
+        </div></div>
+        <div class="ctl"><label>${LANG === 'en' ? 'Logo colour' : 'لون اللوجو'}</label><div class="seg">
+          ${LOGO_INKS.map(z => `<button type="button" class="seg-btn${logoInkKey(fieldVal(d, 'logoInk', ch.logoInk)) === z.key ? ' on' : ''}" data-logo-ink="${d.day}" data-val="${z.key}"${DIS}>${LANG === 'en' ? z.en : z.ar}</button>`).join('')}
         </div></div>` : ''}
         <div class="ctl ctl-wide"><label>${T('clothColor')}</label>
           <div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${(fieldVal(d, 'shirtColor', ch.shirtColor) || '').toLowerCase() === c.hex.toLowerCase() ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"${DIS}></button>`).join('')}</div>
@@ -2613,7 +2715,7 @@ function dropDraftField(n, field) {
    save button commits only its own edits */
 const SECTION_FIELDS = {
   first: ['title', 'hook', 'hookWords', 'imageUrl'],
-  outfit: ['shirtType', 'shirtColor', 'logoId', 'logoSize', 'beard'],
+  outfit: ['shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk', 'beard'],
   script: ['problem', 'steps', 'narration', 'cta', 'ctaLine1', 'ctaLine2'],
   video: ['videoUrl', 'scheduledAt', 'publishTime']
 };
@@ -2689,6 +2791,7 @@ async function syncOutfitDoc(n, day, loud) {
     outfit: { type: 'hoodie', color: o.color, colorName: o.colorName },
     logoId: o.logoId,
     logoSize: o.logoSize,
+    logoInk: o.logoInk,
     outfitUpdatedAt: new Date().toISOString()
   };
   try {
@@ -2748,7 +2851,7 @@ async function saveDraft(n, onlyFields) {
     logPush('ok', 'حفظ', 'اتحفظ: ' + Object.keys(draft).map(k => (draft[k].label || k)).join(' · '), { dayId: 'day-' + String(n).padStart(2, '0') });
     /* every save mirrors the outfit, not only the ones that touch it: a day
        saved before a brand was picked still needs the brand once it is. */
-    const touchedOutfit = Object.keys(draft).some(k => ['shirtColor', 'shirtType', 'logoId', 'logoSize'].indexOf(k) >= 0);
+    const touchedOutfit = Object.keys(draft).some(k => ['shirtColor', 'shirtType', 'logoId', 'logoSize', 'logoInk'].indexOf(k) >= 0);
     await syncOutfitDoc(n, d, touchedOutfit);
   } catch (e) {
     appLog('error', 'saveDraft', (e && e.code) || (e && e.message) || 'unknown', { stack: e && e.stack, dayId: 'day-' + String(n).padStart(2, '0') });
@@ -3329,6 +3432,14 @@ document.addEventListener('click', async e => {
     paintPreview();
     return;
   }
+  if (t.dataset.logoInk) {
+    const d = state.days.find(x => x.day === Number(t.dataset.logoInk));
+    stage(d, 'logoInk', t.dataset.val, LANG === 'en' ? 'Logo colour' : 'لون اللوجو', true);
+    syncShownOutfit(d.day);
+    renderDay(d.day);
+    paintPreview();
+    return;
+  }
   if (t.dataset.logoSize) {
     const d = state.days.find(x => x.day === Number(t.dataset.logoSize));
     stage(d, 'logoSize', t.dataset.val, LANG === 'en' ? 'Logo size' : 'حجم اللوجو', true);
@@ -3370,6 +3481,7 @@ document.addEventListener('click', async e => {
         shirtColor: fieldVal(d, 'shirtColor', ch.shirtColor),
         logoId: fieldVal(d, 'logoId', ch.logoId || d.logoId),
         logoSize: fieldVal(d, 'logoSize', ch.logoSize),
+        logoInk: fieldVal(d, 'logoInk', ch.logoInk),
         beard: fieldVal(d, 'beard', ch.beard)
       };
       state.previewDay = n;

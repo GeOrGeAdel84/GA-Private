@@ -436,3 +436,41 @@ body.light .authlogo.lockup strong{color:#a9761a}
 @media(max-width:620px){.perf-table thead{display:none}.perf-table tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 .state-note{font-size:10.5px;font-weight:600;opacity:.6;padding:0 2px;line-height:1.2}
+
+/* ---------- الوضع الأبيض: كل عنصر بيحافظ على تباينه ---------- */
+/* شيبس كلمات الهوك بتحمل لون الكلمة نفسه، فالسطح تحتها لازم يبقى غامق عشان
+   الكلمة البيضا أو الدهبي تفضل مقروءة */
+body.light .hw-btn{background:#111c33;border-color:#2c3d5c;color:#e8eefc}
+body.light .hw-btn.sel{box-shadow:0 0 0 2px var(--gold);border-color:var(--gold)}
+body.light .hw-btn:disabled{opacity:.85}
+body.light .hw-palette{background:#fff;border-color:rgba(15,23,42,.14);box-shadow:0 10px 30px rgba(15,23,42,.12)}
+body.light .hw-sw{border-color:rgba(15,23,42,.18)}
+body.light .soon-badge{background:rgba(184,134,11,.16);color:#7a5c07}
+body.light .rprog strong{color:#8a6d1f}
+body.light .rerr{color:#b42318;background:rgba(220,38,38,.07);border-color:rgba(220,38,38,.28)}
+body.light .state-note{color:#64748b;opacity:1}
+body.light .btn-gold{background:linear-gradient(135deg,#f5c542,#d4a326);color:#231a00;border-color:rgba(184,134,11,.5)}
+body.light .logo-chip{background:#fff;border-color:rgba(15,23,42,.14);color:#334155}
+body.light .logo-chip.on{border-color:var(--gold);background:rgba(245,197,66,.18);color:#5b4708;box-shadow:0 0 0 2px rgba(245,197,66,.25)}
+body.light .logo-chip:disabled{opacity:.6}
+body.light .draftbar{background:rgba(15,23,42,.04);border-color:rgba(15,23,42,.16);color:#475569}
+body.light .draftbar.on{background:rgba(245,197,66,.18);border-color:rgba(184,134,11,.5);color:#5b4708}
+body.light .vlink{color:#0f172a;background:rgba(15,23,42,.04);border-color:rgba(15,23,42,.2)}
+body.light .vlink:hover{color:#8a6d1f;border-color:rgba(184,134,11,.5)}
+body.light .outfit-sw{border-color:rgba(15,23,42,.3)}
+body.light .hint,body.light .small{color:#5b6b82}
+body.light .efield span,body.light .ctl label{color:#475569}
+body.light .seg-btn.on{color:#231a00}
+body.light .seg-btn:disabled{opacity:.6;color:#94a3b8}
+body.light .efield input::placeholder,body.light .efield textarea::placeholder{color:#94a3b8}
+body.light .toast{box-shadow:0 10px 30px rgba(15,23,42,.18)}
+body.light .log-row{background:#fff;border-color:rgba(15,23,42,.1)}
+body.light .poster-hook,body.light .poster-ph{color:#f1f5f9}
+
+/* ---------- شبكة واحدة: بلوكات اليوم على نفس الحواف ---------- */
+#dayDetail > .glass.col{padding:14px}
+#dayDetail .ctl-grid{gap:12px}
+#dayDetail .efield input,#dayDetail .efield textarea{width:100%;box-sizing:border-box}
+#dayDetail #outfitPreview{margin-top:10px;padding:12px;border-radius:14px}
+#dayDetail #renderPanel > h4:first-child{margin-top:0}
+#dayDetail #renderPanel .rprog{margin-top:2px}
