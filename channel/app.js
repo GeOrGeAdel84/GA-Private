@@ -3070,6 +3070,19 @@ function hookEditor(d, lk, DIS) {
   const en = LANG === 'en';
   const pick = state.hookPick && state.hookPick.day === d.day ? state.hookPick.i : -1;
   const locked = lk.locked || !state.live;
+  /* the poster on the page is a file the renderer made, and it carries the colours
+     of the version it was rendered from. when he changes a colour after that, the
+     chips show his new setting and the poster still shows the old one - which reads
+     as "the page ignored me". say which is which instead of letting him guess. */
+  const doneRow = state.rendersDone[dayDocId(d.day)] || {};
+  const doneAt = doneRow.renderedAt && doneRow.renderedAt.toMillis ? doneRow.renderedAt.toMillis() : (Date.parse(String(doneRow.renderedAt || '')) || 0);
+  const lastEdit = (d.history || []).length ? (Date.parse(String((d.history || [])[0].at || '')) || 0) : 0;
+  const newerThanRender = !!(doneAt && lastEdit > doneAt + 1000);
+  const renderNote = !doneRow.version ? '' : (newerThanRender
+    ? `<div class="muted small" style="margin-top:6px;color:#f5c542">${en
+        ? 'These colours are saved and will be on the poster of the next version - the poster above is version ' + perfNum(doneRow.version) + '.'
+        : 'الألوان دي محفوظة وهتظهر على بوستر النسخة الجديدة — البوستر اللي فوق من نسخة ' + perfNum(doneRow.version) + '.'}</div>`
+    : '');
   return `<div class="hook-words-wrap"><span class="hw-label">${en ? 'Hook word colours' : 'ألوان كلمات الهوك'}</span>
     <div class="hook-words">${words.map((w, i) => `<button type="button" class="hw-btn ${i === pick ? 'sel' : ''}" data-hw="${d.day}" data-hw-i="${i}" style="${w.color ? 'color:' + esc(w.color) + ';border-color:' + esc(w.color) : ''}"${DIS}>${esc(w.text)}</button>`).join('')}</div>
     ${locked ? '' : `<div class="hw-palette ${pick >= 0 ? 'open' : ''}">
@@ -3082,6 +3095,7 @@ function hookEditor(d, lk, DIS) {
         <input type="file" accept="image/png,image/jpeg,image/webp,image/*" data-hook-img="${d.day}" hidden></label>
       <span class="muted small">${en ? 'pick or paste an image - it goes into the hook as an emoji' : 'اختار أو الصق صورة — بتتحول لإيموجي جوّه الهوك'}</span>
     </div>
+    ${renderNote}
     ${Object.keys(hookImagesOf(d)).length ? `<div class="hook-img-list">${Object.keys(hookImagesOf(d)).map(k => `<span class="hook-img-chip" data-hook-img-del="${d.day}" data-token="${esc(k)}" title="${en ? 'tap to remove' : 'دوس عشان تشيلها'}"><img src="${esc(hookImagesOf(d)[k])}" alt=""><span>${esc(k)}</span></span>`).join('')}</div>` : ''}`}</div>`;
 }
 function renderDay(n) {
