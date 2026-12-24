@@ -389,16 +389,35 @@ function splitWords(text) { return String(text || '').split(/\s+/).filter(Boolea
 /* the words of the hook he is looking at now, not the words of the last save.
    a chip list built from the stored array stops matching the field the moment he
    edits the hook, and then a colour lands on a word he never chose. */
+/* a colour belongs to the word he coloured, and the hook can hold the same word
+   twice ("شوف الموبايل شوف السبب"). position alone moves the colour when the text
+   is re-split; the bare word alone colours every copy of it. so a coloured word is
+   remembered as "the nth copy of this word", and that is what gets the colour.
+   the chips and the drawn poster both come through here, so they cannot disagree. */
+function colourWordsByOccurrence(text, savedWords) {
+  const words = splitWords(text);
+  const arr = Array.isArray(savedWords) ? savedWords : [];
+  const key = w => String((w && w.text) || '').replace(POSTER_CLEAN, '');
+  const saved = {};
+  const seen = {};
+  arr.forEach(w => {
+    const k = key(w);
+    if (!k) return;
+    seen[k] = (seen[k] || 0) + 1;
+    if (w && w.color) saved[k + '#' + seen[k]] = w.color;
+  });
+  const seenLive = {};
+  return words.map(t => {
+    const k = key(t);
+    if (!k) return { text: t.text, color: '' };
+    seenLive[k] = (seenLive[k] || 0) + 1;
+    return { text: t.text, color: saved[k + '#' + seenLive[k]] || '' };
+  });
+}
 function liveHookWords(d) {
   const ch = (d && d.choices) || {};
   const live = String(fieldVal(d, 'hook', ch.hook || (d && d.hook) || '')).trim();
-  const base = fieldVal(d, 'hookWords', hookWords(d)) || [];
-  const byWord = {};
-  (Array.isArray(base) ? base : []).forEach(w => {
-    const k = String((w && w.text) || '').replace(POSTER_CLEAN, '');
-    if (k && w && w.color) byWord[k] = w.color;
-  });
-  return splitWords(live).map(t => ({ text: t.text, color: byWord[String(t.text).replace(POSTER_CLEAN, '')] || '' }));
+  return colourWordsByOccurrence(live, fieldVal(d, 'hookWords', hookWords(d)) || []);
 }
 function hookWords(d) {
   const arr = (d && d.choices || {}).hookWords;
@@ -1139,18 +1158,11 @@ const POSTER_CLEAN = /[^\u0600-\u06FFA-Za-z0-9]/g;
 function shownOf(sec, n) { return (state.shown && state.shown[sec + '@' + n]) || null; }
 function posterWordList(d) {
   const shown = shownOf('first', d.day);
-  const title = String((shown ? shown.title : d.title) || '').trim();
   const hook = String((shown ? shown.hook : fieldVal(d, 'hook', (d.choices || {}).hook || d.hook || '')) || '').trim();
-  const list = (shown ? shown.hookWords : liveHookWords(d)) || [];
-  const map = {};
-  (Array.isArray(list) ? list : []).forEach(w => {
-    const k = String((w && w.text) || '').replace(POSTER_CLEAN, '');
-    if (k && w && w.color) map[k] = w.color;
-  });
-  const split = txt => String(txt || '').split(/\s+/).filter(Boolean).map(t => ({ text: t, color: map[t.replace(POSTER_CLEAN, '')] || '' }));
+  const saved = shown ? (shown.hookWords || hookWords(d)) : (fieldVal(d, 'hookWords', hookWords(d)) || []);
   /* the hook is the only text on the first screen. the title is the video's
      title in the platform; it is never drawn onto the poster. */
-  return split(hook);
+  return colourWordsByOccurrence(hook, saved);
 }
 function drawPoster(ctx, W, H, d) {
   const sc = W / POSTER_W;
@@ -1176,14 +1188,8 @@ function drawPoster(ctx, W, H, d) {
      that file as it is, nothing drawn over it. the text layer belongs to a day
      with no poster at all. */
   if (base) return;
-  /* the image may not be decoded yet: paint again when it is, otherwise the card
-     stays the empty background it was drawn on */
-  if (base && !base.complete) {
-    if (!base.__posterReload) {
-      base.__posterReload = true;
-      base.addEventListener('load', () => { try { paintAllPosters(); } catch (e) {} });
-    }
-  }
+  /* no image yet: img() only hands one over once it is decoded, and it repaints
+     the cards when it lands (see img). nothing else to do here. */
   const bx = POSTER_TEXT.x * sc, by = POSTER_TEXT.y * sc, bw = POSTER_TEXT.w * sc, bh = POSTER_TEXT.h * sc;
   let bg = '#0b1220';
   if (base) {
@@ -1235,6 +1241,12 @@ function drawPoster(ctx, W, H, d) {
    card and the day page - is painted by drawPoster from the day's own saved hook
    and word colours. a baked image is the renderer's copy of an older hook, which
    is why the grid and the day page used to disagree. */
+/* one repaint per frame no matter how many images land together */
+let REPAINT_PENDING = 0;
+function repaintPostersSoon() {
+  if (REPAINT_PENDING) return;
+  REPAINT_PENDING = setTimeout(() => { REPAINT_PENDING = 0; try { paintAllPosters(); } catch (e) {} }, 0);
+}
 function paintAllPosters() {
   document.querySelectorAll('[data-poster-canvas]').forEach(cv => {
     const n = Number(cv.dataset.posterCanvas);
@@ -1306,8 +1318,21 @@ function posterFallback(img) {
     if (!POSTER_MISSING.has(src)) { POSTER_MISSING.add(src); logPush('fail', 'الغلاف', 'مفيش ملف غلاف على المسار: ' + src.slice(-90)); }
   } catch (e) {}
 }
+/* the sheet row is the renderer's own record of which file it published, so its
+   path wins over anything the page keeps in memory. that is how a corrected
+   poster (the one without the badge) reaches both the card and the day page
+   without a new version of the page pointing at it. */
+function rowPosterPath(d) {
+  const id = dayDocId(d.day);
+  const done = state.rendersDone[id] || {};
+  const cur = state.renders[id] || {};
+  const p = String(done.W || done.posterPath || cur.W || cur.posterPath || '').trim();
+  return /^media\/[A-Za-z0-9._\/-]+\.(png|jpe?g|webp)$/i.test(p) ? p : '';
+}
 function posterFor(d) {
   if (/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '')) return d.posterData;
+  const fromRow = rowPosterPath(d);
+  if (fromRow) return fromRow;
   const repo = (repoMedia(d.day) || {}).poster || '';
   const stored = safeUrl(d.imageUrl) || '';
   if (repo) return repo;                     /* the repo cover is the one that loads */
@@ -1530,8 +1555,14 @@ function img(url) {
   el.decoding = 'async';
   const rec = { el, done: false };
   state.imgCache[url] = rec;
-  el.onload = () => { rec.done = true; paintPreview(); if (paintPoster.last) paintPoster(paintPoster.last); };
-  el.onerror = () => { rec.failed = true; };
+  /* the first paint happens before a new image is decoded, so every card that
+     asked for this picture was left empty. the only thing that used to repaint
+     them was the theme toggle, which is why he had to flip the theme to see his
+     own posters. an image that arrives now repaints every card, once, on the next
+     frame - and an image that fails repaints too, so a card shows its placeholder
+     instead of staying blank. */
+  el.onload = () => { rec.done = true; paintPreview(); if (paintPoster.last) paintPoster(paintPoster.last); repaintPostersSoon(); };
+  el.onerror = () => { rec.failed = true; repaintPostersSoon(); };
   el.src = url;
   return null;
 }
@@ -1932,8 +1963,8 @@ function watchRenders() {
   } catch (e) { /* realtime not available */ }
 }
 const PLAYABLE_MEDIA = {
-  'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
-  'day-05': { video: 'media/day-05/v12-7f49e650.mp4', poster: 'media/day-05/v12-7f49e650-poster.png', version: 12, durationSec: 62.967, renderedAt: '2026-12-24T14:12:47+02:00', outfit: { color: '#5B5F66', colorName: 'رمادي' } },
+  'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/v4-c77b395e-poster.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
+  'day-05': { video: 'media/day-05/v12-7f49e650.mp4', poster: 'media/day-05/v12-d78b93fa-poster.png', version: 12, durationSec: 62.967, renderedAt: '2026-12-24T14:12:47+02:00', outfit: { color: '#5B5F66', colorName: 'رمادي' } },
   'day-06': { video: 'media/day-06/v6-74379b71.mp4', poster: 'media/day-06/v6-74379b71-poster.png', version: 6, durationSec: 55.967, renderedAt: '2026-12-24T18:51:37+02:00', outfit: { color: '#7A3B2E', colorName: 'عنابي' } }
 };
 /* the repo copy is the only thing the page can actually play and draw, but it is
@@ -2544,6 +2575,20 @@ function sheetDoneAfter(id, r) {
   if (sent && at + 1000 < sent) return null;
   return done;
 }
+/* a request the renderer is holding has a reason, and the reason is what he
+   needs to read - not an implication that the worker is dead. the worker records
+   it on the request; any of these keys is taken, the first one that has text. */
+function holdReason(r) {
+  if (!r) return '';
+  const keys = ['refusalReason', 'refusal', 'holdReason', 'heldReason', 'reason', 'heldMessage'];
+  for (const k of keys) {
+    const v = r[k];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  const st = String(r.status || '').toLowerCase();
+  if ((st === 'held' || st === 'refused') && typeof r.message === 'string' && r.message.trim()) return r.message.trim();
+  return '';
+}
 function renderClock(r, id) {
   const est = renderEstimateSec(r);
   const sent = startMs(r);
@@ -2591,6 +2636,7 @@ function paintRender(n) {
   const isQueued = r.status === 'queued';
   const isRunning = r.status === 'running';
   const running = isQueued || isRunning;
+  const held = !running && !!(holdReason(r) && String(r.status || '').toLowerCase() !== 'done');
   const pct = Math.max(0, Math.min(100, Math.round(Number(r.progress) || 0)));
   const video = rDone.videoUrl ? playableUrl(id, 'video', rDone.videoUrl, rDone.version) : (d.videoUrl || repoMedia(n).video || '');
   const poster = rDone.posterUrl ? playableUrl(id, 'poster', rDone.posterUrl, rDone.version) : (meta.posterUrl || posterFor(d) || '');
@@ -2616,10 +2662,11 @@ function paintRender(n) {
         <div class="rbar${c.elapsed === null ? ' indet' : ''}"><span style="width:${barPct}%"></span></div>
         <div class="rrow"><strong id="rLeft" data-sent="${c.sent || ''}" data-est="${c.est}" data-id="${esc(id)}">${esc(renderLeftText(c))}</strong></div>
         <div class="rrow"><span class="muted small">${c.sent ? (en ? 'Sent ' : 'اتبعث ') + formatCairoClock(c.sent) : (en ? 'Waiting for the renderer' : 'مستني الريندرر')}</span>${isRunning && !c.over ? `<span class="rstage">${esc(stageName)}</span>` : ''}</div>
-        ${c.ignored ? `<div class="rrow"><span class="rerr" style="margin:0">${en ? 'The renderer has no row for this request, so nothing is running for it' : 'الريندرر ماخدش الطلب ده — مفيش حاجة بتتنفذ'}</span></div>
+        ${c.ignored ? `<div class="rrow"><span class="rerr" style="margin:0">${esc(holdReason(r) || (en ? 'The renderer has no row for this request yet' : 'الريندرر لسه مفيش عنده صف للطلب ده'))}</span></div>
           <div class="rrow"><span class="muted small">${c.sheetV ? (en ? 'The last version it recorded is ' : 'آخر نسخة سجلها ') + perfNum(c.sheetV) + (en ? ', this request is ' : '، وطلبك ') + perfNum(c.version) : (en ? 'No row for this version in the render sheet' : 'مفيش صف للنسخة دي في شيت الريندر')} — ${en ? 'press “Render again” to send it again.' : 'اضغط «جهّز تاني» لتبعته تاني.'}</span></div>` : ''}
       </div>`;
     })() : ''}
+    ${held ? `<p class="rerr">${en ? 'This request is held' : 'الطلب موقوف'}${holdReason(r) ? ' — ' + esc(holdReason(r)) : ''}</p>` : ''}
     ${r.status === 'failed' ? `<p class="rerr">${en ? 'The render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>
       <p class="muted small">${en ? 'Nothing is running. Fix what the line above asks for, then press “Render again”.' : 'مفيش حاجة شغالة. ظبط اللي مكتوب فوق، وبعدين اضغط «جهّز تاني».'}</p>` : ''}
     ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}" data-poster-day="${d.day}" onerror="posterFallback(this)"></div>` : ''}
