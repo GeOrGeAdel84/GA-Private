@@ -2632,6 +2632,9 @@ async function requestRender(n) {
      is sent as an empty value, which is a fact the renderer can read. */
   if (!o.logoId) logPush('noop', 'طلب رندر', 'من غير براند — الطلب بيتبعت كده');
   const outfit = { type: clothKey(fieldVal(d, 'shirtType', ch.shirtType)) || 'hoodie', color: o.color, colorName: o.colorName, logoId: o.logoId, logoSize: o.logoSize, logoInk: o.logoInk };
+  /* the six poses belong to the renderer, keyed on its side: the page sends the
+     set id and nothing else. filenames from channel/assets/poses are not these. */
+  const POSE_SET_ID = 'george-six-v1';
   const payload = {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
     requestedAt: serverTs(), startedAt: null, finishedAt: null, error: null,
@@ -2647,6 +2650,7 @@ async function requestRender(n) {
       ctaLine2: fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''),
       outfit,
       templateId: templateKeyOf(d),
+      poseSetId: POSE_SET_ID,
       /* his own first screen, when he uploaded one: the renderer draws the video
          on top of it instead of composing a poster of its own */
       posterUpload: /^data:image\//.test(d.posterData || '') ? d.posterData : ''
@@ -2657,7 +2661,8 @@ async function requestRender(n) {
     logoInk: o.logoInk,
     /* which of the five designs this block of five uses */
     templateId: templateKeyOf(d),
-    templateBlock: blockOf(n)
+    templateBlock: blockOf(n),
+    poseSetId: POSE_SET_ID
   };
   /* his uploaded first screen travels with the request. the renderer cannot read
      the day document, so the picture itself goes in the request: `posterUpload`
