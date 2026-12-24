@@ -1530,7 +1530,11 @@ function lockInfo(d) {
   const published = isPublished(d);
   const at = publishAt(d);
   const closesAt = at ? at - LOCK_MINUTES * 60000 : null;
-  if (published) return { locked: true, published: true, auto: autoPublished(d), reason: 'published', at, closesAt: null };
+  /* a published day stays open. he keeps setting things on it all evening and the
+     page has to execute them; the file that already went out does not change, and
+     the banner says so. a lock here was refusing his saves while the button said
+     «اتحفظ» — that is the one thing this page must never do. */
+  if (published) return { locked: false, published: true, auto: autoPublished(d), reason: 'published', at, closesAt: null };
   /* an unpublished day stays open however close its publish time is: he works on
      a day until it is right, and a clock must not take the controls away */
   return { locked: false, published: false, reason: null, at, closesAt };
@@ -1547,10 +1551,11 @@ function lockBanner(d, lk) {
   if (!state.live) return '';
   const en = LANG === 'en';
   if (lk.reason === 'published') {
-    const head = en ? 'Published — view only, editing is locked' : 'منشور — للعرض فقط، التعديل مقفول';
-    const sub = lk.auto
-      ? (en ? 'Counted as published once the scheduled time passed' : 'اتحسب منشور لما الميعاد عدّى')
-      : (en ? 'Everything is visible: text, look, poster, video and links' : 'كل حاجة ظاهرة: النص واللبس والبوستر والفيديو واللينكات');
+    const head = en ? 'Published — editing stays open' : 'منشور — والتعديل شغال';
+    const sub = (lk.auto
+      ? (en ? 'Counted as published once the scheduled time passed. ' : 'اتحسب منشور لما الميعاد عدّى. ')
+      : '') + (en ? 'Anything you change here saves right away; the file that already went out does not change.'
+                  : 'أي تعديل هنا بيتحفظ على طول، والملف اللي نزل على المنصات مش بيتغير.');
     return '<div class="lockbanner is-pub" style="flex-wrap:wrap;row-gap:4px"><span class="lockicon">' + LOCK_SVG + '</span><strong>' + head + '</strong><span class="lockwhen" style="flex:1 1 100%">' + esc(sub) + '</span></div>';
   }
   if (lk.reason === 'soon' && lk.at) {
