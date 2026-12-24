@@ -1825,7 +1825,7 @@ function watchRenders() {
 }
 const PLAYABLE_MEDIA = {
   'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
-  'day-05': { video: 'media/day-05/v7-61c346a7.mp4', poster: 'media/day-05/v7-61c346a7-poster.png', version: 7, durationSec: 62.977, renderedAt: '2026-12-24T10:30:20Z', outfit: { color: '#111111', colorName: 'أسود' } }
+  'day-05': { video: 'media/day-05/v8-69bc33d0.mp4', poster: 'media/day-05/v8-69bc33d0-poster.png', version: 8, durationSec: 62.967, renderedAt: '2026-12-24T12:30:20+02:00', outfit: { color: '#111111', colorName: 'أسود' } }
 };
 /* the repo copy is the only thing the page can actually play and draw, but it is
    only the right copy when it is the same version or newer than the render the
