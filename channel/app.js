@@ -264,6 +264,10 @@ function errLine(e) {
   const nm = e && e.error && (e.error.name || e.error.code) ? ' [' + [e.error.name, e.error.code].filter(Boolean).join('/') + ']' : '';
   const inj = lastInjected();
   let out = msg + nm + (where ? ' @ ' + where : '') + (st ? ' @ ' + st : '') + (inj ? ' @script=' + inj : '');
+  /* a blanked message is a cross-origin throw, and this page loads no cross-origin
+     script any more. the build stamp is what tells a stale tab apart from a real
+     fault: a tab left open across a publish keeps running the file it loaded. */
+  out += ' @ إصدار=' + APP_VERSION + (BUILD_LATEST && BUILD_LATEST !== APP_VERSION ? ' (الأحدث على السيرفر: ' + BUILD_LATEST + ')' : '');
   if (!where && !inj && crumbTrail()) out += ' @ بعد: ' + crumbTrail();
   return { out, key: (file ? file.split('/').pop() : '') + '|' + msg.slice(0, 60) };
 }
@@ -432,6 +436,40 @@ function showLogin() {
   $('#authGate').hidden = false; $('#appShell').hidden = true;
   $('#loginForm').hidden = false; $('#pwForm').hidden = true;
   $('#loginPass').value = ''; $('#pwForm').reset();
+}
+/* a tab left open keeps running the file it loaded, and every fix after that
+   looks broken to whoever is looking at it. the page asks the server which build
+   it serves and says so plainly when this tab is behind. */
+let BUILD_LATEST = '';
+let BUILD_ASKED = 0;
+function buildBar(show) {
+  let bar = document.getElementById('buildBar');
+  if (!show) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'buildBar';
+    bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;display:flex;gap:10px;align-items:center;justify-content:center;padding:9px 12px;background:#f5c542;color:#1a1205;font:700 13px/1.35 Cairo,system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.35)';
+    document.body.appendChild(bar);
+  }
+  bar.innerHTML = '<span>الصفحة دي على إصدار قديم (' + esc(APP_VERSION) + ') — فيه نسخة أحدث (' + esc(BUILD_LATEST) + ')</span>' +
+    '<button type="button" id="buildReload" style="border:0;border-radius:8px;padding:7px 14px;background:#1a1205;color:#f5c542;font:700 13px Cairo,sans-serif;cursor:pointer">حدّث الصفحة</button>';
+  const b = document.getElementById('buildReload');
+  if (b) b.onclick = () => location.reload();
+}
+async function checkBuild() {
+  if (Date.now() - BUILD_ASKED < 60000) return;
+  BUILD_ASKED = Date.now();
+  try {
+    const res = await fetch('index.html?t=' + Date.now(), { cache: 'no-store', credentials: 'omit' });
+    if (!res.ok) return;
+    const html = await res.text();
+    const m = html.match(/app\.js\?v=([\w.\-]+)/);
+    if (!m) return;
+    BUILD_LATEST = m[1];
+    const stale = BUILD_LATEST && BUILD_LATEST !== APP_VERSION;
+    buildBar(stale);
+    if (stale) logPush('noop', 'إصدار الصفحة', 'الصفحة شغالة على ' + APP_VERSION + ' والسيرفر بيقدم ' + BUILD_LATEST + ' — محتاجة تحديث');
+  } catch (e) { /* offline: nothing to compare */ }
 }
 function boot() {
   try {
@@ -3964,3 +4002,6 @@ $('#pwForm').addEventListener('submit', async e => {
 
 applyLang();
 boot();
+setTimeout(checkBuild, 4000);
+setInterval(checkBuild, 180000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { BUILD_ASKED = 0; checkBuild(); } });
