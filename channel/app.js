@@ -1934,7 +1934,7 @@ function watchRenders() {
 const PLAYABLE_MEDIA = {
   'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
   'day-05': { video: 'media/day-05/v12-7f49e650.mp4', poster: 'media/day-05/v12-7f49e650-poster.png', version: 12, durationSec: 62.967, renderedAt: '2026-12-24T14:12:47+02:00', outfit: { color: '#5B5F66', colorName: 'رمادي' } },
-  'day-06': { video: 'media/day-06/v2-8c78665e.mp4', poster: 'media/day-06/v2-8c78665e-poster.png', version: 2, durationSec: 55.967, renderedAt: '2026-12-24T18:36:58+02:00', outfit: { color: '#F08A7A', colorName: 'سالمون' } }
+  'day-06': { video: 'media/day-06/v6-74379b71.mp4', poster: 'media/day-06/v6-74379b71-poster.png', version: 6, durationSec: 55.967, renderedAt: '2026-12-24T18:51:37+02:00', outfit: { color: '#7A3B2E', colorName: 'عنابي' } }
 };
 /* the repo copy is the only thing the page can actually play and draw, but it is
    only the right copy when it is the same version or newer than the render the
@@ -2050,7 +2050,11 @@ async function syncRenderDoc(id, row) {
   if (RENDER_SYNCED.get(id) === sig) return;
   const cur = state.renders[id] || {};
   const cv = Number(cur.version) || 0;
-  if (cv > v) return;                                    /* the document is already ahead */
+  /* the document is ahead on the version number, but a finished row that came
+     after the request settles it: writing that row is what clears a document
+     stuck on "queued" for a request the renderer never took. */
+  const settles = (cur.status === 'queued' || cur.status === 'running') && status === 'done' ? sheetDoneAfter(id, cur) : null;
+  if (cv > v && !(settles && Number(settles.version) === v)) return;
   /* a failure in the sheet is only news for the version the document is on. an
      old failed row must never be written back over a newer state: that is how the
      request the page had just sent, and the script text with it, was erased. */
@@ -2127,7 +2131,11 @@ function mergeRenderRow(row) {
       state.rendersDone[id] = done;
     }
   }
-  if (cv > v) return;
+  /* the document can be ahead on the version number and still be behind on the
+     facts: a queued request the renderer never took, while its own row finished
+     afterwards. that finished row is the truth for this day. */
+  const late = (cur.status === 'queued' || cur.status === 'running') ? sheetDoneAfter(id, cur) : null;
+  if (cv > v && !(String(row.status) === 'done' && late && Number(late.version) === v)) return;
   if (cv === v && cur.status === 'done' && row.status !== 'done') return;
   const next = Object.assign({}, cur, row, { dayId: id, version: v, progress: Number(row.progress) || 0, day: Number(id.replace(/\D+/g, '')) || 0 });
   renderSeen(id, next);
@@ -2523,6 +2531,19 @@ function renderEstimateSec(r) {
 /* what is left, from the render document's own timestamps. it never counts below
    zero and it never restarts: past the estimate it reports how long it has
    actually been, and whether the pipeline ever produced a row for this version. */
+/* a finished row that arrived after the request was sent settles that request.
+   the renderer numbered its own row lower than the queued request and never wrote
+   the higher version at all, so the document sat on "queued" while a real video
+   existed and the page kept saying the request was never taken. */
+function sheetDoneAfter(id, r) {
+  const done = state.rendersDone[id];
+  if (!done || !done.version) return null;
+  const at = done.renderedAt && done.renderedAt.toMillis ? done.renderedAt.toMillis() : (Date.parse(String(done.renderedAt || '')) || null);
+  if (!at) return null;
+  const sent = startMs(r);
+  if (sent && at + 1000 < sent) return null;
+  return done;
+}
 function renderClock(r, id) {
   const est = renderEstimateSec(r);
   const sent = startMs(r);
@@ -2532,7 +2553,7 @@ function renderClock(r, id) {
   const elapsed = Math.max(0, Math.round((Date.now() - sent) / 1000));
   const left = Math.max(0, est - elapsed);
   const over = elapsed >= est;
-  const ignored = over && SHEET_OK && version > 0 && sheetV < version;
+  const ignored = over && SHEET_OK && version > 0 && sheetV < version && !sheetDoneAfter(id, r);
   return { est, sent, elapsed, left, over, ignored, version, sheetV };
 }
 function renderLeftText(c) {
@@ -2558,7 +2579,11 @@ function paintRender(n) {
   if (!box) return;
   const d = state.days.find(x => x.day === n) || {};
   const id = dayDocId(n);
-  const r = currentRender(n) || {};
+  const stored = currentRender(n) || {};
+  const settled = (stored.status === 'queued' || stored.status === 'running') ? sheetDoneAfter(id, stored) : null;
+  const r = settled ? Object.assign({}, stored, { status: 'done', progress: 100, version: settled.version,
+    videoUrl: settled.videoUrl || '', posterUrl: settled.posterUrl || '', durationSec: settled.durationSec || null,
+    renderedAt: settled.renderedAt || null, error: null }) : stored;
   const rDone = (r.status === 'done') ? r : (mediaRender(n) || {});
   const en = LANG === 'en';
   const baseMeta = PLAYABLE_MEDIA[id] || {};
