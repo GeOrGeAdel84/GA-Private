@@ -492,3 +492,17 @@ body.light .dv-toggle{background:#fff;border-color:rgba(15,23,42,.14);color:#475
 body.light .dv-toggle.on{color:#8a6d1f;border-color:rgba(184,134,11,.5)}
 body.light .day-video{background:#fff;border-color:rgba(15,23,42,.1)}
 body.light .dv-toggle:hover{border-color:rgba(184,134,11,.5)}
+
+/* ---------- الحالة المختارة لازم تبان في الوضعين ---------- */
+/* قاعدة الوضع الأبيض للشيبس كانت بتغلب حالة الاختيار، فالشيبس المختار كان
+   بيبان زي أي شيبس عادي. كل صف بيعلّم اختياره بنفس الطريقة في الوضعين. */
+body.light .seg-btn.on{background:linear-gradient(135deg,#f5c542,#d4a326);border-color:#c99a1c;color:#231a00;box-shadow:0 0 0 2px rgba(184,134,11,.22)}
+body.light .chip-btn.on{background:linear-gradient(135deg,#f5c542,#d4a326);border-color:#c99a1c;color:#231a00}
+body.light .chip-btn.all.on{background:linear-gradient(135deg,#10b981,#0ea5a0);border-color:#0b8f74;color:#04120c}
+body.light .pfilter.active{background:rgba(15,23,42,.06);border-color:currentColor}
+body.light .legend .filter-chip.on{box-shadow:0 0 0 2px rgba(184,134,11,.5);filter:none}
+body.light .pose-thumb.on{border-color:#c99a1c;box-shadow:0 0 0 2px rgba(184,134,11,.25)}
+body.light .sw.on{border-color:#c99a1c;box-shadow:0 0 0 2px rgba(184,134,11,.35)}
+body.light .tab.active{color:#3a2c00}
+.seg-btn.on{font-weight:900}
+.chip-btn.on{font-weight:900}
