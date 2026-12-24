@@ -2166,7 +2166,14 @@ async function requestRender(n) {
   }
   const id = dayDocId(n);
   const cur = state.renders[id] || {};
-  const version = Number(cur.version || 0) + 1;
+  /* the version comes from the document on the server, not from whatever this
+     tab last saw: two presses must never write the same version twice */
+  let serverVersion = 0;
+  try {
+    const snap = await state.db.collection('renders').doc(id).get();
+    if (snap && snap.exists) serverVersion = Number((snap.data() || {}).version) || 0;
+  } catch (e) { /* offline: fall back to what is in memory */ }
+  const version = Math.max(Number(cur.version) || 0, serverVersion) + 1;
   const ch = d.choices || {};
   const o = outfitNow(n, true);
   /* the renderer only draws the hoodie, so the row says hoodie whatever garment
@@ -2291,23 +2298,38 @@ function outfitLine(d, r, id, en) {
    those. the one real measurement so far is day-4 v4 at 696 s, which is the
    starting value until more arrive. */
 const RENDER_TIME_KEY = 'ga.render.times';
-const RENDER_TIME_DEFAULT = 696;
+/* measured on the renderer's completed runs: audio 0.6 s, poster 10 s, poses 40 s,
+   frames and encode 48 s, mux 1.3 s, plus spec, upload and closing the row — about
+   110 s from pickup to done, plus a poll wait of up to 60 s, typically 30 s. so a
+   normal run is about 2:20 and anything under that is not an overrun. */
+const RENDER_TIME_DEFAULT = 140;
+const RENDER_TIME_MIN = 90;
+const RENDER_TIME_MAX = 300;
 function renderTimes() {
   try {
     const a = JSON.parse(localStorage.getItem(RENDER_TIME_KEY) || '[]');
-    return Array.isArray(a) ? a.map(Number).filter(n => Number.isFinite(n) && n > 60) : [];
+    return Array.isArray(a) ? a.map(Number).filter(n => Number.isFinite(n) && n >= RENDER_TIME_MIN && n <= RENDER_TIME_MAX) : [];
   } catch (e) { return []; }
 }
 function recordRenderTime(sec) {
   const n = Math.round(Number(sec));
-  if (!Number.isFinite(n) || n < 60) return;
+  /* a run that waited an hour in the queue is not a measurement of how long a
+     render takes, so it is not allowed to move the estimate */
+  if (!Number.isFinite(n) || n < RENDER_TIME_MIN || n > RENDER_TIME_MAX) return;
   const base = renderTimes();
   /* the first measurement keeps the day-4 one as a prior, so one new render
      nudges the estimate instead of replacing it */
   const a = (base.length ? base : [RENDER_TIME_DEFAULT]).concat([n]).sort((x, y) => x - y).slice(-10);
   try { localStorage.setItem(RENDER_TIME_KEY, JSON.stringify(a)); } catch (e) {}
 }
-function renderEstimateSec() {
+function renderEstimateSec(r) {
+  /* the renderer records its own stage timings on a run; when the document holds
+     them, the estimate comes from those instead of any older sample */
+  const st = (r && (r.stages || r.timings)) || null;
+  if (st && typeof st === 'object') {
+    const total = Number(st.totalSec || st.total || st.endToEndSec || 0);
+    if (Number.isFinite(total) && total >= RENDER_TIME_MIN && total <= RENDER_TIME_MAX) return Math.round(total);
+  }
   const a = renderTimes().sort((x, y) => x - y);
   if (!a.length) return RENDER_TIME_DEFAULT;
   const mid = Math.floor(a.length / 2);
@@ -2317,7 +2339,7 @@ function renderEstimateSec() {
    zero and it never restarts: past the estimate it reports how long it has
    actually been, and whether the pipeline ever produced a row for this version. */
 function renderClock(r, id) {
-  const est = renderEstimateSec();
+  const est = renderEstimateSec(r);
   const sent = startMs(r);
   const version = Number(r && r.version) || 0;
   const sheetV = Number(SHEET_MAX[id]) || 0;
@@ -2784,6 +2806,16 @@ async function syncOutfitDoc(n, day, loud) {
     logPush(loud ? 'fail' : 'noop', 'اللبس في السجل', id + ' — مفيش براند مختار، الريندرر ما اتحدّثش');
     if (loud) toast(en ? 'Saved here. No brand is picked, so the renderer was not updated — pick a brand and save again.' : 'اتحفظ هنا. مفيش براند مختار، فالريندرر ما اتحدّثش — اختار براند واضغط حفظ تاني.', 7000);
     return false;
+  }
+  /* a queued or running request belongs to one press: the outfit it carries is
+     what the renderer is working from. a later save must not rewrite it under the
+     same version — that is how one request came to say new-balance and then puma.
+     the change waits for the next press, which gets its own version. */
+  const cur = state.renders[id] || {};
+  if (cur.status === 'queued' || cur.status === 'running') {
+    logPush('noop', 'اللبس في السجل', id + ' — الطلب ' + (cur.version ? 'نسخة ' + cur.version : 'الحالي') + ' شغال، التعديل هيروح مع الطلب الجاي');
+    if (loud) toast(en ? 'Saved here. The request in flight keeps the outfit it was sent with — your change goes with the next render.' : 'اتحفظ هنا. الطلب اللي شغال بيفضل بلبسه اللي اتبعت بيه — تعديلك هيروح مع الريندر الجاي.', 8000);
+    return true;
   }
   const payload = {
     dayId: id,
