@@ -124,17 +124,15 @@ const STATUS3 = {
   approved:  { label: 'تمت الموافقة',    cls: 'st-app'  },
   pending:   { label: 'لم يتم التأكيد',  cls: 'st-pend' }
 };
-/* one garment: the hoodie. Colour and logo are the only per-day settings.
-   Older stored values (shirt / tshirt / classic / suit) still resolve, to hoodie. */
 const CLOTHES = [
-  { key: 'hoodie', ar: 'هودي', en: 'Hoodie' }
+  { key: 'shirt', ar: 'قميص', en: 'Shirt' },
+  { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt' },
+  { key: 'hoodie', ar: 'هودي', en: 'Hoodie' },
+  { key: 'suit', ar: 'بدلة', en: 'Suit' }
 ];
 /* a garment is usable the moment its own neutral layer exists for every pose,
    so publishing the art is all it takes - no code change, no silent fallback */
 function clothReady(key) {
-  /* the hoodie is the only garment and the renderer always builds it, so it is
-     never gated on art that the picker no longer offers an alternative to */
-  if (key === 'hoodie') return true;
   if (key === 'shirt') return true;
   const poses = (state.poses && state.poses.poses) || [];
   if (!poses.length) return false;
@@ -152,11 +150,6 @@ const CLOTH_ALIASES = {
   'hoodie': 'hoodie', 'هودي': 'hoodie'
 };
 function clothKey(v) {
-  const k = clothKeyRaw(v);
-  if (!k) return '';
-  return 'hoodie';            /* everything resolves to the only garment there is */
-}
-function clothKeyRaw(v) {
   const raw = String(v || '').trim();
   if (!raw) return '';
   const direct = CLOTH_ALIASES[raw.toLowerCase()] || CLOTH_ALIASES[raw];
@@ -1267,13 +1260,10 @@ async function loadLogos() {
       const b = byId[e.id] || (byId[e.id] = { id: e.id, name: e.name || e.id, nameAr: e.nameAr || e.name || e.id, files: {} });
       b.files[e.variant || 'default'] = e.file;
     });
-    const NB = { name: 'New Balance (NB mark)', nameAr: 'نيو بالانس (علامة NB)' };
-    /* one logo only: the small NB mark. Every other brand is out of the picker so
-       it cannot be chosen, and any old id drawn on the preview maps to NB. */
     state.logos = Object.values(byId).map(b => ({
-      id: b.id, name: b.id === 'new-balance' ? NB.name : b.name, nameAr: b.id === 'new-balance' ? NB.nameAr : b.nameAr, files: b.files,
+      id: b.id, name: b.name, nameAr: b.nameAr, files: b.files,
       file: b.files.white || b.files.black || b.files.color || Object.values(b.files)[0] || ''
-    })).filter(l => l.file && l.id === 'new-balance');
+    })).filter(l => l.file);
     return state.logos.length > 0;
   } catch (e) { return false; }
 }
@@ -1541,7 +1531,7 @@ function previewOpts() {
     artMissing: artMissing,
     notReady: !!typeKey && !ready,
     color: val('shirtColor') || '',
-    logoId: normLogoId(val('logoId')),
+    logoId: val('logoId') || '',
     logoSize: val('logoSize') || 'small'
   };
 }
@@ -1582,7 +1572,15 @@ function drawPose(ctx, canvas, pose, o, m) {
     } else if (box && box.length >= 2) {
       lw = box[0]; lh = box[1];
       if (large) { lx = g.largeCx - lw / 2; ly = g.largeTop; }
-      else if (g.smallC) { lx = g.smallC.x - lw / 2; ly = g.smallC.y - lh / 2; }
+      else if (g.smallC) {
+        lx = g.smallC.x - lw / 2; ly = g.smallC.y - lh / 2;
+        /* the hoodie's drawstrings hang from the collar row: the print goes on the
+           fabric below them, at the line the render engine itself prints on */
+        if (o.garment === 'hoodie' && isFinite(Number(g.collarRow))) {
+          const belowStrings = Number(g.collarRow) + 85;
+          if (ly < belowStrings) ly = belowStrings;
+        }
+      }
     }
     const li = img(logoUrl(o.logoId, inkFor(o.color)));
     if (li && lx !== null && ly !== null) {
@@ -2055,7 +2053,7 @@ async function requestRender(n) {
   const readyType = (wantedType && clothReady(wantedType)) ? wantedType : 'shirt';
   const wearType = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) || 'shirt';
   const suitDay = wearType === 'suit';
-  const logoId = suitDay ? '' : normLogoId(fieldVal(d, 'logoId', ch.logoId || d.logoId));
+  const logoId = suitDay ? '' : (fieldVal(d, 'logoId', ch.logoId || d.logoId) || '');
   const logoSize = logoId ? (fieldVal(d, 'logoSize', ch.logoSize) || 'small') : '';
   const outfit = {
     type: readyType,
@@ -2248,7 +2246,7 @@ function renderDay(n) {
   const lk = lockInfo(d);
   const DIS = lk.locked || !state.live ? ' disabled' : '';
   const suitDay = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === 'suit';
-  const logoId = suitDay ? '' : normLogoId(fieldVal(d, 'logoId', ch.logoId || d.logoId));
+  const logoId = suitDay ? '' : (fieldVal(d, 'logoId', ch.logoId || d.logoId) || '');
   const logoSize = fieldVal(d, 'logoSize', ch.logoSize) || 'small';
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
       ${opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
@@ -2634,7 +2632,7 @@ async function saveDraft(n, onlyFields) {
           changes.publishTime = pp.hour + ':' + pp.minute;
         } else { changes.publishTime = ''; changes.scheduledAt = null; }
       }
-      if (choicesTouched) { choices.shirtType = 'hoodie'; changes.choices = choices; }   /* one garment only */
+      if (choicesTouched) changes.choices = choices;
       changes.history = [...history, ...(old.history || [])].slice(0, 80);
       tx.update(ref, changes);
       return { ...old, ...changes };
