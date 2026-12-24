@@ -1086,7 +1086,6 @@ function renderPlan() {
       <div class="poster"><canvas data-poster-canvas="${d.day}" width="360" height="640" style="width:100%;height:auto;display:block"></canvas>
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
-        ${hook && !posterFor(d) ? coloredWords(hookWords(d), 'poster-hook') : ''}
       </div>
       <div class="day-meta">
         <h4>${esc(d.title)}</h4>
@@ -1163,12 +1162,20 @@ function drawPoster(ctx, W, H, d) {
   else {
     /* no poster for this day: draw the day's number, never an empty card */
     ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
+    /* the number sits under the text zone, so the day's own words can be drawn
+       above it without covering it */
     ctx.fillStyle = '#3b4a63';
-    ctx.font = '900 ' + Math.round(W * 0.42) + 'px ' + POSTER_FONT;
+    ctx.font = '900 ' + Math.round(W * 0.34) + 'px ' + POSTER_FONT;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'ltr';
-    ctx.fillText(String(d.day || ''), W / 2, H / 2);
-    return;
+    ctx.fillText(String(d.day || ''), W / 2, H * 0.8);
+    /* no poster yet: the day's own words are the preview, so they are drawn */
   }
+  /* every stored poster is a finished frame: the renderer baked the day's hook
+     into it. drawing the live words on top of that doubles the text - day 1 was
+     showing a hook its video never had - so a day that has a poster file shows
+     that file as it is, nothing drawn over it. the text layer belongs to a day
+     with no poster at all. */
+  if (base) return;
   /* the image may not be decoded yet: paint again when it is, otherwise the card
      stays the empty background it was drawn on */
   if (base && !base.complete) {
@@ -3888,12 +3895,36 @@ $('#langBtn').onclick = () => {
   localStorage.setItem('ga-lang', LANG);
   applyLang(); renderAll();
 };
+/* a theme change only changes colours that live in CSS. rebuilding the panels
+   threw away every decoded poster and every video element, so the screen went
+   black until they were fetched and decoded again. now the canvases are painted
+   from the images already in memory and the charts are recoloured in place, so
+   nothing on screen is emptied. */
+function rethemeCharts() {
+  const light = document.body.classList.contains('light');
+  const tick = light ? '#475569' : '#aab9d2';
+  const grid = light ? 'rgba(15,23,42,.10)' : 'rgba(255,255,255,.085)';
+  document.querySelectorAll('canvas').forEach(el => {
+    const ch = el._chart;
+    if (!ch || !ch.options) return;
+    const o = ch.options;
+    if (o.scales) Object.keys(o.scales).forEach(k => {
+      const sc = o.scales[k] || {};
+      if (sc.ticks) sc.ticks.color = tick;
+      if (sc.grid) sc.grid.color = grid;
+    });
+    try {
+      if (o.plugins && o.plugins.legend && o.plugins.legend.labels) o.plugins.legend.labels.color = tick;
+      ch.update('none');
+    } catch (e) {}
+  });
+}
 $('#themeBtn').onclick = () => {
   const light = !document.body.classList.contains('light');
   document.body.classList.toggle('light', light);
   localStorage.setItem('ga-theme', light ? 'light' : 'dark');
-
-  renderAll();
+  try { paintAllPosters(); } catch (e) {}
+  try { rethemeCharts(); } catch (e) {}
 };
 $('#modalClose').onclick = () => $('#modal').hidden = true;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').hidden = true; });
