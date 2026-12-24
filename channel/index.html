@@ -90,6 +90,25 @@
    comes from another origin. answering the loader keeps the request off the page
    and off his log. */
 (function () {
+  /* belt and braces: even if something else decides to pull that file in, the
+     request is refused at the element that would carry it. a blocked script still
+     reports itself as loaded, so the caller's promise settles instead of hanging. */
+  var BAD = /^https?:\/\/apis\.google\.com\//i;
+  var fake = function (el) { el.__blockedSrc = String(el.__blockedSrc || ''); setTimeout(function () { try { if (typeof el.onload === 'function') el.onload({ type: 'load' }); } catch (e) {} }, 0); };
+  try {
+    var setAttr = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      try {
+        if (this && this.tagName === 'SCRIPT' && String(name).toLowerCase() === 'src' && BAD.test(String(value))) { this.__blockedSrc = String(value); fake(this); return; }
+      } catch (e) {}
+      return setAttr.call(this, name, value);
+    };
+  } catch (e) {}
+  try {
+    var d = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src');
+    if (d && d.set) Object.defineProperty(HTMLScriptElement.prototype, 'src', { configurable: true, enumerable: d.enumerable, get: d.get,
+      set: function (v) { if (BAD.test(String(v))) { this.__blockedSrc = String(v); fake(this); return; } d.set.call(this, v); } });
+  } catch (e) {}
   var noop = function () { return Promise.resolve({}); };
   var api = new Proxy({}, { get: function (t, k) { return k === 'then' ? undefined : noop; } });
   window.gapi = {
@@ -100,6 +119,6 @@
 </script>
 <script src="vendor/firebase-auth-compat.js?v=10.12.2"></script>
 <script src="vendor/firebase-firestore-compat.js?v=10.12.2"></script>
-<script src="app.js?v=perf-129"></script>
+<script src="app.js?v=perf-130"></script>
 </body>
 </html>

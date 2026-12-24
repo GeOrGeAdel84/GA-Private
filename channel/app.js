@@ -256,6 +256,9 @@ function lastInjected() {
    happened. A burst of the same error inside 3s collapses into one line with a
    count, so eight identical events cannot flood the log. */
 const ERR_BURST = new Map();
+/* one line per missing file for the whole session: the same 404 on every repaint
+   is what turned his log into a wall he could not read */
+const MISSING_LOGGED = new Set();
 function errLine(e) {
   const msg = (e && e.message) || 'script error';
   const file = e && e.filename ? String(e.filename) : '';
@@ -292,7 +295,12 @@ window.addEventListener('error', e => {
     /* a file that failed to load: name it, once per url */
     const src = String(t.src || t.href || '').slice(0, 180);
     const tag = String(t.tagName).toLowerCase();
-    if (src && (tag === 'img' || tag === 'script' || tag === 'link')) appLog('error', 'ملف مالنّش: ' + tag, src);
+    if (src && (tag === 'img' || tag === 'script' || tag === 'link')) {
+      /* a poster has posterFallback and one 'الغلاف' line of its own */
+      if (tag === 'img' && t.dataset && t.dataset.posterDay) return;
+      const k = tag + '|' + src;
+      if (!MISSING_LOGGED.has(k)) { MISSING_LOGGED.add(k); appLog('error', 'ملف مالنّش: ' + tag, src); }
+    }
     return;
   }
   logError(e);
@@ -1979,6 +1987,20 @@ const PLAYABLE_MEDIA = {
    is what made a finished video fall back to an earlier version. */
 const REPO_MEDIA = {};
 const REPO_MEDIA_ASKED = {};
+const REPO_MEDIA_ERR = {};
+/* a stored media path is only worth a request when the repo listing has the file.
+   a path from an older version 404s, and a 404 poster is a blank card. the listing
+   is the only thing that knows which files exist, so it is what answers here.
+   when the listing itself could not be read, the stored path is trusted rather
+   than leaving the page with no cover at all. */
+function repoHasPath(dayId, path) {
+  const want = String(path || '').replace(/^\.?\//, '');
+  if (!want) return false;
+  if (REPO_MEDIA_ERR[dayId]) return true;
+  const row = REPO_MEDIA[dayId];
+  if (!row) return false;
+  return Object.values(row.poster || {}).includes(want) || Object.values(row.video || {}).includes(want);
+}
 function repoMediaFile(dayId, version, kind) {
   const v = Number(version) || 0;
   if (!v) return '';
@@ -1993,7 +2015,7 @@ function repoMediaFile(dayId, version, kind) {
 async function loadRepoMedia(dayId) {
   try {
     const res = await fetch('https://api.github.com/repos/GeOrGeAdel84/GA-Private/contents/channel/media/' + encodeURIComponent(dayId), { cache: 'no-cache' });
-    if (!res.ok) { delete REPO_MEDIA_ASKED[dayId]; return; }
+    if (!res.ok) { REPO_MEDIA_ERR[dayId] = 1; delete REPO_MEDIA_ASKED[dayId]; return; }
     const list = await res.json();
     const out = { video: {}, poster: {} };
     (Array.isArray(list) ? list : []).forEach(f => {
@@ -2007,7 +2029,7 @@ async function loadRepoMedia(dayId) {
       if (/^(mp4|webm|mov)$/i.test(mm[3])) out.video[ver] = 'media/' + dayId + '/' + name;
       else out.poster[ver] = 'media/' + dayId + '/' + name;
     });
-    REPO_MEDIA[dayId] = out;
+    REPO_MEDIA[dayId] = out; delete REPO_MEDIA_ERR[dayId];
     /* the published file is the one the page can stream, so its path is written
        back into the render document once: from then on the document carries the
        path instead of the page having to work it out */
@@ -2026,7 +2048,7 @@ async function loadRepoMedia(dayId) {
     const m = (location.hash || '').match(/^#\/day\/(\d+)/);
     if (m && dayDocId(m[1]) === dayId) paintRender(Number(m[1]));
     renderPlan();
-  } catch (e) { delete REPO_MEDIA_ASKED[dayId]; }
+  } catch (e) { REPO_MEDIA_ERR[dayId] = 1; delete REPO_MEDIA_ASKED[dayId]; }
 }
 function playableUrl(dayId, kind, url, version) {
   const m = PLAYABLE_MEDIA[String(dayId)];
@@ -2043,6 +2065,9 @@ function playableUrl(dayId, kind, url, version) {
     if (best) return best;
     if (isHosted) return '';
   }
+  /* the last gate before a path reaches an <img> or a <video>: a relative media
+     path the repo listing does not have is not requested at all */
+  if (url && /^media\//i.test(url) && !repoHasPath(dayId, url)) return repoMediaBest(dayId, kind, 9999) || '';
   return url || '';
 }
 /* the newest published file for this day at or below the version asked for */
@@ -2625,6 +2650,27 @@ function renderLeftText(c) {
   const tens = Math.max(10, Math.round(s / 10) * 10);
   return en ? 'About ' + tens + ' seconds until the video is done' : 'فاضل ' + perfNum(tens) + ' ثانية والفيديو يخلص';
 }
+/* what the render sheet and the published files say about this day, in one line.
+   the day's own status field is his bookkeeping; this is the truth about the video,
+   and it is what stops a finished day from reading as pending. */
+function renderState(n) {
+  const id = dayDocId(n);
+  const en = LANG === 'en';
+  const cur = currentRender(n) || {};
+  const running = cur.status === 'queued' || cur.status === 'running';
+  const done = state.rendersDone[id] || null;
+  const v = Number(done && done.version) || 0;
+  const published = v ? !!repoMediaFile(id, v, 'video') : false;
+  const when = done && done.renderedAt && done.renderedAt.toMillis ? done.renderedAt.toMillis() : (done ? (Date.parse(String(done.renderedAt || '')) || 0) : 0);
+  let text;
+  if (v && published) text = (en ? 'Ready: version ' : 'جاهز: نسخة ') + perfNum(v) + (when ? ' · ' + formatCairoClock(when) : '');
+  else if (v) text = (en ? 'Version ' : 'نسخة ') + perfNum(v) + (en ? ' finished on the sheet — its files are not on the page yet' : ' خلصت على الشيت — ملفاتها لسه متنشرتش على الصفحة');
+  else if (running) text = (en ? 'Rendering version ' : 'بتتجهز نسخة ') + perfNum(Number(cur.version) || 0);
+  else text = en ? 'No finished version yet' : 'لسه مفيش نسخة جاهزة';
+  if (running && v) text += (en ? ' · a new version is rendering' : ' · وفيه نسخة جديدة بتتجهز');
+  return { text, v, published, running, tone: (v && published) ? 'ok' : (running ? 'wait' : 'none') };
+}
+function renderStateText(n) { const s = renderState(n); return 'آخر نسخة: ' + (s.v ? s.v : '—') + (s.published ? ' (ملفاتها على الصفحة)' : (s.v ? ' (ملفاتها لسه متنشرتش)' : '')) + (s.running ? ' · فيه طلب جديد شغال' : ''); }
 function paintRender(n) {
   const box = document.getElementById('renderPanel');
   if (!box) return;
@@ -2709,7 +2755,7 @@ function renderDay(n) {
   const box = $('#dayDetail'); box.hidden = false;
   if (!d) { box.innerHTML = '<div class="note">اليوم مش موجود</div>'; return; }
   setTimeout(() => { if (!freshDay) return; try { box.querySelectorAll('.logo-row,.swatches').forEach(el => { el.scrollLeft = 0; }); } catch (e) {} }, 0);
-  if (freshDay) logPush('info', 'فتح يوم ' + n, 'الحالة في الصفحة: ' + status3(d) + ' · status=' + (d.status || '—') + ' · لينك=' + (d.videoUrl ? 'أيوه' : 'لأ'));
+  if (freshDay) logPush('info', 'فتح يوم ' + n, 'اختياره: ' + status3(d) + ' · status=' + (d.status || '—') + ' · ' + renderStateText(n) + ' · لينك=' + (d.videoUrl ? 'أيوه' : 'لأ'));
   const st = STATUS3[status3(d)];
   const ch = d.choices || {};
   const hist = d.history || [];
@@ -2727,6 +2773,8 @@ function renderDay(n) {
   box.innerHTML = `
     <button class="btn btn-ghost" data-back="plan">${T('backPlan')}</button>
     ${lockBanner(d, lk)}
+    ${(() => { const rs = renderState(d.day); const c = rs.tone === 'ok' ? '#34d399' : rs.tone === 'wait' ? '#f5c542' : '#94a3b8';
+      return `<div class="rstate" style="display:flex;align-items:center;gap:8px;margin:8px 0 2px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:13px;font-weight:700;color:#e2e8f0"><span style="width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:${c}"></span><span>${esc(rs.text)}</span></div>`; })()}
     ${state.live && !lk.locked ? `<div class="draftbar ${draftCount(d.day) ? 'on' : ''}"><span>${draftCount(d.day) ? (LANG === 'en' ? perfNum(draftCount(d.day)) + ' unsaved changes' : perfNum(draftCount(d.day)) + ' تعديلات لم تُحفظ') : (LANG === 'en' ? 'No unsaved changes' : 'مفيش تغييرات غير محفوظة')}</span><span class="muted small">${LANG === 'en' ? 'Actions are at the bottom of the page' : 'الأزرار في آخر الصفحة'}</span></div>` : ''}
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
