@@ -2938,6 +2938,20 @@ function paintDraftBar(n) {
   const saveBtn = document.querySelector('[data-save-all]');
   if (saveBtn) saveBtn.disabled = !c;
 }
+/* the hook lives inside choices, with the word colours. staging it as a plain
+   field made the save compare it with a top level copy and read it back from
+   there, so the write went to choices while the check quoted the other value and
+   the log said the two disagreed. every field in this list is read and written
+   at choices[field]. */
+/* the page answers the auth bundle's gapi loader itself, so apis.google.com is
+   never fetched. it says so once in the log instead of leaving a silent change. */
+let GAPI_STUB_LOGGED = false;
+window.__gapiStubNote = function () {
+  if (GAPI_STUB_LOGGED) return;
+  GAPI_STUB_LOGGED = true;
+  try { logPush('ok', 'سكربت خارجي', 'apis.google.com ما اتحملش — الصفحة بتدخل باسم وكلمة سر، مش ببوب-أب'); } catch (e) {}
+};
+const HOOK_CHOICE_FIELDS = ['hook', 'ctaLine1', 'ctaLine2'];
 function stage(d, field, value, label, choice = false, light = false) {
   if (!d) { logPush('fail', 'تعديل:' + field, 'اليوم مش موجود'); return; }
   if (!state.live || lockInfo(d).locked) { logPush('fail', 'تعديل:' + field, state.live ? 'اليوم مقفول — التعديل ما اتنفذش' : 'الصفحة مش متصلة — التعديل ما اتنفذش'); toast(T('lockToast')); return; }
@@ -3101,9 +3115,13 @@ async function saveDraft(n, onlyFields) {
       if (!old || lockInfo(old).locked) throw new Error('locked');
       const changes = {}; let choices = { ...(old.choices || {}) }; let choicesTouched = false; const history = [];
       for (const [field, e] of Object.entries(draft)) {
-        const before = e.choice ? (old.choices || {})[field] : old[field];
+        const before = (e.choice || HOOK_CHOICE_FIELDS.indexOf(field) >= 0) ? (old.choices || {})[field] : old[field];
         history.push({ field: e.label, from: String(before ?? '').slice(0, 400), to: String(e.value ?? '').slice(0, 400), at: new Date().toISOString() });
         if (field === 'hook') {
+          /* the same text in both places: a day document that still carries the
+             old top level hook is the value that was quoted back as "the record
+             disagrees" while the page showed the new text */
+          changes.hook = e.value;
           /* keep the colour of every word that survives the edit */
           const keep = {};
           ((old.choices || {}).hookWords || []).forEach(w => { const k = String((w && w.text) || '').replace(POSTER_CLEAN, ''); if (k && w && w.color) keep[k] = w.color; });
@@ -3149,7 +3167,7 @@ async function saveDraft(n, onlyFields) {
         const bad = [];
         Object.keys(draft).forEach(k => {
           const want = draft[k].value;
-          const got = draft[k].choice ? ((stored.choices || {})[k]) : stored[k];
+          const got = (draft[k].choice || HOOK_CHOICE_FIELDS.indexOf(k) >= 0) ? ((stored.choices || {})[k]) : stored[k];
           if (norm(got) !== norm(want)) bad.push(k + ': السجل فيه «' + norm(got).slice(0, 40) + '» والمفروض «' + norm(want).slice(0, 40) + '»');
         });
         if (bad.length) logPush('error', 'حفظ', 'اتكتب في الصفحة بس السجل مختلف — ' + bad.join(' · '), { dayId: 'day-' + String(n).padStart(2, '0') });
@@ -3856,7 +3874,7 @@ document.addEventListener('input', e => {
       if (fld === 'steps') val = String(val).split('\n').map(x => x.trim()).filter(Boolean);
       const key = 'd' + dn;
       const draft = state.drafts[key] || (state.drafts[key] = {});
-      draft[fld] = { value: val, label: ds.label || fld, choice: (fld === 'ctaLine1' || fld === 'ctaLine2') };
+      draft[fld] = { value: val, label: ds.label || fld, choice: HOOK_CHOICE_FIELDS.indexOf(fld) >= 0 };
       paintDraftBar(dn);
     }
     return;
@@ -3899,7 +3917,7 @@ document.addEventListener('change', e => {
   let v = e.target.value;
   const fld = e.target.dataset.field;
   if (fld === 'steps') v = v.split('\n').map(x => x.trim()).filter(Boolean);
-  const isChoice = fld === 'ctaLine1' || fld === 'ctaLine2';
+  const isChoice = HOOK_CHOICE_FIELDS.indexOf(fld) >= 0;
   stage(d, fld, v, e.target.dataset.label, isChoice, true);
   /* the edit saves itself. a block whose Save button never receives a press is a
      block that loses his work, so there is nothing left for him to press. */

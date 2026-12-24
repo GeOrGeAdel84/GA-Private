@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=perf-125">
+<link rel="stylesheet" href="styles.css?v=perf-126">
 </head>
 <body>
 <div id="authGate" class="authgate">
@@ -82,8 +82,24 @@
 <script src="vendor/chart.umd.min.js?v=4.4.1"></script>
 <script src="firebase-config.js?v=perf-3"></script>
 <script src="vendor/firebase-app-compat.js?v=10.12.2"></script>
+<script>
+/* the firebase auth bundle pulls apis.google.com/js/api.js to get gapi.iframes,
+   and it uses that only to follow a popup or a redirect sign-in. this page signs
+   in with a username and a password and never uses either, so the script has no
+   job here and every error it throws arrives blanked as "Script error" because it
+   comes from another origin. answering the loader keeps the request off the page
+   and off his log. */
+(function () {
+  var noop = function () { return Promise.resolve({}); };
+  var api = new Proxy({}, { get: function (t, k) { return k === 'then' ? undefined : noop; } });
+  window.gapi = {
+    iframes: { Iframe: function () {}, getContext: function () { if (window.__gapiStubNote) window.__gapiStubNote(); return api; } },
+    load: function (name, opts) { if (window.__gapiStubNote) window.__gapiStubNote(); if (opts && opts.callback) opts.callback(); }
+  };
+})();
+</script>
 <script src="vendor/firebase-auth-compat.js?v=10.12.2"></script>
 <script src="vendor/firebase-firestore-compat.js?v=10.12.2"></script>
-<script src="app.js?v=perf-125"></script>
+<script src="app.js?v=perf-126"></script>
 </body>
 </html>
