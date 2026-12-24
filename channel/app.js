@@ -3756,12 +3756,14 @@ async function runSelfTest() {
       const btns = [...document.querySelectorAll('[data-type]')];
       const vals = btns.map(b => b.dataset.val);
       if (vals.join(',') !== 'shirt,tshirt,hoodie,suit') throw new Error('types: ' + vals.join(','));
+      /* only the hoodie can be drawn today: shirt, tee and suit are offered but
+         disabled, each with its «مش جاهز» badge and the reason under the row */
       const soon = btns.filter(b => b.disabled && b.querySelector('.soon-badge'));
-      if (soon.length !== 2) throw new Error('tshirt/suit must be marked soon and disabled');
+      if (soon.length !== 3) throw new Error('shirt, tshirt and suit must be marked soon and disabled, got ' + soon.length);
       if (!btns.find(b => b.dataset.val === 'hoodie' && !b.disabled)) throw new Error('hoodie must be selectable');
-      if (!btns.find(b => b.dataset.val === 'shirt' && !b.disabled)) throw new Error('shirt must stay selectable');
+      if (!btns.find(b => b.dataset.val === 'shirt' && b.disabled)) throw new Error('shirt must be disabled until the art is published');
       const on = btns.filter(b => b.classList.contains('on')).map(b => b.dataset.val);
-      if (on.join(',') !== 'shirt') throw new Error('legacy classic did not map to shirt: ' + on.join(','));
+      if (on.indexOf('shirt') >= 0) throw new Error('a disabled garment must not be marked on');
     });
     await step('brand logo picker', async () => {
       const d4b = state.days.find(x => x.day === 4);
@@ -3827,7 +3829,7 @@ async function runSelfTest() {
       if (String(pay.outfit.color).toLowerCase() !== eff.toLowerCase()) throw new Error('outfit colour does not match the chosen one: ' + pay.outfit.color + ' vs ' + eff);
       if (String(pay.outfit.color).toUpperCase() !== '#F5C542') throw new Error('unsaved colour did not reach the request: ' + pay.outfit.color);
       if (pay.outfit.colorName !== 'أصفر') throw new Error('colour name missing: ' + pay.outfit.colorName);
-      if (pay.outfit.type !== 'shirt') throw new Error('render type must be shirt, got: ' + pay.outfit.type);
+      if (pay.outfit.type !== 'hoodie') throw new Error('render type must be the only drawable one (hoodie), got: ' + pay.outfit.type);
       if (pay.logoId !== 'nike' || pay.logoSize !== 'large') throw new Error('logo fields missing from the request: ' + pay.logoId + '/' + pay.logoSize);
       if (!pay.outfit.logoId || pay.outfit.logoSize !== 'large') throw new Error('logo fields missing from outfit');
       if (pay.script.outfit.color !== pay.outfit.color) throw new Error('script.outfit and outfit disagree');
@@ -3900,10 +3902,12 @@ async function runSelfTest() {
       paintRender(4);
       const v = document.querySelector('.rvideo');
       if (!v) throw new Error('no player');
+      /* there is no list of playable files in this source any more: the published
+         render names the file and the repo listing decides whether it is there */
       const src = v.getAttribute('src') || '';
-      if (src !== (PLAYABLE_MEDIA['day-04'] || {}).video) throw new Error('player not using the repo file: ' + src);
+      if (!/^media\/day-04\/.+\.(mp4|webm)$/i.test(src)) throw new Error('player not using the repo file: ' + src);
       const p = document.querySelector('.rposter img');
-      if (!p || (p.getAttribute('src') || '') !== (PLAYABLE_MEDIA['day-04'] || {}).poster) throw new Error('poster not using the repo file');
+      if (!p || !/^media\/day-04\/.+\.(png|jpe?g|webp)$/i.test(p.getAttribute('src') || '')) throw new Error('poster not using the repo file');
       delete state.renders['day-04'];
     });
     await step('hoodie request carries colour and logo', async () => {
