@@ -2515,9 +2515,10 @@ async function requestRender(n) {
   const version = Math.max(Number(cur.version) || 0, serverVersion) + 1;
   const ch = d.choices || {};
   const o = outfitNow(n, true);
-  /* the renderer only draws the hoodie, so the row says hoodie whatever garment
-     the day was saved with. The brand is not optional any more: without one the
-     pickup refuses the row, so the page refuses to send it and says why. */
+  /* the garment he picked is what gets sent. this used to be hardcoded to 'hoodie'
+     on the reasoning that the renderer only draws a hoodie - so every day he set a
+     shirt on came back a hoodie and nothing said why. if the renderer cannot draw
+     what he chose, it must refuse and say so, not quietly draw something else. */
   if (!o.color) {
     toast(en ? 'No colour is picked for this day. Pick a colour and save first.' : 'مفيش لون مختار لليوم ده. اختار لون واحفظ الأول.', 7000);
     logPush('fail', 'طلب رندر', 'مفيش لون — الطلب ما اتبعتش');
@@ -2526,7 +2527,7 @@ async function requestRender(n) {
   /* a brand is his choice, not a requirement: no brand is a valid outfit and it
      is sent as an empty value, which is a fact the renderer can read. */
   if (!o.logoId) logPush('noop', 'طلب رندر', 'من غير براند — الطلب بيتبعت كده');
-  const outfit = { type: 'hoodie', color: o.color, colorName: o.colorName, logoId: o.logoId, logoSize: o.logoSize, logoInk: o.logoInk };
+  const outfit = { type: clothKey(fieldVal(d, 'shirtType', ch.shirtType)) || 'hoodie', color: o.color, colorName: o.colorName, logoId: o.logoId, logoSize: o.logoSize, logoInk: o.logoInk };
   const payload = {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
     requestedAt: serverTs(), startedAt: null, finishedAt: null, error: null,
@@ -4179,7 +4180,7 @@ document.addEventListener('click', async e => {
     if (draftCount(n)) { await saveDraft(n); }
     const type = t.dataset.gen ? 'generate' : 'publish';
     const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook, hookWords: hookWords(d), hookImages: hookImagesOf(d),
-      look: { shirtType: 'hoodie', shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false,
+      look: { shirtType: clothKey(fieldVal(d, 'shirtType', (d.choices || {}).shirtType)) || 'hoodie', shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false,
         logoId: normLogoId((d.choices || {}).logoId || d.logoId), logoSize: normLogoId((d.choices || {}).logoId || d.logoId) ? ((d.choices || {}).logoSize || 'small') : '' },
       script: { narration: d.narration, steps: d.steps, cta: d.cta,
         ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '' },
