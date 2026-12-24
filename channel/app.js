@@ -1701,7 +1701,15 @@ function img(url) {
      is what makes a browser load the fresh copy instead of its cached one */
   if ((url.indexOf(POSE_DIR) === 0 || url.indexOf(LOGO_DIR) === 0) && url.indexOf('?v=') < 0) url += '?v=' + APP_VERSION;
   const hit = state.imgCache[url];
-  if (hit) return hit.done ? hit.el : null;
+  if (hit) {
+    /* some browsers finish decoding the bytes and never fire load on an element
+       made off-screen: naturalWidth is the fact, the event is not. a record that
+       kept saying "not done" while the pixels were already there left the poster
+       canvas blank for the whole session - the file loaded, the page just refused
+       to draw it. */
+    if (!hit.done && hit.el && hit.el.naturalWidth > 0) hit.done = true;
+    return hit.done ? hit.el : null;
+  }
   const el = new Image();
   el.decoding = 'async';
   const rec = { el, done: false };
@@ -1713,7 +1721,19 @@ function img(url) {
      frame - and an image that fails repaints too, so a card shows its placeholder
      instead of staying blank. */
   el.onload = () => { rec.done = true; paintPreview(); if (paintPoster.last) paintPoster(paintPoster.last); repaintPostersSoon(); };
-  el.onerror = () => { rec.failed = true; repaintPostersSoon(); };
+  el.onerror = () => {
+    rec.failed = true; repaintPostersSoon();
+    /* a file that 404s for a second while a deploy is landing must not stay
+       missing for the rest of the session: drop the record once and ask again */
+    if (!rec.retried) {
+      rec.retried = true;
+      setTimeout(() => {
+        delete state.imgCache[url];
+        repaintPostersSoon();
+        if (paintPoster.last) paintPoster(paintPoster.last);
+      }, 2500);
+    }
+  };
   el.src = url;
   return null;
 }
