@@ -386,6 +386,20 @@ function isPublished(d) { return !!d && (d.status === 'published' || publishEvid
 function status3(d) { if (isPublished(d)) return 'published'; if (['approved', 'scheduled', 'ready'].includes(d.status)) return 'approved'; return 'pending'; }
 function hookText(d) { return (d && d.choices || {}).hook || (d && d.hook) || ''; }
 function splitWords(text) { return String(text || '').split(/\s+/).filter(Boolean).map(t => ({ text: t })); }
+/* the words of the hook he is looking at now, not the words of the last save.
+   a chip list built from the stored array stops matching the field the moment he
+   edits the hook, and then a colour lands on a word he never chose. */
+function liveHookWords(d) {
+  const ch = (d && d.choices) || {};
+  const live = String(fieldVal(d, 'hook', ch.hook || (d && d.hook) || '')).trim();
+  const base = fieldVal(d, 'hookWords', hookWords(d)) || [];
+  const byWord = {};
+  (Array.isArray(base) ? base : []).forEach(w => {
+    const k = String((w && w.text) || '').replace(POSTER_CLEAN, '');
+    if (k && w && w.color) byWord[k] = w.color;
+  });
+  return splitWords(live).map(t => ({ text: t.text, color: byWord[String(t.text).replace(POSTER_CLEAN, '')] || '' }));
+}
 function hookWords(d) {
   const arr = (d && d.choices || {}).hookWords;
   if (Array.isArray(arr) && arr.length) return arr.filter(w => w && typeof w.text === 'string' && w.text.trim()).map(w => ({ text: w.text, color: (typeof w.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(w.color)) ? w.color : '' }));
@@ -1127,8 +1141,8 @@ function shownOf(sec, n) { return (state.shown && state.shown[sec + '@' + n]) ||
 function posterWordList(d) {
   const shown = shownOf('first', d.day);
   const title = String((shown ? shown.title : d.title) || '').trim();
-  const hook = String((shown ? shown.hook : ((d.choices || {}).hook || d.hook || '')) || '').trim();
-  const list = (shown ? shown.hookWords : ((d.choices || {}).hookWords || hookWords(d))) || [];
+  const hook = String((shown ? shown.hook : fieldVal(d, 'hook', (d.choices || {}).hook || d.hook || '')) || '').trim();
+  const list = (shown ? shown.hookWords : liveHookWords(d)) || [];
   const map = {};
   (Array.isArray(list) ? list : []).forEach(w => {
     const k = String((w && w.text) || '').replace(POSTER_CLEAN, '');
@@ -2558,7 +2572,7 @@ function paintRender(n) {
 
 /* ---------- صفحة اليوم ---------- */
 function hookEditor(d, lk, DIS) {
-  const words = fieldVal(d, 'hookWords', hookWords(d));
+  const words = liveHookWords(d);
   const en = LANG === 'en';
   const pick = state.hookPick && state.hookPick.day === d.day ? state.hookPick.i : -1;
   const locked = lk.locked || !state.live;
@@ -3026,7 +3040,13 @@ async function saveDraft(n, onlyFields) {
       for (const [field, e] of Object.entries(draft)) {
         const before = e.choice ? (old.choices || {})[field] : old[field];
         history.push({ field: e.label, from: String(before ?? '').slice(0, 400), to: String(e.value ?? '').slice(0, 400), at: new Date().toISOString() });
-        if (field === 'hook') { choices = { ...choices, hook: e.value, hookWords: splitWords(e.value) }; choicesTouched = true; }
+        if (field === 'hook') {
+          /* keep the colour of every word that survives the edit */
+          const keep = {};
+          ((old.choices || {}).hookWords || []).forEach(w => { const k = String((w && w.text) || '').replace(POSTER_CLEAN, ''); if (k && w && w.color) keep[k] = w.color; });
+          choices = { ...choices, hook: e.value, hookWords: splitWords(e.value).map(t => ({ text: t.text, color: keep[String(t.text).replace(POSTER_CLEAN, '')] || '' })) };
+          choicesTouched = true;
+        }
         else if (field === 'hookWords') { choices = { ...choices, hookWords: e.value }; choicesTouched = true; }
         else if (e.choice) { choices = { ...choices, [field]: e.value }; choicesTouched = true; }
         else changes[field] = e.value;
@@ -3535,7 +3555,7 @@ function setSchedule(n, dateStr, timeStr) {
 
 function setHookColor(n, i, color) {
   const d = state.days.find(x => x.day === n); if (!d) return;
-  const words = fieldVal(d, 'hookWords', hookWords(d));
+  const words = liveHookWords(d);
   if (!(i >= 0 && i < words.length)) return;
   const next = words.map((w, k) => k === i ? { text: w.text, color } : { text: w.text, ...(w.color ? { color: w.color } : {}) });
   stage(d, 'hookWords', next, LANG === 'en' ? 'Hook word colours' : 'ألوان كلمات الهوك', true);
