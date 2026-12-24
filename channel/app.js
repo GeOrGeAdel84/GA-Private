@@ -4272,7 +4272,16 @@ async function patchDay(d, field, value, label, choice = false) {
         if (value && (!ms || ms <= Date.now() + 3600000)) throw new Error('schedule');
         changes.scheduledAt = ms ? firebase.firestore.Timestamp.fromMillis(ms) : null;
       }
-      changes.history = [{field:label || field,from:String(before ?? ''),to:String(value ?? ''),at:new Date().toISOString()},...(old.history || [])].slice(0,80);
+      /* an uploaded poster is a picture, not a word: writing the whole image into
+         the history row doubles the size of the day document for nothing, and a
+         big enough upload would push it over the document limit. history keeps
+         what changed and how big it was. */
+      const shownVal = v => {
+        const t = String(v ?? '');
+        if (/^data:image\//.test(t)) return 'صورة مرفوعة · ' + Math.round(t.length / 1024) + ' KB';
+        return t.length > 400 ? t.slice(0, 400) + '…' : t;
+      };
+      changes.history = [{field:label || field,from:shownVal(before),to:shownVal(value),at:new Date().toISOString()},...(old.history || [])].slice(0,80);
       tx.update(ref,changes); return {...old,...changes};
     });
     if (!next || state.user !== user) return;
