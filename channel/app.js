@@ -1096,9 +1096,9 @@ function posterWordList(d) {
     if (k && w && w.color) map[k] = w.color;
   });
   const split = txt => String(txt || '').split(/\s+/).filter(Boolean).map(t => ({ text: t, color: map[t.replace(POSTER_CLEAN, '')] || '' }));
-  const out = split(title);
-  if (hook && title.indexOf(hook) < 0) out.push(...split(hook));
-  return out;
+  /* the hook is the only text on the first screen. the title is the video's
+     title in the platform; it is never drawn onto the poster. */
+  return split(hook);
 }
 function drawPoster(ctx, W, H, d) {
   const sc = W / POSTER_W;
