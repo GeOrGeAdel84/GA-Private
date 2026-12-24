@@ -124,6 +124,10 @@ const STATUS3 = {
   approved:  { label: 'تمت الموافقة',    cls: 'st-app'  },
   pending:   { label: 'لم يتم التأكيد',  cls: 'st-pend' }
 };
+/* what the renderer can actually draw tonight. the hoodie works end to end; the
+   tee's neckline and the suit's jacket are still being fixed, and a garment that
+   comes back refused must not be offered as if it worked. */
+const RENDER_GARMENTS = { hoodie: 1 };
 const CLOTHES = [
   { key: 'shirt', ar: 'قميص', en: 'Shirt' },
   { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt' },
@@ -3038,13 +3042,22 @@ function renderDay(n) {
       ${secHead(T('clothes'), d.day, 'outfit', { view: true, dis: DIS })}
       <div class="ctl-grid">
         <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => {
-          const ready = clothReady(t.key);
+          /* the art is published for all four, but the renderer can only draw the
+             hoodie: the tee's neckline is broken and the suit draws a collared
+             shirt instead of a jacket. offering a choice that comes back refused is
+             worse than not offering it, so only the hoodie is offered, and the rest
+             say why in his language right where he would press them. */
+          const drawable = !!RENDER_GARMENTS[t.key];
+          const ready = drawable && clothReady(t.key);
           const on = ready && clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === t.key;
           const dis = DIS || (ready ? '' : ' disabled');
-          const badge = ready ? '' : `<span class="soon-badge">${LANG === 'en' ? 'art pending' : 'ناقص أرت'}</span>`;
-          const why = ready ? '' : (LANG === 'en' ? 'The ' + t.en + ' art is not published yet' : 'أرت ' + t.ar + ' لسه مش منشور');
+          const badge = ready ? '' : `<span class="soon-badge">${LANG === 'en' ? 'not ready' : 'مش جاهز'}</span>`;
+          const why = ready ? '' : (drawable
+            ? (LANG === 'en' ? 'The ' + t.en + ' art is not published yet' : 'أرت ' + t.ar + ' لسه مش منشور')
+            : (LANG === 'en' ? 'The renderer cannot draw the ' + t.en + ' yet' : 'الريندرر لسه مش بيعرف يرسم ' + t.ar + ' — الهودي بس شغال دلوقتي'));
           return `<button class="seg-btn${on ? ' on' : ''}${ready ? '' : ' soon'}" data-type="${d.day}" data-val="${t.key}"${dis} title="${why}">${LANG === 'en' ? t.en : t.ar}${badge}</button>`;
-        }).join('')}</div></div>
+        }).join('')}</div>
+        <div class="muted small" style="margin-top:6px">${LANG === 'en' ? 'Only the hoodie is ready to render. The tee and the suit are still being fixed, and the buttons come back on their own when they are.' : 'الهودي بس اللي جاهز للرندر دلوقتي. التيشيرت والبدلة لسه بيتصلحوا، والزراير ترجع لوحدها لما يخلصوا.'}</div></div>
         <div class="ctl ctl-wide"><label>${LANG === 'en' ? 'Brand' : 'البراند'}</label>
           <div class="logo-row">
             <button type="button" class="logo-chip${logoId ? '' : ' on'}" data-logo="${d.day}" data-logo-id=""${DIS}>${LANG === 'en' ? 'No brand' : 'بدون براند'}</button>
