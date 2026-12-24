@@ -1411,9 +1411,9 @@ function posterFor(d) {
   if (/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '')) return d.posterData;
   const fromRow = rowPosterPath(d);
   if (fromRow) return fromRow;
-  const repo = (repoMedia(d.day) || {}).poster || '';
+  const repo = (repoMedia(d.day) || {}).poster || repoMediaBest(dayDocId(d.day), 'poster', 9999) || '';
   const stored = safeUrl(d.imageUrl) || '';
-  if (repo) return repo;                     /* the repo cover is the one that loads */
+  if (repo) return repo;                     /* the newest published cover is the one that loads */
   if (stored && !/drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(stored)) return stored;
   return '';
 }
@@ -1424,7 +1424,7 @@ function platformLinks(links) {
 /* the repo file is the one the page can play and draw. A stored repo path from
    an older version, or a Drive page link, must never beat it. */
 function dayVideoUrl(d) {
-  const repo = (repoMedia(d.day) || {}).video || '';
+  const repo = (repoMedia(d.day) || {}).video || repoMediaBest(dayDocId(d.day), 'video', 9999) || '';
   const stored = safeUrl(d.videoUrl) || '';
   if (repo && (!stored || !/^https?:/i.test(stored))) return repo;
   return stored || repo;
@@ -2036,11 +2036,12 @@ function watchRenders() {
     }, err => logPush('fail', 'تحديث الفيديو', 'الاشتراك اللحظي وقع — ' + errText(err)));
   } catch (e) { /* realtime not available */ }
 }
-const PLAYABLE_MEDIA = {
-  'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/v4-c77b395e-poster.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
-  'day-05': { video: 'media/day-05/v12-7f49e650.mp4', poster: 'media/day-05/v12-d78b93fa-poster.png', version: 12, durationSec: 62.967, renderedAt: '2026-12-24T14:12:47+02:00', outfit: { color: '#5B5F66', colorName: 'رمادي' } },
-  'day-06': { video: 'media/day-06/v6-74379b71.mp4', poster: 'media/day-06/v6-74379b71-poster.png', version: 6, durationSec: 55.967, renderedAt: '2026-12-24T18:51:37+02:00', outfit: { color: '#7A3B2E', colorName: 'عنابي' } }
-};
+/* nothing here. this table used to hold a poster, a video and a version for a few
+   days, written into the source by hand - so every time he changed his colours the
+   page could still draw the file it had been told about months earlier, and the old
+   word came back red. the row on the render sheet and the published files decide
+   now; there is no third answer. */
+const PLAYABLE_MEDIA = {};
 /* the repo copy is the only thing the page can actually play and draw, but it is
    only the right copy when it is the same version or newer than the render the
    card is showing. an older repo file must never win over a newer render, which
@@ -2868,7 +2869,7 @@ function downscaleHookImage(file) {
 async function addHookImage(day, file) {
   const d = state.days.find(x => x.day === Number(day));
   if (!d || !file) return;
-  if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  if (!state.live) { toast(LANG === 'en' ? 'Not connected' : 'الصفحة مش متصلة'); return; }
   try {
     const dataUrl = await downscaleHookImage(file);
     if (!dataUrl) { toast(LANG === 'en' ? 'That image is too big even after shrinking' : 'الصورة كبيرة — جرّب صورة أصغر'); return; }
@@ -3263,7 +3264,7 @@ const HOOK_CHOICE_FIELDS = ['hook', 'ctaLine1', 'ctaLine2'];
 const AUTOSAVE_T = {};
 function stage(d, field, value, label, choice = false, light = false) {
   if (!d) { logPush('fail', 'تعديل:' + field, 'اليوم مش موجود'); return; }
-  if (!state.live || lockInfo(d).locked) { logPush('fail', 'تعديل:' + field, state.live ? 'اليوم مقفول — التعديل ما اتنفذش' : 'الصفحة مش متصلة — التعديل ما اتنفذش'); toast(T('lockToast')); return; }
+  if (!state.live) { logPush('fail', 'تعديل:' + field, 'الصفحة مش متصلة — التعديل ما اتنفذش'); toast(LANG === 'en' ? 'Not connected' : 'الصفحة مش متصلة — التعديل ما اتنفذش'); return; }
   const key = 'd' + d.day;
   const draft = state.drafts[key] || (state.drafts[key] = {});
   const saved = choice ? (d.choices || {})[field] : d[field];
@@ -3884,7 +3885,9 @@ function openReview(n) {
 }
 
 async function patchDay(d, field, value, label, choice = false) {
-  if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return false; }
+  /* a published day is not a frozen day: he sets things on it all evening and they
+     must be executed. only a destructive action keeps a guard of its own. */
+  if (!d || !state.live) { toast(LANG === 'en' ? 'Not connected' : 'الصفحة مش متصلة — التعديل ما اتحفظش'); return false; }
   const user = state.user;
   try {
     const next = await state.db.runTransaction(async tx => {
