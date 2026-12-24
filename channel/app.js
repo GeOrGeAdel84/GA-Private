@@ -518,6 +518,24 @@ async function checkBuild() {
     if (!m) return;
     BUILD_LATEST = m[1];
     const stale = BUILD_LATEST && BUILD_LATEST !== APP_VERSION;
+    if (stale) {
+      /* GitHub Pages caches the HTML for ten minutes, so a plain reload can hand
+         back the same old file and every fix after that looks broken. The page
+         now moves itself to a URL that carries the build it just found - a new
+         query string is a new cache entry - and does it once per build, so it can
+         never loop. The bar stays for the case where that is blocked. */
+      try {
+        const key = 'ga.autobuild.' + BUILD_LATEST;
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, '1');
+          logPush('ok', 'إصدار الصفحة', 'الصفحة على ' + APP_VERSION + ' والسيرفر بيقدم ' + BUILD_LATEST + ' — بتحدّث نفسها');
+          const u = new URL(location.href);
+          u.searchParams.set('b', BUILD_LATEST);
+          location.replace(u.toString());
+          return;
+        }
+      } catch (e) { /* storage blocked: fall through to the bar */ }
+    }
     buildBar(stale);
     if (stale) logPush('noop', 'إصدار الصفحة', 'الصفحة شغالة على ' + APP_VERSION + ' والسيرفر بيقدم ' + BUILD_LATEST + ' — محتاجة تحديث');
   } catch (e) { /* offline: nothing to compare */ }
