@@ -2546,7 +2546,7 @@ function renderDay(n) {
         </div>
         <div class="col" id="posterCol">
           <h4>${T('image')}</h4>
-          <div class="poster big"><canvas data-poster-canvas="${d.day}" width="540" height="960" style="width:100%;height:auto;display:block"></canvas></div>
+          <div class="poster big"><canvas data-poster-canvas="${d.day}" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;display:block"></canvas></div>
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
         </div>
       </div>
