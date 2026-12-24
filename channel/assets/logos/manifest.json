@@ -328,5 +328,35 @@
     "aspect": 1.8188,
     "width": 1024,
     "height": 563
+  },
+  {
+    "id": "daniel-hechter",
+    "name": "Daniel Hechter",
+    "nameAr": "دانيال هيكتر",
+    "file": "daniel-hechter-white.png",
+    "variant": "white",
+    "aspect": 0.7871,
+    "width": 1024,
+    "height": 1301
+  },
+  {
+    "id": "daniel-hechter",
+    "name": "Daniel Hechter",
+    "nameAr": "دانيال هيكتر",
+    "file": "daniel-hechter-black.png",
+    "variant": "black",
+    "aspect": 0.7871,
+    "width": 1024,
+    "height": 1301
+  },
+  {
+    "id": "daniel-hechter",
+    "name": "Daniel Hechter",
+    "nameAr": "دانيال هيكتر",
+    "file": "daniel-hechter-color.png",
+    "variant": "color",
+    "aspect": 0.7871,
+    "width": 1024,
+    "height": 1301
   }
 ]
