@@ -1194,6 +1194,20 @@ function drawPoster(ctx, W, H, d) {
     ctx.font = '900 ' + Math.round(W * 0.34) + 'px ' + POSTER_FONT;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'ltr';
     ctx.fillText(String(d.day || ''), W / 2, H * 0.8);
+    /* a card with no cover file draws the day's words so it is never empty - but
+       that must not read as the design. a cover that failed to load says so on the
+       card, so a broken image can never pass for a layout. */
+    const doneRow = state.rendersDone[dayDocId(d.day)] || {};
+    const tagTxt = LANG === 'en'
+      ? (Number(doneRow.version) ? 'Cover not on the page yet - preview' : 'No cover yet - preview')
+      : (Number(doneRow.version) ? 'ملف الغلاف مش متنشر على الصفحة — دي معاينة' : 'لسه مفيش ملف غلاف — دي معاينة');
+    ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.font = '700 ' + Math.round(W * 0.026) + 'px ' + POSTER_FONT;
+    const tw = ctx.measureText(tagTxt).width + W * 0.045;
+    const th = Math.round(W * 0.052);
+    const tx = Math.max(4, (W - tw) / 2), ty = Math.round(H * 0.035);
+    ctx.fillStyle = 'rgba(245,197,66,0.95)'; ctx.fillRect(tx, ty, tw, th);
+    ctx.fillStyle = '#1a1205'; ctx.fillText(tagTxt, W / 2, ty + Math.round(th * 0.2));
     /* no poster yet: the day's own words are the preview, so they are drawn */
   }
   /* every stored poster is a finished frame: the renderer baked the day's hook
