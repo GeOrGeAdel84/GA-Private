@@ -3076,7 +3076,10 @@ function hookEditor(d, lk, DIS) {
      as "the page ignored me". say which is which instead of letting him guess. */
   const doneRow = state.rendersDone[dayDocId(d.day)] || {};
   const doneAt = doneRow.renderedAt && doneRow.renderedAt.toMillis ? doneRow.renderedAt.toMillis() : (Date.parse(String(doneRow.renderedAt || '')) || 0);
-  const lastEdit = (d.history || []).length ? (Date.parse(String((d.history || [])[0].at || '')) || 0) : 0;
+  /* only a colour or hook edit counts here: the newest history row is usually the
+     render result itself, and counting that would warn him on every day */
+  const colourEdit = (d.history || []).find(h => /ألوان|الهوك|Hook|colour/i.test(String((h && h.field) || '')));
+  const lastEdit = colourEdit ? (Date.parse(String(colourEdit.at || '')) || 0) : 0;
   const newerThanRender = !!(doneAt && lastEdit > doneAt + 1000);
   const renderNote = !doneRow.version ? '' : (newerThanRender
     ? `<div class="muted small" style="margin-top:6px;color:#f5c542">${en
