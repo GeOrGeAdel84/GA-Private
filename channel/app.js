@@ -2228,14 +2228,14 @@ async function requestRender(n) {
   const d = state.days.find(x => x.day === n); if (!d) return;
   const en = LANG === 'en';
   if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
-  /* a garment or brand he only clicked to look at is not a choice. it must not
-     be committed by this button, and it must not reach the renderer, so the
-     request stops and points him at the outfit block's own save. */
+  /* what he picked is what he wants rendered. a brand he chose and did not press
+     Save for is saved here, exactly like a text edit, and only then is the
+     request built. refusing instead sent him to a save button in another block,
+     and the request that did go out carried no brand at all. */
   const stagedOutfit = Object.keys(draftOf(n)).filter(k => ['shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk'].indexOf(k) >= 0);
   if (stagedOutfit.length) {
-    toast(en ? 'The outfit has unsaved changes. Press Save in the outfit block, then request the render.' : 'اللبس فيه تعديلات مش محفوظة. اضغط «حفظ» في بلوك اللبس، وبعدين اطلب الريندر.', 9000);
-    logPush('fail', 'طلب رندر', 'تعديلات لبس مش محفوظة (' + stagedOutfit.join(' · ') + ') — الطلب ما اتبعتش');
-    return;
+    await saveDraft(n, stagedOutfit);
+    logPush('ok', 'طلب رندر', 'اللبس اللي اخترته اتحفظ الأول (' + stagedOutfit.join(' · ') + ')', { dayId: dayDocId(n) });
   }
   /* text edits are what he wrote, so they go in first */
   if (draftCount(n)) {
@@ -2263,11 +2263,9 @@ async function requestRender(n) {
     logPush('fail', 'طلب رندر', 'مفيش لون — الطلب ما اتبعتش');
     return;
   }
-  if (!o.logoId) {
-    toast(en ? 'No brand is picked. Pick a brand, save, then request the render.' : 'مفيش براند مختار. اختار براند، احفظ، وبعدين اطلب الريندر.', 8000);
-    logPush('fail', 'طلب رندر', 'مفيش براند — الطلب ما اتبعتش، الريندرر بيرفض من غير براند');
-    return;
-  }
+  /* a brand is his choice, not a requirement: no brand is a valid outfit and it
+     is sent as an empty value, which is a fact the renderer can read. */
+  if (!o.logoId) logPush('noop', 'طلب رندر', 'من غير براند — الطلب بيتبعت كده');
   const outfit = { type: 'hoodie', color: o.color, colorName: o.colorName, logoId: o.logoId, logoSize: o.logoSize, logoInk: o.logoInk };
   const payload = {
     dayId: id, day: n, status: 'queued', progress: 0, message: LANG === 'en' ? 'Queued' : 'في الطابور', version,
@@ -2881,11 +2879,9 @@ async function syncOutfitDoc(n, day, loud) {
   /* logoId and logoSize go in on every save, empty when no brand is picked. A
      missing key is what let a logo-less request reach the renderer while the
      page was showing a brand on the chest; an empty value is a fact. */
-  if (!o.logoId) {
-    logPush(loud ? 'fail' : 'noop', 'اللبس في السجل', id + ' — مفيش براند مختار، الريندرر ما اتحدّثش');
-    if (loud) toast(en ? 'Saved here. No brand is picked, so the renderer was not updated — pick a brand and save again.' : 'اتحفظ هنا. مفيش براند مختار، فالريندرر ما اتحدّثش — اختار براند واضغط حفظ تاني.', 7000);
-    return false;
-  }
+  /* no brand is a valid choice: it goes to the renderer as an empty value so the
+     document says "no logo", instead of the field being missing. */
+  if (!o.logoId) logPush('noop', 'اللبس في السجل', id + ' — من غير براند، بيتسجل كده');
   /* a queued or running request belongs to one press: the outfit it carries is
      what the renderer is working from. a later save must not rewrite it under the
      same version — that is how one request came to say new-balance and then puma.
