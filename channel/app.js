@@ -1185,6 +1185,13 @@ function drawPoster(ctx, W, H, d) {
   const src = posterFor(d);
   const base = src ? img(src) : null;
   if (base) ctx.drawImage(base, 0, 0, W, H);
+  else if (src) {
+    /* the file is named and on its way: paint the card flat and let the decode
+       repaint it. drawing the day's words here is what made a loading poster look
+       like a design the renderer never made. */
+    ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
+    return;
+  }
   else {
     /* no poster for this day: draw the day's number, never an empty card */
     ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
@@ -1274,6 +1281,13 @@ let REPAINT_PENDING = 0;
 function repaintPostersSoon() {
   if (REPAINT_PENDING) return;
   REPAINT_PENDING = setTimeout(() => { REPAINT_PENDING = 0; try { paintAllPosters(); } catch (e) {} }, 0);
+  /* a poster can decode after the paint that asked for it, and a re-render can
+     replace the canvas in between: two more passes settle both without waiting
+     for anything the browser tells us */
+  if (!repaintPostersSoon.armed) {
+    repaintPostersSoon.armed = 1;
+    [400, 1500, 4000].forEach(ms => setTimeout(() => { try { paintAllPosters(); } catch (e) {} }, ms));
+  }
 }
 function paintAllPosters() {
   document.querySelectorAll('[data-poster-canvas]').forEach(cv => {
