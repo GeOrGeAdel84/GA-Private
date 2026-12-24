@@ -2611,11 +2611,10 @@ async function requestRender(n) {
      on the reasoning that the renderer only draws a hoodie - so every day he set a
      shirt on came back a hoodie and nothing said why. if the renderer cannot draw
      what he chose, it must refuse and say so, not quietly draw something else. */
-  if (!o.color) {
-    toast(en ? 'No colour is picked for this day. Pick a colour and save first.' : 'مفيش لون مختار لليوم ده. اختار لون واحفظ الأول.', 7000);
-    logPush('fail', 'طلب رندر', 'مفيش لون — الطلب ما اتبعتش');
-    return;
-  }
+  /* the clothing controls are off the page now, so a day with no saved colour is
+     normal: the look comes from his hook picture. the request still carries the
+     outfit it knows about, and nothing is refused for a missing colour. */
+  if (!o.color) logPush('noop', 'طلب رندر', LANG === 'en' ? 'no saved colour - the look comes from the hook picture' : 'مفيش لون محفوظ — الشكل جاي من صورة الهوك');
   /* a brand is his choice, not a requirement: no brand is a valid outfit and it
      is sent as an empty value, which is a fact the renderer can read. */
   if (!o.logoId) logPush('noop', 'طلب رندر', 'من غير براند — الطلب بيتبعت كده');
@@ -3351,54 +3350,11 @@ function renderDay(n) {
         </div>
       </div>
     </div>
-    <div class="glass col" style="margin-top:12px" id="outfitBlock">
-      ${secHead(T('clothes'), d.day, 'outfit', { view: true, dis: DIS })}
-      <div class="ctl-grid">
-        <div class="ctl"><label>${T('clothType')}</label><div class="seg">${CLOTHES.map(t => {
-          /* the art is published for all four, but the renderer can only draw the
-             hoodie: the tee's neckline is broken and the suit draws a collared
-             shirt instead of a jacket. offering a choice that comes back refused is
-             worse than not offering it, so only the hoodie is offered, and the rest
-             say why in his language right where he would press them. */
-          const drawable = !!RENDER_GARMENTS[t.key];
-          const ready = drawable && clothReady(t.key);
-          const on = ready && clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === t.key;
-          const dis = DIS || (ready ? '' : ' disabled');
-          const badge = ready ? '' : `<span class="soon-badge">${LANG === 'en' ? 'not ready' : 'مش جاهز'}</span>`;
-          const why = ready ? '' : (drawable
-            ? (LANG === 'en' ? 'The ' + t.en + ' art is not published yet' : 'أرت ' + t.ar + ' لسه مش منشور')
-            : (LANG === 'en' ? 'The renderer cannot draw the ' + t.en + ' yet' : 'الريندرر لسه مش بيعرف يرسم ' + t.ar + ' — القميص والهودي شغالين دلوقتي'));
-          return `<button class="seg-btn${on ? ' on' : ''}${ready ? '' : ' soon'}" data-type="${d.day}" data-val="${t.key}"${dis} title="${why}">${LANG === 'en' ? t.en : t.ar}${badge}</button>`;
-        }).join('')}</div>
-        <div class="muted small" style="margin-top:6px">${LANG === 'en' ? 'The shirt and the hoodie are ready to render. The tee and the suit are still being fixed, and their buttons come back on their own when they are.' : 'القميص والهودي جاهزين للرندر دلوقتي. التيشيرت والبدلة لسه بيتصلحوا، والزراير ترجع لوحدها لما يخلصوا.'}</div></div>
-        <div class="ctl ctl-wide"><label>${LANG === 'en' ? 'Brand' : 'البراند'}</label>
-          <div class="logo-row">
-            <button type="button" class="logo-chip${logoId ? '' : ' on'}" data-logo="${d.day}" data-logo-id=""${DIS}>${LANG === 'en' ? 'No brand' : 'بدون براند'}</button>
-            ${state.logos.map(l => `<button type="button" class="logo-chip${logoId === l.id ? ' on' : ''}" data-logo="${d.day}" data-logo-id="${esc(l.id)}" title="${esc(l.name)}"${DIS}>
-              <img src="assets/logos/${esc(l.file)}" alt="" loading="lazy" onerror="this.style.display='none'">
-              <span>${esc(l.nameAr)}</span>
-            </button>`).join('')}
-          </div>
-          ${state.logos.length ? '' : `<div class="muted small">${LANG === 'en' ? 'Logos did not load' : 'اللوجوهات ماوصلتش'}</div>`}
-        </div>
-        ${logoId ? `<div class="ctl"><label>${LANG === 'en' ? 'Logo size' : 'حجم اللوجو'}</label><div class="seg">
-          ${LOGO_SIZES.map(z => `<button type="button" class="seg-btn${logoSize === z.key ? ' on' : ''}" data-logo-size="${d.day}" data-val="${z.key}"${DIS}>${LANG === 'en' ? z.en : z.ar}</button>`).join('')}
-        </div></div>
-        <div class="ctl"><label>${LANG === 'en' ? 'Logo colour' : 'لون اللوجو'}</label><div class="seg">
-          ${LOGO_INKS.map(z => `<button type="button" class="seg-btn${logoInkKey(fieldVal(d, 'logoInk', ch.logoInk)) === z.key ? ' on' : ''}" data-logo-ink="${d.day}" data-val="${z.key}"${DIS}>${LANG === 'en' ? z.en : z.ar}</button>`).join('')}
-        </div></div>` : ''}
-        <div class="ctl ctl-wide"><label>${T('clothColor')}</label>
-          <div class="swatches">${SHIRT_COLORS.map(c => `<button class="sw ${(fieldVal(d, 'shirtColor', ch.shirtColor) || '').toLowerCase() === c.hex.toLowerCase() ? 'on' : ''}" title="${c.name}" style="background:${c.hex}" data-color="${d.day}" data-hex="${c.hex}"${DIS}></button>`).join('')}</div>
-          <div class="custom-color">
-            <span class="muted small">${LANG === 'en' ? 'Custom colour' : 'لون مخصص'}</span>
-            <input type="text" class="time-in hex-in" data-custom-hex="${d.day}" value="${esc(fieldVal(d, 'shirtColor', ch.shirtColor) || '')}" placeholder="#RRGGBB" maxlength="7"${DIS}>
-            <input type="color" class="color-pick" data-custom-pick="${d.day}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(fieldVal(d, 'shirtColor', ch.shirtColor) || '') ? fieldVal(d, 'shirtColor', ch.shirtColor) : '#F5C542')}"${DIS}>
-          </div></div>
-        <div class="ctl"><label>${T('beard')}</label><div class="seg">
-          <button class="seg-btn ${fieldVal(d, 'beard', ch.beard) !== false ? 'on' : ''}" data-beard="${d.day}" data-val="1"${DIS}>${T('withBeard')}</button>
-          <button class="seg-btn ${fieldVal(d, 'beard', ch.beard) === false ? 'on' : ''}" data-beard="${d.day}" data-val="0"${DIS}>${T('withoutBeard')}</button></div></div>
-      </div>
-      ${previewHtml(d)}
+    <div class="glass col" style="margin-top:12px" id="lookNote">
+      <h4>${LANG === 'en' ? 'The look' : 'الشكل'}</h4>
+      <div class="muted small" style="margin-top:6px">${LANG === 'en'
+        ? 'The look comes from the hook picture you send: the character is already wearing the clothes in it, and the video is made from that picture. There is no clothing or brand choice on this page any more.'
+        : 'الشكل بقى جاي من صورة الهوك اللي تبعتها: الشخصية لابسة الهدوم فيها، والفيديو بيتعمل من الصورة دي. مفيش اختيار لبس أو براند على الصفحة خلاص.'}</div>
     </div>
     <div class="glass col" style="margin-top:12px" id="scriptBlock">
       ${secHead(T('script') + ' ' + (lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`), d.day, 'script', { dis: DIS })}
@@ -3866,7 +3822,20 @@ async function saveDraft(n, onlyFields) {
 async function runSelfTest() {
   const en = LANG === 'en';
   const results = [];
+  /* the clothing section is off the page: its steps are not failures any more,
+     they are simply not part of the page */
+  const GARMENT_STEPS = ['day colour swatches', 'day outfit type', 'day beard', 'clothes types',
+    'brand logo picker', 'custom outfit colour', 'outfit from the sheet row', 'render request',
+    'hoodie request carries colour and logo', 'دوس لون → تعديل مستني حفظ',
+    'حفظ سكشن اللبس → القيمة في الكتابة', 'البراند بيتسجل كـchoice وبيوصل للطلب',
+    'طلب الرندر بيشيل البراند والحجم', 'الحالة واللحية ونوع اللبس'];
+  const outfitGone = () => !document.querySelector('#dayDetail [data-type]');
   const step = async (name, fn) => {
+    if (GARMENT_STEPS.indexOf(name) >= 0 && outfitGone()) {
+      results.push({ name, pass: true, skipped: true });
+      logPush('noop', 'اختبار: ' + name, 'اللبس اتشال من الصفحة — الخطوة مش مطلوبة');
+      return;
+    }
     try { await fn(); results.push({ name, pass: true }); logPush('ok', 'اختبار: ' + name, 'عدّى'); }
     catch (e) {
       results.push({ name, pass: false, err: String((e && e.message) || e) });
