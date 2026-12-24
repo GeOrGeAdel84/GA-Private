@@ -518,3 +518,8 @@ body.light .logo-row{padding-bottom:10px}
 /* المختار في كل صف: تعبئة دهبي + حدود واضحة + خط أعرض */
 body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 .seg-btn.on,.logo-chip.on{position:relative}
+
+/* his own uploaded first screen: the box takes the picture's own shape, edge to
+   edge, with no frame, no rounded corner, no matte and nothing cropped */
+.poster.big.is-upload{aspect-ratio:auto;max-height:none;border-radius:0;background:none;overflow:visible;margin:6px 0 10px}
+.poster.big.is-upload canvas{width:100%;height:auto;display:block;border-radius:0;box-shadow:none}

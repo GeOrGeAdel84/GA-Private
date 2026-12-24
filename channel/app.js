@@ -1253,6 +1253,15 @@ function drawPoster(ctx, W, H, d) {
   ctx.clearRect(0, 0, W, H);
   const src = posterFor(d);
   const base = src ? img(src) : null;
+  /* his own upload is shown whole at its own shape: the canvas takes the picture's
+     size, so the box around it follows the picture instead of cropping it into a
+     9:16 frame */
+  const fullUp = !!(base && ctx.canvas && ctx.canvas.dataset && ctx.canvas.dataset.posterFull === '1' && /^data:image\//.test(src || ''));
+  if (fullUp) {
+    const cw = base.naturalWidth || base.width || 0, chh = base.naturalHeight || base.height || 0;
+    if (cw && chh && (ctx.canvas.width !== cw || ctx.canvas.height !== chh)) { ctx.canvas.width = cw; ctx.canvas.height = chh; }
+    W = ctx.canvas.width; H = ctx.canvas.height;
+  }
   if (base) ctx.drawImage(base, 0, 0, W, H);
   else if (src) {
     /* the file is named and on its way: paint the card flat and keep asking for a
@@ -3224,35 +3233,29 @@ function fileToImage(file) {
   });
 }
 function posterEncode(im) {
-  /* his design is not cropped: it is fitted whole onto a 9:16 canvas, and the
-     margin takes the colour of the image's own corner so nothing shows a seam */
-  const W = POSTER_W, H = POSTER_H;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const cx = cv.getContext('2d');
-  let bg = '#0b1220';
-  try {
-    const probe = document.createElement('canvas'); probe.width = 1; probe.height = 1;
-    const pc = probe.getContext('2d'); pc.drawImage(im, 0, 0, 1, 1);
-    const px = pc.getImageData(0, 0, 1, 1).data;
-    bg = 'rgb(' + px[0] + ',' + px[1] + ',' + px[2] + ')';
-  } catch (e) { /* keep the default */ }
-  cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
-  const r = Math.min(W / im.naturalWidth, H / im.naturalHeight);
-  const w = Math.round(im.naturalWidth * r), h = Math.round(im.naturalHeight * r);
-  cx.imageSmoothingQuality = 'high';
-  cx.drawImage(im, Math.round((W - w) / 2), Math.round((H - h) / 2), w, h);
+  /* his picture is kept whole at its own shape: no matte, no bars, no crop. the
+     longest side is capped so the day document stays small. */
+  const natW = im.naturalWidth || im.width || 0, natH = im.naturalHeight || im.height || 0;
+  if (!natW || !natH) throw new Error('empty image');
   const tries = [['image/webp', 0.9], ['image/webp', 0.75], ['image/jpeg', 0.8], ['image/png', 1]];
+  const encodeAt = scale => {
+    const w = Math.max(1, Math.round(natW * scale)), h = Math.max(1, Math.round(natH * scale));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(im, 0, 0, w, h);
+    for (const t of tries) {
+      let out = '';
+      try { out = cv.toDataURL(t[0], t[1]); } catch (e) { out = ''; }
+      if (out && out.indexOf('data:image/') === 0) return out;
+    }
+    return '';
+  };
+  const scales = [Math.min(1, 1600 / Math.max(natW, natH)), 0.75, 0.55, 0.4];
   let out = '';
-  for (const t of tries) {
-    try { out = cv.toDataURL(t[0], t[1]); } catch (e) { out = ''; }
-    if (out && out.indexOf('data:image/') === 0 && out.length <= POSTER_UP_MAX) return out;
-  }
-  /* still too heavy for one document: shrink the canvas and take the best one */
-  const small = document.createElement('canvas'); small.width = 720; small.height = 1280;
-  small.getContext('2d').drawImage(cv, 0, 0, 720, 1280);
-  for (const t of tries) {
-    try { out = small.toDataURL(t[0], t[1]); } catch (e) { out = ''; }
-    if (out && out.indexOf('data:image/') === 0) return out;
+  for (const sc of scales) {
+    out = encodeAt(sc);
+    if (out && out.length <= POSTER_UP_MAX) return out;
   }
   return out;
 }
@@ -3330,7 +3333,7 @@ function renderDay(n) {
         </div>
         <div class="col" id="posterCol">
           <h4>${T('image')}</h4>
-          <div class="poster big"><canvas data-poster-canvas="${d.day}" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;display:block"></canvas></div>
+          <div class="poster big${/^data:image\//.test(d.posterData || '') ? ' is-upload' : ''}"><canvas data-poster-canvas="${d.day}"${/^data:image\//.test(d.posterData || '') ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;display:block"></canvas></div>
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
           ${posterUploadHtml(d, DIS)}
         </div>
