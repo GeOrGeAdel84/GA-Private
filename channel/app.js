@@ -1271,19 +1271,31 @@ function logoById(id) { return state.logos.find(l => l.id === id) || null; }
 /* the only logo that exists is the NB mark; an old stored id (adidas, nike, …)
    resolves to it instead of drawing a brand that is no longer offered */
 const ONLY_LOGO = 'new-balance';
-function normLogoId(v) { return String(v || '').trim() ? ONLY_LOGO : ''; }
+function normLogoId(v) {
+  const raw = String(v || '').trim();
+  if (!raw) return '';
+  const key = raw.toLowerCase().replace(/[\s_-]+/g, '');
+  if (key === 'nb' || key === 'newbalance') return ONLY_LOGO;
+  /* the id he picked, as he picked it. the page used to answer every brand with
+     the new-balance id, which is how a brand he never chose could be written */
+  return raw;
+}
 /* one resolver for the garment he is looking at. The preview, the header, the
    render document and the request all read this, so the brand on the chest is
    the brand in the payload. Draft first, then the saved choices, then the day. */
-function outfitNow(n) {
+function outfitNow(n, savedOnly) {
   const d = state.days.find(x => x.day === Number(n));
   if (!d) return { garment: '', type: 'hoodie', color: '', colorName: '', logoId: '', logoSize: '' };
   const ch = d.choices || {};
-  const garment = clothKey(fieldVal(d, 'shirtType', ch.shirtType));
-  const color = String(fieldVal(d, 'shirtColor', ch.shirtColor) || '');
-  const raw = String(fieldVal(d, 'logoId', ch.logoId || d.logoId) || '').trim();
+  /* savedOnly reads the day as it was saved, ignoring anything staged for a
+     preview: a render request must carry what he committed, not what he was
+     looking at */
+  const pick = (field, saved) => savedOnly ? saved : fieldVal(d, field, saved);
+  const garment = clothKey(pick('shirtType', ch.shirtType));
+  const color = String(pick('shirtColor', ch.shirtColor) || '');
+  const raw = String(pick('logoId', ch.logoId || d.logoId) || '').trim();
   const logoId = normLogoId(raw);
-  const size = String(fieldVal(d, 'logoSize', ch.logoSize) || 'small');
+  const size = String(pick('logoSize', ch.logoSize) || '');
   return {
     garment: garment,
     type: 'hoodie',
@@ -2098,9 +2110,18 @@ function serverTs() {
 async function requestRender(n) {
   askNotifyPermission();
   const d = state.days.find(x => x.day === n); if (!d) return;
+  const en = LANG === 'en';
   if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
-  /* whatever is on screen is what gets rendered: save pending edits first,
-     so the hook in the video and in the poster is the hook he sees */
+  /* a garment or brand he only clicked to look at is not a choice. it must not
+     be committed by this button, and it must not reach the renderer, so the
+     request stops and points him at the outfit block's own save. */
+  const stagedOutfit = Object.keys(draftOf(n)).filter(k => ['shirtType', 'shirtColor', 'logoId', 'logoSize'].indexOf(k) >= 0);
+  if (stagedOutfit.length) {
+    toast(en ? 'The outfit has unsaved changes. Press Save in the outfit block, then request the render.' : 'اللبس فيه تعديلات مش محفوظة. اضغط «حفظ» في بلوك اللبس، وبعدين اطلب الريندر.', 9000);
+    logPush('fail', 'طلب رندر', 'تعديلات لبس مش محفوظة (' + stagedOutfit.join(' · ') + ') — الطلب ما اتبعتش');
+    return;
+  }
+  /* text edits are what he wrote, so they go in first */
   if (draftCount(n)) {
     const pending = Object.keys(draftOf(n)).map(k => (draftOf(n)[k].label || k)).join(' · ');
     await saveDraft(n);
@@ -2109,9 +2130,8 @@ async function requestRender(n) {
   const id = dayDocId(n);
   const cur = state.renders[id] || {};
   const version = Number(cur.version || 0) + 1;
-  const en = LANG === 'en';
   const ch = d.choices || {};
-  const o = outfitNow(n);
+  const o = outfitNow(n, true);
   /* the renderer only draws the hoodie, so the row says hoodie whatever garment
      the day was saved with. The brand is not optional any more: without one the
      pickup refuses the row, so the page refuses to send it and says why. */
