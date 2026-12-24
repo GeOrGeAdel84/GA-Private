@@ -1803,7 +1803,12 @@ function watchRenders() {
       let changed = false;
       snap.forEach(doc => {
         const prev = state.renders[doc.id];
-        const data = doc.data() || {};
+        const data0 = doc.data() || {};
+        /* the document is the path a refresh reads: a finished row that is not a
+           real video is turned into a failure here too, so a reload can never
+           bring a stub back as the day's video. */
+        const stub0 = renderStubReason(data0);
+        const data = stub0 ? Object.assign({}, data0, { status: 'failed', error: stub0, videoUrl: '', posterUrl: '', durationSec: null }) : data0;
         if (!prev || prev.status !== data.status || prev.progress !== data.progress || prev.version !== data.version) changed = true;
         state.renders[doc.id] = data;
         if (data.status === 'done') {
@@ -1927,6 +1932,8 @@ const SHEET_MAX = {};
 let SHEET_OK = false;
 async function syncRenderDoc(id, row) {
   if (!state.live || !state.user || !state.db) return;
+  const stub = renderStubReason(row);
+  if (stub) row = Object.assign({}, row, { status: 'failed', error: stub, videoUrl: '', posterUrl: '', durationSec: null });
   const status = String(row.status || '').toLowerCase();
   if (!status || status === 'queued') return;          /* the page's own request wrote that */
   const v = Number(String(row.version == null ? '' : row.version).replace(/[^0-9.]/g, '')) || 0;
@@ -1981,8 +1988,23 @@ async function syncRenderDoc(id, row) {
     logPush('fail', 'قفل الريندر', id + ' — ' + errText(e));
   }
 }
+/* a finished render has to be a real video. the renderer once reported a 5 s
+   stub as done and the page played it as the day's video, so a duration below
+   this floor is refused here, at the one place every source passes through,
+   and it is never shown as finished. */
+const MIN_REAL_RENDER_SEC = 20;
+function renderStubReason(row) {
+  const st = String((row && row.status) || '').toLowerCase();
+  if (st !== 'done') return '';
+  const d = Number(row && row.durationSec);
+  if (!Number.isFinite(d) || d <= 0) return 'النسخة رجعت من غير مدة — مش فيديو كامل، ما اتعرضتش';
+  if (d < MIN_REAL_RENDER_SEC) return 'النسخة اللي رجعت طولها ' + Math.round(d) + ' ثانية بس — مش فيديو كامل، ما اتعرضتش';
+  return '';
+}
 function mergeRenderRow(row) {
   if (!row || !row.dayId) return;
+  const stub = renderStubReason(row);
+  if (stub) row = Object.assign({}, row, { status: 'failed', error: stub, videoUrl: '', posterUrl: '', durationSec: null });
   const id = String(row.dayId);
   const cur = state.renders[id] || {};
   const v = Number(String(row.version || '').replace(/[^0-9.]/g, '')) || 0;
@@ -2268,7 +2290,7 @@ async function requestRender(n) {
   };
   try {
     await state.db.collection('renders').doc(id).set(payload);
-    state.renders[id] = { ...payload, requestedAt: null };
+    state.renders[id] = { ...payload, requestedAt: { toMillis: () => Date.now() } };
     paintRender(n);
     toast(LANG === 'en' ? 'Request saved with the current hook — the worker picks it up in its next cycle (up to 5 min)' : 'الطلب اتسجل بالهوك الحالي — العامل بياخده في أقرب دورة (٥ دقايق كتير)', 5000);
     logPush('ok', 'طلب رندر', 'v' + version + ' اتبعت', { dayId: id });
