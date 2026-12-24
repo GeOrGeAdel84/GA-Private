@@ -124,15 +124,17 @@ const STATUS3 = {
   approved:  { label: 'تمت الموافقة',    cls: 'st-app'  },
   pending:   { label: 'لم يتم التأكيد',  cls: 'st-pend' }
 };
+/* one garment: the hoodie. Colour and logo are the only per-day settings.
+   Older stored values (shirt / tshirt / classic / suit) still resolve, to hoodie. */
 const CLOTHES = [
-  { key: 'shirt', ar: 'قميص', en: 'Shirt' },
-  { key: 'tshirt', ar: 'تيشيرت', en: 'T-shirt' },
-  { key: 'hoodie', ar: 'هودي', en: 'Hoodie' },
-  { key: 'suit', ar: 'بدلة', en: 'Suit' }
+  { key: 'hoodie', ar: 'هودي', en: 'Hoodie' }
 ];
 /* a garment is usable the moment its own neutral layer exists for every pose,
    so publishing the art is all it takes - no code change, no silent fallback */
 function clothReady(key) {
+  /* the hoodie is the only garment and the renderer always builds it, so it is
+     never gated on art that the picker no longer offers an alternative to */
+  if (key === 'hoodie') return true;
   if (key === 'shirt') return true;
   const poses = (state.poses && state.poses.poses) || [];
   if (!poses.length) return false;
@@ -150,6 +152,11 @@ const CLOTH_ALIASES = {
   'hoodie': 'hoodie', 'هودي': 'hoodie'
 };
 function clothKey(v) {
+  const k = clothKeyRaw(v);
+  if (!k) return '';
+  return 'hoodie';            /* everything resolves to the only garment there is */
+}
+function clothKeyRaw(v) {
   const raw = String(v || '').trim();
   if (!raw) return '';
   const direct = CLOTH_ALIASES[raw.toLowerCase()] || CLOTH_ALIASES[raw];
@@ -1260,8 +1267,9 @@ async function loadLogos() {
       const b = byId[e.id] || (byId[e.id] = { id: e.id, name: e.name || e.id, nameAr: e.nameAr || e.name || e.id, files: {} });
       b.files[e.variant || 'default'] = e.file;
     });
+    const NB = { name: 'New Balance (NB mark)', nameAr: 'نيو بالانس (علامة NB)' };
     state.logos = Object.values(byId).map(b => ({
-      id: b.id, name: b.name, nameAr: b.nameAr, files: b.files,
+      id: b.id, name: b.id === 'new-balance' ? NB.name : b.name, nameAr: b.id === 'new-balance' ? NB.nameAr : b.nameAr, files: b.files,
       file: b.files.white || b.files.black || b.files.color || Object.values(b.files)[0] || ''
     })).filter(l => l.file);
     return state.logos.length > 0;
@@ -2559,6 +2567,39 @@ function openSectionView(n, sec) {
     box.appendChild(cv);
   }
 }
+/* the pickup builds from renders/<day>. A save that only touches days/<day>
+   leaves the render document holding an older outfit (or none at all), which is
+   how a burgundy render came out of an orange choice. So every save mirrors the
+   chosen garment, colour and logo into the render document, creating it when it
+   does not exist yet, and never touching status or version. */
+function colorNameFor(hex) {
+  const h = String(hex || '').toUpperCase();
+  const hit = (typeof SHIRT_COLORS !== 'undefined' ? SHIRT_COLORS : []).find(c => String(c.hex || '').toUpperCase() === h);
+  return hit ? hit.name : '';
+}
+async function syncOutfitDoc(n, day) {
+  if (!state.live || !state.user || !state.db) return;
+  const id = 'day-' + String(n).padStart(2, '0');
+  const ch = (day && day.choices) || {};
+  const hex = String(ch.shirtColor || '').toUpperCase();
+  if (!hex) return;
+  const nm = colorNameFor(hex) || String(ch.shirtColorName || '').trim() || hex;
+  const payload = {
+    dayId: id,
+    day: Number(n),
+    outfit: { type: 'hoodie', color: hex, colorName: nm },
+    logoId: ch.logoId || '',
+    logoSize: ch.logoId ? (ch.logoSize || 'small') : '',
+    outfitUpdatedAt: new Date().toISOString()
+  };
+  try {
+    await state.db.collection('renders').doc(id).set(payload, { merge: true });
+    logPush('ok', 'اللبس في السجل', id + ' — ' + hex + (nm && nm !== hex ? ' ' + nm : '') + (ch.logoId ? ' · ' + ch.logoId + ' ' + (ch.logoSize || 'small') : ''));
+  } catch (e) {
+    logPush('fail', 'اللبس في السجل', id + ' — ما اتكتبش: ' + errText(e));
+    toast(LANG === 'en' ? 'Saved here, but the renderer did not receive the outfit' : 'اتحفظ هنا، بس اللبس ما وصلش للريندرر');
+  }
+}
 async function saveDraft(n, onlyFields) {
   const key = 'd' + n; const full = state.drafts[key];
   const d = state.days.find(x => x.day === n);
@@ -2587,7 +2628,7 @@ async function saveDraft(n, onlyFields) {
           changes.publishTime = pp.hour + ':' + pp.minute;
         } else { changes.publishTime = ''; changes.scheduledAt = null; }
       }
-      if (choicesTouched) changes.choices = choices;
+      if (choicesTouched) { choices.shirtType = 'hoodie'; changes.choices = choices; }   /* one garment only */
       changes.history = [...history, ...(old.history || [])].slice(0, 80);
       tx.update(ref, changes);
       return { ...old, ...changes };
@@ -2600,6 +2641,7 @@ async function saveDraft(n, onlyFields) {
       delete state.drafts[key];
     }
     Object.assign(d, next);
+    if (Object.keys(draft).some(k => ['shirtColor', 'shirtType', 'logoId', 'logoSize'].indexOf(k) >= 0)) await syncOutfitDoc(n, d);
     if (state.shown) { delete state.shown['first@' + n]; delete state.shown['outfit@' + n]; }
     renderPlan(); renderDay(n);
     toast(en ? 'Saved' : 'تم الحفظ');
@@ -3238,7 +3280,7 @@ document.addEventListener('click', async e => {
     if (draftCount(n)) { await saveDraft(n); }
     const type = t.dataset.gen ? 'generate' : 'publish';
     const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook, hookWords: hookWords(d),
-      look: { shirtType: (d.choices || {}).shirtType, shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false,
+      look: { shirtType: 'hoodie', shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false,
         logoId: (d.choices || {}).logoId || '', logoSize: (d.choices || {}).logoId ? ((d.choices || {}).logoSize || 'small') : '' },
       script: { narration: d.narration, steps: d.steps, cta: d.cta,
         ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '' },
