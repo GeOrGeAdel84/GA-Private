@@ -2298,6 +2298,7 @@ function mergeRenderRow(row) {
   state.renders[id] = next;
   if (next.status === 'done' && (next.videoUrl || (PLAYABLE_MEDIA[id] && PLAYABLE_MEDIA[id].video))) applyRender(next);
   syncRenderDoc(id, Object.assign({}, row, { version: v }));
+  try { refreshRenderStateChip(); } catch (e) {}
   if (next.status === 'done' || next.status === 'failed') stripRenderScript(id, next.status);
 }
 /* the bus file is published separately from the page, so a missing or broken
@@ -2767,6 +2768,22 @@ function renderState(n) {
   if (running && v) text += (en ? ' · a new version is rendering' : ' · وفيه نسخة جديدة بتتجهز');
   return { text, v, published, running, tone: (v && published) ? 'ok' : (running ? 'wait' : 'none') };
 }
+function renderStateChip(n) {
+  const rs = renderState(n);
+  const c = rs.tone === 'ok' ? '#34d399' : rs.tone === 'wait' ? '#f5c542' : '#94a3b8';
+  return `<div class="rstate" id="rstate" style="display:flex;align-items:center;gap:8px;margin:8px 0 2px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:13px;font-weight:700;color:#e2e8f0"><span style="width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:${c}"></span><span>${esc(rs.text)}</span></div>`;
+}
+/* the render sheet arrives after the day page is drawn: the state line has to
+   follow it, or the page keeps saying "nothing ready yet" about a version that
+   finished and is published */
+function refreshRenderStateChip() {
+  const m = (location.hash || '').match(/^#\/day\/(\d+)/);
+  if (!m) return;
+  const el = document.getElementById('rstate');
+  if (!el) return;
+  const n = Number(m[1]);
+  el.outerHTML = renderStateChip(n);
+}
 function renderStateText(n) { const s = renderState(n); return 'آخر نسخة: ' + (s.v ? s.v : '—') + (s.published ? ' (ملفاتها على الصفحة)' : (s.v ? ' (ملفاتها لسه متنشرتش)' : '')) + (s.running ? ' · فيه طلب جديد شغال' : ''); }
 /* the row is the truth about a finished version. this compares what the day holds
    now with what that version was rendered from, so the page can say "ready" and
@@ -2996,8 +3013,7 @@ function renderDay(n) {
   box.innerHTML = `
     <button class="btn btn-ghost" data-back="plan">${T('backPlan')}</button>
     ${lockBanner(d, lk)}
-    ${(() => { const rs = renderState(d.day); const c = rs.tone === 'ok' ? '#34d399' : rs.tone === 'wait' ? '#f5c542' : '#94a3b8';
-      return `<div class="rstate" style="display:flex;align-items:center;gap:8px;margin:8px 0 2px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:13px;font-weight:700;color:#e2e8f0"><span style="width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:${c}"></span><span>${esc(rs.text)}</span></div>`; })()}
+    ${renderStateChip(d.day)}
     ${state.live && !lk.locked ? `<div class="draftbar ${draftCount(d.day) ? 'on' : ''}"><span>${draftCount(d.day) ? (LANG === 'en' ? perfNum(draftCount(d.day)) + ' unsaved changes' : perfNum(draftCount(d.day)) + ' تعديلات لم تُحفظ') : (LANG === 'en' ? 'No unsaved changes' : 'مفيش تغييرات غير محفوظة')}</span><span class="muted small">${LANG === 'en' ? 'Actions are at the bottom of the page' : 'الأزرار في آخر الصفحة'}</span></div>` : ''}
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
