@@ -2961,10 +2961,14 @@ async function syncOutfitDoc(n, day, loud) {
     if (loud) toast(en ? 'Saved here. The request in flight keeps the outfit it was sent with — your change goes with the next render.' : 'اتحفظ هنا. الطلب اللي شغال بيفضل بلبسه اللي اتبعت بيه — تعديلك هيروح مع الريندر الجاي.', 8000);
     return true;
   }
+  /* the garment he picked, not a fixed one. only the render request payload
+     narrows it to what the renderer can draw; this mirror is the record of his
+     choice, and the page shows the same thing. */
+  const garment = o.garment || 'hoodie';
   const payload = {
     dayId: id,
     day: Number(n),
-    outfit: { type: 'hoodie', color: o.color, colorName: o.colorName },
+    outfit: { type: garment, color: o.color, colorName: o.colorName },
     logoId: o.logoId,
     logoSize: o.logoSize,
     logoInk: o.logoInk,
@@ -2972,7 +2976,15 @@ async function syncOutfitDoc(n, day, loud) {
   };
   try {
     await state.db.collection('renders').doc(id).set(payload, { merge: true });
-    logPush('ok', 'اللبس في السجل', id + ' — ' + o.color + (o.colorName && o.colorName !== o.color ? ' ' + o.colorName : '') + ' · هودي · ' + o.logoId + ' ' + o.logoSize);
+    logPush('ok', 'اللبس في السجل', id + ' — ' + garment + ' · ' + o.color + (o.colorName && o.colorName !== o.color ? ' ' + o.colorName : '') + ' · ' + (o.logoId || 'بدون براند') + ' ' + o.logoSize);
+    try {
+      const chk = await state.db.collection('renders').doc(id).get();
+      const got = (chk && chk.exists ? (chk.data() || {}) : {});
+      const gotType = (got.outfit || {}).type || '';
+      const gotColor = (got.outfit || {}).color || '';
+      if (gotType && gotType !== garment) logPush('error', 'اللبس في السجل', id + ' — السجل فيه ' + gotType + ' والمفروض ' + garment);
+      else logPush('ok', 'اللبس في السجل', id + ' — اتأكد من السجل: ' + gotType + ' · ' + gotColor);
+    } catch (e2) {}
     return true;
   } catch (e) {
     logPush('fail', 'اللبس في السجل', id + ' — ما اتكتبش: ' + errText(e));
@@ -3028,6 +3040,21 @@ async function saveDraft(n, onlyFields) {
     /* every save mirrors the outfit, not only the ones that touch it: a day
        saved before a brand was picked still needs the brand once it is. */
     const touchedOutfit = Object.keys(draft).some(k => ['shirtColor', 'shirtType', 'logoId', 'logoSize', 'logoInk'].indexOf(k) >= 0);
+    try {
+      const snap2 = await state.db.collection('days').doc('day-' + String(n).padStart(2, '0')).get({ source: 'server' });
+      const stored = (snap2 && snap2.exists ? (snap2.data() || {}) : null);
+      if (stored) {
+        const norm = v => (Array.isArray(v) ? JSON.stringify(v) : String(v === undefined || v === null ? '' : v));
+        const bad = [];
+        Object.keys(draft).forEach(k => {
+          const want = draft[k].value;
+          const got = draft[k].choice ? ((stored.choices || {})[k]) : stored[k];
+          if (norm(got) !== norm(want)) bad.push(k + ': السجل فيه «' + norm(got).slice(0, 40) + '» والمفروض «' + norm(want).slice(0, 40) + '»');
+        });
+        if (bad.length) logPush('error', 'حفظ', 'اتكتب في الصفحة بس السجل مختلف — ' + bad.join(' · '), { dayId: 'day-' + String(n).padStart(2, '0') });
+        else logPush('ok', 'حفظ', 'اتأكد من السجل: ' + Object.keys(draft).join(' · '), { dayId: 'day-' + String(n).padStart(2, '0') });
+      }
+    } catch (e3) {}
     await syncOutfitDoc(n, d, touchedOutfit);
   } catch (e) {
     appLog('error', 'saveDraft', (e && e.code) || (e && e.message) || 'unknown', { stack: e && e.stack, dayId: 'day-' + String(n).padStart(2, '0') });
@@ -3773,6 +3800,12 @@ document.addEventListener('change', e => {
   if (fld === 'steps') v = v.split('\n').map(x => x.trim()).filter(Boolean);
   const isChoice = fld === 'ctaLine1' || fld === 'ctaLine2';
   stage(d, fld, v, e.target.dataset.label, isChoice, true);
+  /* the edit saves itself. a block whose Save button never receives a press is a
+     block that loses his work, so there is nothing left for him to press. */
+  if (d && state.live && !lockInfo(d).locked && draftOf(d.day)[fld]) {
+    logPush('ok', 'حفظ تلقائي', (e.target.dataset.label || fld) + ' — بيتحفظ لوحده', { dayId: 'day-' + String(d.day).padStart(2, '0') });
+    saveDraft(d.day, [fld]);
+  }
 });
 
 $$('.tab').forEach(t => t.addEventListener('click', () => { location.hash = '#/' + t.dataset.tab; }));
