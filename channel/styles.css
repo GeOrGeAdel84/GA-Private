@@ -238,7 +238,7 @@ body.light .ios-notify-hint{background:#fff;color:#0f172a;border-color:rgba(15,2
 .sw{flex:0 0 auto;width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
 .sw.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(245,197,66,.25)}
 .dactions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.btn{border-radius:11px;padding:9px 15px;font-size:13px;font-weight:800;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);text-decoration:none;display:inline-flex;align-items:center}
+.btn{border-radius:11px;padding:9px 15px;font-size:13px;font-weight:800;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center;gap:6px}
 .btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold-2));color:#060d1f;border-color:var(--gold)}
 .btn-solid{background:rgba(255,255,255,.08)}
 .btn-ghost{background:transparent;color:var(--muted);font-size:12.5px}
