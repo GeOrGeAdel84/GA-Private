@@ -1134,7 +1134,7 @@ function repoMedia(day) { return PLAYABLE_MEDIA['day-' + String(day).padStart(2,
 /* the poster is drawn from the day's own fields, so a title edit or a hook word
    colour shows up on it straight away instead of sitting in a baked PNG */
 const POSTER_W = 1080, POSTER_H = 1920;
-const POSTER_TEXT = { x: 48, y: 420, w: 984, h: 440 };
+const POSTER_TEXT = { x: 48, y: 420, w: 984, h: 500 };
 const POSTER_FONT = '"Cairo", system-ui, -apple-system, sans-serif';
 const POSTER_CLEAN = /[^\u0600-\u06FFA-Za-z0-9]/g;
 function shownOf(sec, n) { return (state.shown && state.shown[sec + '@' + n]) || null; }
@@ -1166,9 +1166,8 @@ function drawPoster(ctx, W, H, d) {
   if (base) {
     try { const px = ctx.getImageData(Math.round(bx + 2), Math.round(by + 2), 1, 1).data; bg = 'rgb(' + px[0] + ',' + px[1] + ',' + px[2] + ')'; } catch (e) { /* tainted canvas: keep the default */ }
   }
-  ctx.fillStyle = bg; ctx.fillRect(bx, by, bw, bh);
   const words = posterWordList(d);
-  if (!words.length) return;
+  if (!words.length) { ctx.fillStyle = bg; ctx.fillRect(bx, by, bw, bh); return; }
   ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
   const lhOf = sz => Math.round(sz * 1.18);
   /* lines are measured and drawn with the same font, so the text can never
@@ -1184,12 +1183,28 @@ function drawPoster(ctx, W, H, d) {
     if (cur.length) lines.push(cur);
     return lines;
   };
+  /* fit first, then paint the zone to the height that was actually used: the old
+     order filled a fixed box and drew whatever the wrap produced, so a line that
+     did not fit showed as the tops of its letters over the artwork. */
   let size = Math.round(bw * 0.105);
   let lines = buildLines(size);
   while (size > 14 && lines.length * lhOf(size) > bh) { size -= 2; lines = buildLines(size); }
-  const lh = lhOf(size);
+  let lh = lhOf(size);
+  let needH = lines.length * lh;
+  /* even at the smallest size a long hook can need more room: grow the zone down
+     the poster, never let a line hang over the artwork */
+  const maxH = Math.max(bh, H - by - 2 * sc);
+  const boxH = Math.min(Math.max(bh, needH), maxH);
+  if (needH > boxH) {
+    /* the last resort: shrink until it fits the room the poster has */
+    while (size > 10 && lines.length * lhOf(size) > boxH) { size -= 1; lines = buildLines(size); lh = lhOf(size); needH = lines.length * lh; }
+  }
+  ctx.fillStyle = bg; ctx.fillRect(bx, by, bw, Math.min(boxH, Math.max(needH, bh)));
+  ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+  ctx.font = '900 ' + size + 'px ' + POSTER_FONT;
   lines.forEach((ln, i) => {
     let x = bx + bw; const y = by + i * lh;
+    if (y + size > by + Math.min(boxH, Math.max(needH, bh)) + 1) return;   /* never draw past the zone */
     ln.forEach(cell => { ctx.fillStyle = cell.w.color || '#ffffff'; ctx.fillText(cell.w.text, x, y); x -= cell.wd; });
   });
 }
