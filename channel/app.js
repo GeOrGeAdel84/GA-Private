@@ -1348,6 +1348,7 @@ function normPoses(raw) {
       largeCx: Number(g.large_logo_centre_x),
       printed: g.engine_printed_box_px || null,
       smallC: g.small_logo_centre || null,
+      strings: g.strings_layer || '',
       chestW: Number(g.chest_width_w) || null
     } : null);
     out.poses.push({ id: Number(k) || 0, shirt: mk(p.shirt), tshirt: mk(p.tshirt), hoodie: mk(p.hoodie), suit: mk(p.suit) });
@@ -1618,30 +1619,19 @@ function drawPose(ctx, canvas, pose, o, m) {
     const li = img(logoUrl(o.logoId, inkFor(o.color)));
     if (li && lx !== null && ly !== null) {
       const px = { x: lx * sx, y: ly * sy, w: lw * sx, h: lh * sy };
+      /* the print is burned into the fabric, then everything that stands in
+         front of the fabric is drawn over it: the cords, then the hand, then the
+         watch that rides on the hand layer. nothing is punched out of the print,
+         so no hole shows through where they cross. */
+      ctx.drawImage(li, px.x, px.y, px.w, px.h);
+      const cords = (o.garment === 'hoodie' && g.strings) ? img(POSE_DIR + g.strings) : null;
+      if (cords) ctx.drawImage(cords, 0, 0, W, H);
       const hand = g.hand ? img(POSE_DIR + g.hand) : null;
-      /* the render engine zeroes the print's alpha on skin, so the hand reads in front of
-         the logo - and nothing else is painted, which keeps the watch and sleeve intact */
-      const knocked = hand ? logoKnockout(pose.id, li, hand, px, W, H) : null;
-      if (knocked) ctx.drawImage(knocked, 0, 0);
-      else ctx.drawImage(li, px.x, px.y, px.w, px.h);
+      if (hand) ctx.drawImage(hand, 0, 0, W, H);
     }
   }
 }
 
-function logoKnockout(poseId, li, hand, px, W, H) {
-  const key = 'logo:' + poseId + ':' + (li.src || '') + ':' + W + ':' + [px.x, px.y, px.w, px.h].join(',');
-  const hit = state.imgCache[key];
-  if (hit && hit.done) return hit.el;
-  const off = document.createElement('canvas');
-  off.width = W; off.height = H;
-  const ox = off.getContext('2d');
-  ox.drawImage(li, px.x, px.y, px.w, px.h);
-  ox.globalCompositeOperation = 'destination-out';
-  ox.drawImage(hand, 0, 0, W, H);
-  ox.globalCompositeOperation = 'source-over';
-  state.imgCache[key] = { el: off, done: true };
-  return off;
-}
 function paintPreview() {
   const wrap = document.getElementById('outfitPreview');
   if (!wrap) return;
@@ -1764,14 +1754,51 @@ const PLAYABLE_MEDIA = {
   'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
   'day-05': { video: 'media/day-05/v6-85d9f630.mp4', poster: 'media/day-05/poster-v6-5acb1e00.png', version: 6, durationSec: 62.977, renderedAt: '2026-12-24T01:42:00+02:00', outfit: { color: '#111111', colorName: 'أسود' } }
 };
-function playableUrl(dayId, kind, url) {
+/* the repo copy is the only thing the page can actually play and draw, but it is
+   only the right copy when it is the same version or newer than the render the
+   card is showing. an older repo file must never win over a newer render, which
+   is what made a finished video fall back to an earlier version. */
+const REPO_MEDIA = {};
+const REPO_MEDIA_ASKED = {};
+function repoMediaFile(dayId, version, kind) {
+  const v = Number(version) || 0;
+  if (!v) return '';
+  const row = REPO_MEDIA[dayId];
+  if (row && row[kind] && row[kind][v]) return row[kind][v];
+  if (!REPO_MEDIA_ASKED[dayId]) { REPO_MEDIA_ASKED[dayId] = 1; loadRepoMedia(dayId); }
+  return '';
+}
+/* the video and poster files are published under media/<day>/v<version>-<hash>,
+   so the version in the render document finds its own file without a list kept
+   in this source file */
+async function loadRepoMedia(dayId) {
+  try {
+    const res = await fetch('https://api.github.com/repos/GeOrGeAdel84/GA-Private/contents/channel/media/' + encodeURIComponent(dayId), { cache: 'no-cache' });
+    if (!res.ok) { delete REPO_MEDIA_ASKED[dayId]; return; }
+    const list = await res.json();
+    const out = { video: {}, poster: {} };
+    (Array.isArray(list) ? list : []).forEach(f => {
+      const name = String((f && f.name) || '');
+      let mm = name.match(/^poster-v(\d+)-[0-9a-z]+\.(png|jpe?g|webp)$/i);
+      if (mm) { out.poster[Number(mm[1])] = 'media/' + dayId + '/' + name; return; }
+      mm = name.match(/^v(\d+)-[0-9a-z]+\.(mp4|webm|mov)$/i);
+      if (mm) out.video[Number(mm[1])] = 'media/' + dayId + '/' + name;
+    });
+    REPO_MEDIA[dayId] = out;
+    const m = (location.hash || '').match(/^#\/day\/(\d+)/);
+    if (m && dayDocId(m[1]) === dayId) paintRender(Number(m[1]));
+    renderPlan();
+  } catch (e) { delete REPO_MEDIA_ASKED[dayId]; }
+}
+function playableUrl(dayId, kind, url, version) {
   const m = PLAYABLE_MEDIA[String(dayId)];
   const isHosted = /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(url || '');
-  /* the repo copy is the only thing the page can actually play and draw: it wins
-     whenever it exists. A Drive link is a web page, not a file - it can never be
-     an <img> and it cannot play inside a <video>. */
-  if (m && m[kind] && (isHosted || !url)) return m[kind];
-  if (kind === 'poster' && isHosted) return (m && m[kind]) || '';
+  const v = Number(version) || 0;
+  const mv = Number((m || {}).version) || 0;
+  if (m && m[kind] && mv >= v && (isHosted || !url)) return m[kind];
+  const own = repoMediaFile(dayId, v, kind);
+  if (own) return own;
+  if (kind === 'poster' && isHosted && !v) return (m && m[kind]) || '';
   return url || '';
 }
 /* the newest completed render, kept even while a newer version is still queued:
@@ -2045,8 +2072,9 @@ async function applyRender(r) {
   const n = Number(r.day); if (!n) return;
   const d = state.days.find(x => x.day === n); if (!d) return;
   const meta = (d.choices || {}).renderMeta || {};
-  const mediaV = Number((PLAYABLE_MEDIA[r.dayId] || {}).version) || 0;
-  const target = Math.max(Number(r.version) || 0, mediaV);
+  /* the version that finished is the version that goes on the day; a list kept
+     in this file must not outrank a real render */
+  const target = Number(r.version) || 0;
   if (Number(meta.version || 0) >= target && d.videoUrl) return;
   if (!state.live || lockInfo(d).locked) return;
   const at = r.renderedAt && r.renderedAt.toMillis ? r.renderedAt.toMillis() : (Date.parse(r.renderedAt || '') || null);
