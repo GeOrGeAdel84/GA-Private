@@ -1449,7 +1449,10 @@ function platformLinks(links) {
 function dayVideoUrl(d) {
   const repo = (repoMedia(d.day) || {}).video || repoMediaBest(dayDocId(d.day), 'video', 9999) || '';
   const stored = safeUrl(d.videoUrl) || '';
-  if (repo && (!stored || !/^https?:/i.test(stored))) return repo;
+  /* a Drive page is not a video: the player cannot stream it, and a stored Drive
+     link must never outrank the file that is published and playable */
+  const hosted = /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(stored);
+  if (repo && (hosted || !stored || !/^https?:/i.test(stored))) return repo;
   return stored || repo;
 }
 function videoBlock(d) {
@@ -2751,11 +2754,14 @@ function renderState(n) {
   const running = cur.status === 'queued' || cur.status === 'running';
   const done = state.rendersDone[id] || null;
   const v = Number(done && done.version) || 0;
+  const listed = !!REPO_MEDIA[id] || !!REPO_MEDIA_ERR[id];
   const published = v ? !!repoMediaFile(id, v, 'video') : false;
   const when = done && done.renderedAt && done.renderedAt.toMillis ? done.renderedAt.toMillis() : (done ? (Date.parse(String(done.renderedAt || '')) || 0) : 0);
   let text;
   if (v && published) text = (en ? 'Ready: version ' : 'جاهز: نسخة ') + perfNum(v) + (when ? ' · ' + formatCairoClock(when) : '');
-  else if (v) text = (en ? 'Version ' : 'نسخة ') + perfNum(v) + (en ? ' finished on the sheet — its files are not on the page yet' : ' خلصت على الشيت — ملفاتها لسه متنشرتش على الصفحة');
+  else if (v) text = listed
+    ? (en ? 'Version ' : 'نسخة ') + perfNum(v) + (en ? ' finished on the sheet — its files are not on the page yet' : ' خلصت على الشيت — ملفاتها لسه متنشرتش على الصفحة')
+    : (en ? 'Ready: version ' : 'جاهز: نسخة ') + perfNum(v);
   else if (running) text = (en ? 'Rendering version ' : 'بتتجهز نسخة ') + perfNum(Number(cur.version) || 0);
   else text = en ? 'No finished version yet' : 'لسه مفيش نسخة جاهزة';
   if (running && v) text += (en ? ' · a new version is rendering' : ' · وفيه نسخة جديدة بتتجهز');
