@@ -1825,7 +1825,7 @@ function watchRenders() {
 }
 const PLAYABLE_MEDIA = {
   'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
-  'day-05': { video: 'media/day-05/v6-85d9f630.mp4', poster: 'media/day-05/poster-v6-5acb1e00.png', version: 6, durationSec: 62.977, renderedAt: '2026-12-24T01:42:00+02:00', outfit: { color: '#111111', colorName: 'أسود' } }
+  'day-05': { video: 'media/day-05/v7-61c346a7.mp4', poster: 'media/day-05/v7-61c346a7-poster.png', version: 7, durationSec: 62.977, renderedAt: '2026-12-24T10:30:20Z', outfit: { color: '#111111', colorName: 'أسود' } }
 };
 /* the repo copy is the only thing the page can actually play and draw, but it is
    only the right copy when it is the same version or newer than the render the
@@ -1852,10 +1852,14 @@ async function loadRepoMedia(dayId) {
     const out = { video: {}, poster: {} };
     (Array.isArray(list) ? list : []).forEach(f => {
       const name = String((f && f.name) || '');
-      let mm = name.match(/^poster-v(\d+)-[0-9a-z]+\.(png|jpe?g|webp)$/i);
-      if (mm) { out.poster[Number(mm[1])] = 'media/' + dayId + '/' + name; return; }
-      mm = name.match(/^v(\d+)-[0-9a-z]+\.(mp4|webm|mov)$/i);
-      if (mm) out.video[Number(mm[1])] = 'media/' + dayId + '/' + name;
+      /* one published file per version: v<version>-<hash>.mp4 and
+         v<version>-<hash>-poster.png, with the older poster-v<n>-<hash>.png
+         names still understood */
+      const mm = name.match(/^(?:poster-)?v(\d+)-([0-9a-z]+)(?:-poster)?\.(mp4|webm|mov|png|jpe?g|webp)$/i);
+      if (!mm) return;
+      const ver = Number(mm[1]);
+      if (/^(mp4|webm|mov)$/i.test(mm[3])) out.video[ver] = 'media/' + dayId + '/' + name;
+      else out.poster[ver] = 'media/' + dayId + '/' + name;
     });
     REPO_MEDIA[dayId] = out;
     const m = (location.hash || '').match(/^#\/day\/(\d+)/);
