@@ -1746,11 +1746,13 @@ async function syncRenderDoc(id, row) {
   if (!state.live || !state.user || !state.db) return;
   const status = String(row.status || '').toLowerCase();
   if (!status || status === 'queued') return;          /* the page's own request wrote that */
-  const v = Number(row.version) || 0;
+  const v = Number(String(row.version == null ? '' : row.version).replace(/[^0-9.]/g, '')) || 0;
   if (!v) return;
   const progress = Math.max(0, Math.min(100, Math.round(Number(row.progress) || 0)));
   const message = String(row.message || '').slice(0, 400);
-  const sig = [status, v, progress, message].join('|');
+  /* C, E, F and G are what he is waiting on: status, the readable line, the video
+     and the poster. A change in any of them is mirrored. */
+  const sig = [status, v, progress, message, row.videoUrl || '', row.posterUrl || ''].join('|');
   if (RENDER_SYNCED.get(id) === sig) return;
   const cur = state.renders[id] || {};
   const cv = Number(cur.version) || 0;
@@ -1759,6 +1761,14 @@ async function syncRenderDoc(id, row) {
   const ms = x => (x && x.toMillis ? x.toMillis() : (Date.parse(String(x || '')) || null));
   const ts = m => (window.firebase && firebase.firestore && firebase.firestore.Timestamp) ? firebase.firestore.Timestamp.fromMillis(m) : new Date(m).toISOString();
   const fields = { status, version: v, progress, message };
+  const outfit = {
+    type: row.outfitType || '',
+    color: row.outfitColor || '',
+    colorName: row.outfitColorName || ''
+  };
+  if (outfit.type || outfit.color || outfit.colorName) fields.outfit = outfit;
+  if (row.logoId) fields.logoId = row.logoId;
+  if (row.logoSize) fields.logoSize = row.logoSize;
   if (status === 'done') {
     const at = ms(row.renderedAt) || Date.now();
     Object.assign(fields, {
@@ -1810,7 +1820,7 @@ function mergeRenderRow(row) {
   if (next.day === undefined) next.day = Number(id.replace(/\D+/g, '')) || cur.day || 0;
   state.renders[id] = next;
   if (next.status === 'done' && (next.videoUrl || (PLAYABLE_MEDIA[id] && PLAYABLE_MEDIA[id].video))) applyRender(next);
-  syncRenderDoc(id, Object.assign({ version: v }, row));
+  syncRenderDoc(id, Object.assign({}, row, { version: v }));
   if (next.status === 'done' || next.status === 'failed') stripRenderScript(id, next.status);
 }
 /* the bus file is published separately from the page, so a missing or broken
