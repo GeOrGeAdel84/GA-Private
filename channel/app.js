@@ -3189,6 +3189,7 @@ function renderDay(n) {
     ${lockBanner(d, lk)}
     ${renderStateChip(d.day)}
     ${state.live && !lk.locked ? `<div class="draftbar ${draftCount(d.day) ? 'on' : ''}"><span>${draftCount(d.day) ? (LANG === 'en' ? perfNum(draftCount(d.day)) + ' unsaved changes' : perfNum(draftCount(d.day)) + ' تعديلات لم تُحفظ') : (LANG === 'en' ? 'No unsaved changes' : 'مفيش تغييرات غير محفوظة')}</span><span class="muted small">${LANG === 'en' ? 'Actions are at the bottom of the page' : 'الأزرار في آخر الصفحة'}</span></div>` : ''}
+    ${templateBlockHtml(d, DIS)}
     <div class="page-head" style="margin-top:10px"><div><h1>${LANG==='en'?'Day':'يوم'} ${d.day} — ${esc(d.title)}</h1>
       <p class="muted small">${esc(d.platform || '')} · ${dateLabel(d.date)}</p>
       ${d.publishedTimes ? `<p class="muted small">${PLATFORMS.filter(p=>d.publishedTimes[p.key]).map(p=>{const t=Date.parse(d.publishedTimes[p.key]);return `${pLabel(p)}: ${Number.isFinite(t)?formatCairoClock(t):esc(d.publishedTimes[p.key])}`;}).join(' · ')}</p>` : ''}</div>
@@ -3257,7 +3258,6 @@ function renderDay(n) {
       </div>
       ${previewHtml(d)}
     </div>
-    ${templateBlockHtml(d, DIS)}
     <div class="glass col" style="margin-top:12px" id="scriptBlock">
       ${secHead(T('script') + ' ' + (lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`), d.day, 'script', { dis: DIS })}
       ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
