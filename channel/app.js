@@ -621,6 +621,7 @@ function showTab(name) {
 function renderAll() {
   if (!state.ready) return;
   renderDetail(); renderCompare(); renderPlan();
+  setTimeout(paintAllPosters, 0);
   const h = location.hash.replace(/^#\/?/, '');
   let m;
   if ((m = h.match(/^day\/(\d+)$/))) renderDay(Number(m[1]));
@@ -1068,7 +1069,7 @@ function renderPlan() {
     const editChip = !closed ? `<span class="edit-chip">${editStateText(lk)}</span>` : lk.reason==='soon' ? `<span class="edit-chip edit-chip-locked">${T('lockedEdit')}</span>` : '';
     return `<div class="day-cell">
       <button class="day-card glass" data-day="${d.day}">
-      <div class="poster">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}" loading="lazy">` : `<span class="poster-ph">${d.day}</span>`}
+      <div class="poster"><canvas data-poster-canvas="${d.day}" width="360" height="640" style="width:100%;height:auto;display:block"></canvas>
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
         ${hook && !posterFor(d) ? coloredWords(hookWords(d), 'poster-hook') : ''}
@@ -1176,6 +1177,18 @@ function drawPoster(ctx, W, H, d) {
   lines.forEach((ln, i) => {
     let x = bx + bw; const y = by + i * lh;
     ln.forEach(cell => { ctx.fillStyle = cell.w.color || '#ffffff'; ctx.fillText(cell.w.text, x, y); x -= cell.wd; });
+  });
+}
+/* one poster, one source of truth: every canvas on the page - the plan grid's
+   card and the day page - is painted by drawPoster from the day's own saved hook
+   and word colours. a baked image is the renderer's copy of an older hook, which
+   is why the grid and the day page used to disagree. */
+function paintAllPosters() {
+  document.querySelectorAll('[data-poster-canvas]').forEach(cv => {
+    const n = Number(cv.dataset.posterCanvas);
+    const d = state.days.find(x => x.day === n);
+    if (!d) return;
+    try { drawPoster(cv.getContext('2d'), cv.width, cv.height, d); } catch (e) {}
   });
 }
 function paintPoster(n) {
@@ -3039,7 +3052,7 @@ async function saveDraft(n, onlyFields) {
     }
     Object.assign(d, next);
     if (state.shown) { delete state.shown['first@' + n]; delete state.shown['outfit@' + n]; }
-    renderPlan(); renderDay(n);
+    renderPlan(); renderDay(n); setTimeout(paintAllPosters, 0);
     toast(en ? 'Saved' : 'تم الحفظ');
     logPush('ok', 'حفظ', 'اتحفظ: ' + Object.keys(draft).map(k => (draft[k].label || k)).join(' · '), { dayId: 'day-' + String(n).padStart(2, '0') });
     /* every save mirrors the outfit, not only the ones that touch it: a day
