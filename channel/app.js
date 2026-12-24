@@ -1472,7 +1472,9 @@ function rowPosterPath(d) {
   return p;
 }
 function posterFor(d) {
-  if (/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '')) return d.posterData;
+  /* his own upload comes first: a poster he made outside is the poster, whatever
+     the renderer published */
+  if (/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '')) return d.posterData;
   const fromRow = rowPosterPath(d);
   if (fromRow) return fromRow;
   const repo = (repoMedia(d.day) || {}).poster || repoMediaBest(dayDocId(d.day), 'poster', 9999) || '';
@@ -2619,7 +2621,10 @@ async function requestRender(n) {
       ctaLine1: fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''),
       ctaLine2: fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''),
       outfit,
-      templateId: templateKeyOf(d)
+      templateId: templateKeyOf(d),
+      /* his own first screen, when he uploaded one: the renderer draws the video
+         on top of it instead of composing a poster of its own */
+      posterUpload: /^data:image\//.test(d.posterData || '') ? d.posterData : ''
     },
     outfit,
     logoId: o.logoId,
@@ -3178,6 +3183,103 @@ async function setTemplate(day, key) {
   renderPlan();
   if (location.hash === '#/day/' + day) renderDay(day);
 }
+/* ---------- صورة الهوك المرفوعة ---------- */
+/* he designs the first screen outside and uploads it. a public page holds no
+   token, so it cannot write into the repo the way the renderer does; the file is
+   kept in the day document as an image blob instead - the same place the page
+   already reads first for the preview, so the poster he uploaded is the poster
+   the page shows. nothing else on the day is touched: one field, nothing reset. */
+const POSTER_UP_MAX = 620000;      /* base64 characters kept in the document */
+function posterUploadHtml(d, dis) {
+  const en = LANG === 'en';
+  const has = /^data:image\//.test(d.posterData || '');
+  return `<div class="poster-up" style="margin-top:8px">
+    <label class="btn btn-ghost" style="cursor:pointer;display:inline-flex">
+      ${en ? 'Upload the hook image' : 'ارفع صورة الهوك'}
+      <input type="file" accept="image/*" data-poster-upload="${d.day}" style="display:none"${dis}>
+    </label>
+    ${has ? `<button type="button" class="btn btn-ghost" data-poster-clear="${d.day}"${dis}>${en ? 'Remove the uploaded image' : 'امسح الصورة المرفوعة'}</button>` : ''}
+    <div class="muted small" style="margin-top:6px">${en
+      ? (has ? 'The poster above is the image you uploaded. Remove it to go back to the generated cover.'
+             : 'Pick a file from your device and the poster above shows it straight away. It saves with the day and nothing else changes.')
+      : (has ? 'البوستر اللي فوق هو الصورة اللي رفعتها. امسحها ترجع للغلاف اللي بيتولّد لوحده.'
+             : 'اختار ملف من جهازك، والبوستر اللي فوق هيعرضه على طول. بيتحفظ مع اليوم ومش بيغيّر أي حاجة تانية.')}</div>
+  </div>`;
+}
+function fileToImage(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = () => rej(new Error('read failed'));
+    fr.onload = () => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => rej(new Error('decode failed'));
+      im.src = String(fr.result || '');
+    };
+    fr.readAsDataURL(file);
+  });
+}
+function posterEncode(im) {
+  /* his design is not cropped: it is fitted whole onto a 9:16 canvas, and the
+     margin takes the colour of the image's own corner so nothing shows a seam */
+  const W = POSTER_W, H = POSTER_H;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d');
+  let bg = '#0b1220';
+  try {
+    const probe = document.createElement('canvas'); probe.width = 1; probe.height = 1;
+    const pc = probe.getContext('2d'); pc.drawImage(im, 0, 0, 1, 1);
+    const px = pc.getImageData(0, 0, 1, 1).data;
+    bg = 'rgb(' + px[0] + ',' + px[1] + ',' + px[2] + ')';
+  } catch (e) { /* keep the default */ }
+  cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+  const r = Math.min(W / im.naturalWidth, H / im.naturalHeight);
+  const w = Math.round(im.naturalWidth * r), h = Math.round(im.naturalHeight * r);
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(im, Math.round((W - w) / 2), Math.round((H - h) / 2), w, h);
+  const tries = [['image/webp', 0.9], ['image/webp', 0.75], ['image/jpeg', 0.8], ['image/png', 1]];
+  let out = '';
+  for (const t of tries) {
+    try { out = cv.toDataURL(t[0], t[1]); } catch (e) { out = ''; }
+    if (out && out.indexOf('data:image/') === 0 && out.length <= POSTER_UP_MAX) return out;
+  }
+  /* still too heavy for one document: shrink the canvas and take the best one */
+  const small = document.createElement('canvas'); small.width = 720; small.height = 1280;
+  small.getContext('2d').drawImage(cv, 0, 0, 720, 1280);
+  for (const t of tries) {
+    try { out = small.toDataURL(t[0], t[1]); } catch (e) { out = ''; }
+    if (out && out.indexOf('data:image/') === 0) return out;
+  }
+  return out;
+}
+async function readPosterFile(n, file) {
+  const d = state.days.find(x => x.day === n);
+  const en = LANG === 'en';
+  if (!d) return;
+  if (!file || !/^image\//.test(file.type || '')) { toast(en ? 'Pick an image file' : 'اختار ملف صورة'); return; }
+  toast(en ? 'Reading the image…' : 'بيقرا الصورة…', 3000);
+  try {
+    const im = await fileToImage(file);
+    const enc = posterEncode(im);
+    if (!enc) throw new Error('encode failed');
+    await patchDay(d, 'posterData', enc, en ? 'Uploaded hook poster' : 'صورة الهوك المرفوعة');
+    logPush('ok', en ? 'Hook poster' : 'صورة الهوك', (en ? 'uploaded, ' : 'اترفعت، ') + Math.round(enc.length / 1024) + ' KB');
+    paintPoster(n); repaintPostersSoon();
+    if (location.hash === '#/day/' + n) renderDay(n);
+  } catch (e) {
+    appLog('error', 'poster-upload', String((e && e.message) || e));
+    toast(en ? 'That image could not be read. Try another file.' : 'الصورة دي ما اتقريتش. جرّب ملف تاني.', 6000);
+  }
+}
+async function clearPosterUpload(n) {
+  const d = state.days.find(x => x.day === n);
+  const en = LANG === 'en';
+  if (!d) return;
+  await patchDay(d, 'posterData', '', en ? 'Uploaded hook poster removed' : 'شيل صورة الهوك المرفوعة');
+  logPush('ok', en ? 'Hook poster' : 'صورة الهوك', en ? 'removed, back to the generated cover' : 'اتشالت — رجع الغلاف اللي بيتولّد لوحده');
+  paintPoster(n); repaintPostersSoon();
+  if (location.hash === '#/day/' + n) renderDay(n);
+}
 function renderDay(n) {
   try {
   const d = state.days.find(x => x.day === n);
@@ -3226,6 +3328,7 @@ function renderDay(n) {
           <h4>${T('image')}</h4>
           <div class="poster big"><canvas data-poster-canvas="${d.day}" width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;display:block"></canvas></div>
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
+          ${posterUploadHtml(d, DIS)}
         </div>
       </div>
     </div>
@@ -4283,10 +4386,11 @@ async function recordPublish(d, type) {
 }
 document.addEventListener('click', async e => {
   MAIN_CLICK_BOUND = true;
-  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-poster-clear],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
   if (t.dataset.template) { setTemplate(Number(t.dataset.template), String(t.dataset.val || '')); return; }
+  if (t.dataset.posterClear) { clearPosterUpload(Number(t.dataset.posterClear)); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
   if (t.dataset.draftSave) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; saveDraft(Number(t.dataset.draftSave)); return; }
   if (t.dataset.draftCancel) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; return; }
@@ -4482,6 +4586,13 @@ document.addEventListener('input', e => {
   paintLook(n);
 });
 document.addEventListener('change', e => {
+  const upInp = e.target && e.target.closest ? e.target.closest('input[data-poster-upload]') : null;
+  if (upInp) {
+    const f = (upInp.files && upInp.files[0]) || null;
+    upInp.value = '';
+    if (f) readPosterFile(Number(upInp.dataset.posterUpload), f);
+    return;
+  }
   const ds0 = e.target.dataset || {};
   if ('perfFrom' in ds0 || 'perfTo' in ds0) {
     const f = document.querySelector('[data-perf-from]'), t2 = document.querySelector('[data-perf-to]');
