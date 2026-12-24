@@ -1268,14 +1268,20 @@ async function loadLogos() {
       b.files[e.variant || 'default'] = e.file;
     });
     const NB = { name: 'New Balance (NB mark)', nameAr: 'نيو بالانس (علامة NB)' };
+    /* one logo only: the small NB mark. Every other brand is out of the picker so
+       it cannot be chosen, and any old id drawn on the preview maps to NB. */
     state.logos = Object.values(byId).map(b => ({
       id: b.id, name: b.id === 'new-balance' ? NB.name : b.name, nameAr: b.id === 'new-balance' ? NB.nameAr : b.nameAr, files: b.files,
       file: b.files.white || b.files.black || b.files.color || Object.values(b.files)[0] || ''
-    })).filter(l => l.file);
+    })).filter(l => l.file && l.id === 'new-balance');
     return state.logos.length > 0;
   } catch (e) { return false; }
 }
 function logoById(id) { return state.logos.find(l => l.id === id) || null; }
+/* the only logo that exists is the NB mark; an old stored id (adidas, nike, …)
+   resolves to it instead of drawing a brand that is no longer offered */
+const ONLY_LOGO = 'new-balance';
+function normLogoId(v) { return String(v || '').trim() ? ONLY_LOGO : ''; }
 
 /* ---------- live outfit preview (canvas, matches the render engine) ---------- */
 const POSE_DIR = 'assets/poses/';
@@ -1535,7 +1541,7 @@ function previewOpts() {
     artMissing: artMissing,
     notReady: !!typeKey && !ready,
     color: val('shirtColor') || '',
-    logoId: val('logoId') || '',
+    logoId: normLogoId(val('logoId')),
     logoSize: val('logoSize') || 'small'
   };
 }
@@ -2049,7 +2055,7 @@ async function requestRender(n) {
   const readyType = (wantedType && clothReady(wantedType)) ? wantedType : 'shirt';
   const wearType = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) || 'shirt';
   const suitDay = wearType === 'suit';
-  const logoId = suitDay ? '' : (fieldVal(d, 'logoId', ch.logoId || d.logoId) || '');
+  const logoId = suitDay ? '' : normLogoId(fieldVal(d, 'logoId', ch.logoId || d.logoId));
   const logoSize = logoId ? (fieldVal(d, 'logoSize', ch.logoSize) || 'small') : '';
   const outfit = {
     type: readyType,
@@ -2242,7 +2248,7 @@ function renderDay(n) {
   const lk = lockInfo(d);
   const DIS = lk.locked || !state.live ? ' disabled' : '';
   const suitDay = clothKey(fieldVal(d, 'shirtType', ch.shirtType)) === 'suit';
-  const logoId = suitDay ? '' : (fieldVal(d, 'logoId', ch.logoId || d.logoId) || '');
+  const logoId = suitDay ? '' : normLogoId(fieldVal(d, 'logoId', ch.logoId || d.logoId));
   const logoSize = fieldVal(d, 'logoSize', ch.logoSize) || 'small';
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
       ${opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
@@ -2588,8 +2594,8 @@ async function syncOutfitDoc(n, day) {
     dayId: id,
     day: Number(n),
     outfit: { type: 'hoodie', color: hex, colorName: nm },
-    logoId: ch.logoId || '',
-    logoSize: ch.logoId ? (ch.logoSize || 'small') : '',
+    logoId: normLogoId(ch.logoId || (day && day.logoId)),
+    logoSize: normLogoId(ch.logoId || (day && day.logoId)) ? (ch.logoSize || 'small') : '',
     outfitUpdatedAt: new Date().toISOString()
   };
   try {
@@ -3281,7 +3287,7 @@ document.addEventListener('click', async e => {
     const type = t.dataset.gen ? 'generate' : 'publish';
     const payload = { type, day: d.day, dayId: 'day-' + String(d.day).padStart(2,'0'), title: d.title, hook: (d.choices || {}).hook || d.hook, hookWords: hookWords(d),
       look: { shirtType: 'hoodie', shirtColor: (d.choices || {}).shirtColor, beard: (d.choices || {}).beard !== false,
-        logoId: (d.choices || {}).logoId || '', logoSize: (d.choices || {}).logoId ? ((d.choices || {}).logoSize || 'small') : '' },
+        logoId: normLogoId((d.choices || {}).logoId || d.logoId), logoSize: normLogoId((d.choices || {}).logoId || d.logoId) ? ((d.choices || {}).logoSize || 'small') : '' },
       script: { narration: d.narration, steps: d.steps, cta: d.cta,
         ctaLine1: (d.choices || {}).ctaLine1 || '', ctaLine2: (d.choices || {}).ctaLine2 || '' },
       platform: d.platform, date: d.date,
