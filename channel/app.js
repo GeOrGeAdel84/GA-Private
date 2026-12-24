@@ -2604,6 +2604,19 @@ async function requestRender(n) {
     const snap = await state.db.collection('renders').doc(id).get();
     if (snap && snap.exists) serverVersion = Number((snap.data() || {}).version) || 0;
   } catch (e) { /* offline: fall back to what is in memory */ }
+  /* his picture lives in the day document on the server, and this tab may have
+     been opened before he uploaded it. a press must never send a request with no
+     picture just because the tab is old: read the day fresh and take it from there. */
+  try {
+    const fresh = await state.db.collection('days').doc(id).get({source:'server'});
+    if (fresh.exists) {
+      const pd = (fresh.data() || {}).posterData;
+      if (/^data:image\//.test(pd || '') && pd !== d.posterData) {
+        d.posterData = pd;
+        logPush('ok', 'صورة الهوك', LANG === 'en' ? 'taken from the saved day, not from this tab' : 'اتقرأت من اليوم المحفوظ، مش من التاب');
+      }
+    }
+  } catch (e) { /* offline: the tab copy is all there is */ }
   const version = Math.max(Number(cur.version) || 0, serverVersion) + 1;
   const ch = d.choices || {};
   const o = outfitNow(n, true);
@@ -4251,7 +4264,9 @@ async function patchDay(d, field, value, label, choice = false) {
       if (JSON.stringify(before ?? null) === JSON.stringify(value ?? null)) return null;
       const changes = choice ? { choices: { ...old.choices, [field]: value } }
         : (field === 'hookWords' ? {} : { [field]: value });
-      if (field === 'imageUrl') changes.posterData = '';
+      /* the uploaded picture is his, not a cache of the image URL. saving that one
+         field used to delete it, so an edit to the URL silently threw away the
+         picture he uploaded. the upload goes only through its own remove control. */
       /* the hook text and its word colours are two settings, not one: re-splitting
          the text used to hand back words with no colour, so saving a typo erased
          every colour he had set on that hook. the colours are carried over by the
