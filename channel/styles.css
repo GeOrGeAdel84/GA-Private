@@ -518,3 +518,10 @@ body.light .logo-row{padding-bottom:10px}
 /* المختار في كل صف: تعبئة دهبي + حدود واضحة + خط أعرض */
 body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 .seg-btn.on,.logo-chip.on{position:relative}
+
+/* ---------- الغلاف بيتعرض كامل ---------- */
+/* صندوق الغلاف 9/14 والصورة 9/16، فـ cover كان بيقص أعلى الصورة وأسفلها.
+   contain بيخلي الصورة كاملة تبان، والحواف بتتغطى بلون الخلفية */
+.poster img{object-fit:contain;background:#060d1f}
+.poster.big img{object-fit:contain}
+body.light .poster img{background:#060d1f}
