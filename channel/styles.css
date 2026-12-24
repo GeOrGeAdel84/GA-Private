@@ -474,3 +474,21 @@ body.light .poster-hook,body.light .poster-ph{color:#f1f5f9}
 #dayDetail #outfitPreview{margin-top:10px;padding:12px;border-radius:14px}
 #dayDetail #renderPanel > h4:first-child{margin-top:0}
 #dayDetail #renderPanel .rprog{margin-top:2px}
+
+/* ---------- فيديو اليوم جوه كارت الخطة ---------- */
+.day-cell{display:flex;flex-direction:column;min-width:0}
+.day-cell .day-card{width:100%}
+.dv-toggle{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px;padding:7px 10px;border-radius:10px;
+  border:1px solid var(--line);background:transparent;color:var(--soft);font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.dv-toggle.on{border-color:rgba(245,197,66,.55);color:var(--gold)}
+.dv-caret{font-size:10px;line-height:1}
+.day-video{margin-top:8px;padding:10px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03);
+  display:flex;flex-direction:column;gap:8px;min-width:0}
+.dv-poster img{width:100%;border-radius:10px;display:block}
+.dv-video{width:100%;border-radius:10px;background:#000;display:block}
+.dv-meta{margin:0}
+.day-video .vlink{padding:16px 10px}
+body.light .dv-toggle{background:#fff;border-color:rgba(15,23,42,.14);color:#475569}
+body.light .dv-toggle.on{color:#8a6d1f;border-color:rgba(184,134,11,.5)}
+body.light .day-video{background:#fff;border-color:rgba(15,23,42,.1)}
+body.light .dv-toggle:hover{border-color:rgba(184,134,11,.5)}

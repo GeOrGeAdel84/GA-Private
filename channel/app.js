@@ -993,6 +993,34 @@ function renderPlan() {
   const normal = shownDays.filter(d => !d.extra);
   const extra = shownDays.filter(d => d.extra);
 
+  /* a finished video belongs to the card he is working on, not only to the day
+     page: the card opens into the poster, the version, the length and a player,
+     and it re-renders when a new version lands. */
+  const openVideos = state.openVideos || (state.openVideos = new Set());
+  const cardVideo = d => {
+    const id = dayDocId(d.day);
+    const r = mediaRender(d.day) || {};
+    const cur = state.renders[id] || {};
+    const vid = r.videoUrl ? playableUrl(id, 'video', r.videoUrl, r.version) : (d.videoUrl || repoMedia(d.day).video || '');
+    const pos = r.posterUrl ? playableUrl(id, 'poster', r.posterUrl, r.version) : (posterFor(d) || '');
+    const v = Number(r.version) || 0;
+    const dur = Number(r.durationSec) || 0;
+    const running = cur.status === 'queued' || cur.status === 'running';
+    const en = LANG === 'en';
+    const meta = [
+      v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : '',
+      dur ? perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : '',
+      running ? (en ? 'a new version is rendering' : 'فيه نسخة جديدة بتتجهز') : ''
+    ].filter(Boolean).join(' · ');
+    return `<div class="day-video"${openVideos.has(d.day) ? '' : ' hidden'}>
+      ${pos ? `<div class="dv-poster"><img src="${esc(pos)}" alt="${en ? 'Cover' : 'الغلاف'}" loading="lazy" onerror="posterFallback(this)"></div>` : ''}
+      ${vid ? (/^https?:\/\//i.test(vid) && !/\.(mp4|webm|m4v|mov)(\?|$)/i.test(vid)
+        ? `<a class="vlink" href="${esc(vid)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
+        : `<video class="dv-video" controls playsinline preload="metadata"${pos ? ` poster="${esc(pos)}"` : ''} src="${esc(vid)}"></video>`)
+        : `<p class="muted small">${en ? 'No finished video for this day yet' : 'مفيش فيديو خلص لليوم ده لسه'}</p>`}
+      ${meta ? `<p class="muted small dv-meta">${esc(meta)}</p>` : ''}
+    </div>`;
+  };
   const card = d => {
     const st = STATUS3[status3(d)];
     const p = PLATFORMS.find(x => x.label === d.platform) || null;
@@ -1000,7 +1028,8 @@ function renderPlan() {
     const lk = lockInfo(d);
     const closed = lk.locked || !state.live;
     const editChip = !closed ? `<span class="edit-chip">${editStateText(lk)}</span>` : lk.reason==='soon' ? `<span class="edit-chip edit-chip-locked">${T('lockedEdit')}</span>` : '';
-    return `<button class="day-card glass" data-day="${d.day}">
+    return `<div class="day-cell">
+      <button class="day-card glass" data-day="${d.day}">
       <div class="poster">${posterFor(d) ? `<img src="${esc(posterFor(d))}" alt="بوستر اليوم ${d.day}" loading="lazy">` : `<span class="poster-ph">${d.day}</span>`}
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
@@ -1011,7 +1040,12 @@ function renderPlan() {
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
       <div class="day-state-chips"><span class="status3 ${st.cls}">${d.status==='script_only' && !isPublished(d) ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}</div>
-    </button>`;
+      </button>
+      <button type="button" class="dv-toggle${openVideos.has(d.day) ? ' on' : ''}" data-vid="${d.day}" aria-expanded="${openVideos.has(d.day) ? 'true' : 'false'}">
+        <span class="dv-caret">${openVideos.has(d.day) ? '▾' : '▸'}</span>${LANG==='en'?'Video':'فيديو اليوم'}
+      </button>
+      ${cardVideo(d)}
+    </div>`;
   };
 
   const weeksHtml = state.weeks.map(w => {
@@ -3427,6 +3461,13 @@ document.addEventListener('click', async e => {
     if (mode === 'today') setSchedule(n, today, d.publishTime || '22:00');
     else if (mode === 'tomorrow') setSchedule(n, shiftDateKey(today, 1), d.publishTime || '22:00');
     else setSchedule(n, schedDate(d), '22:00');
+    return;
+  }
+  if (t.dataset.vid) {
+    const n = Number(t.dataset.vid);
+    const open = state.openVideos || (state.openVideos = new Set());
+    if (open.has(n)) open.delete(n); else open.add(n);
+    renderPlan();
     return;
   }
   if (t.dataset.render) { requestRender(Number(t.dataset.render)); return; }
