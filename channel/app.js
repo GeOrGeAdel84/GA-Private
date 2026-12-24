@@ -1868,7 +1868,8 @@ function watchRenders() {
 }
 const PLAYABLE_MEDIA = {
   'day-04': { video: 'media/day-04/v4-edd275cc.mp4', poster: 'media/day-04/poster-v4-8fc65400.png', version: 4, durationSec: 57.462, renderedAt: '2026-12-23T12:46:00+02:00', outfit: { color: '#E8E4DA', colorName: 'أوف وايت' } },
-  'day-05': { video: 'media/day-05/v12-7f49e650.mp4', poster: 'media/day-05/v12-7f49e650-poster.png', version: 12, durationSec: 62.967, renderedAt: '2026-12-24T14:12:47+02:00', outfit: { color: '#5B5F66', colorName: 'رمادي' } }
+  'day-05': { video: 'media/day-05/v12-7f49e650.mp4', poster: 'media/day-05/v12-7f49e650-poster.png', version: 12, durationSec: 62.967, renderedAt: '2026-12-24T14:12:47+02:00', outfit: { color: '#5B5F66', colorName: 'رمادي' } },
+  'day-06': { video: 'media/day-06/v2-8c78665e.mp4', poster: 'media/day-06/v2-8c78665e-poster.png', version: 2, durationSec: 55.967, renderedAt: '2026-12-24T18:36:58+02:00', outfit: { color: '#F08A7A', colorName: 'سالمون' } }
 };
 /* the repo copy is the only thing the page can actually play and draw, but it is
    only the right copy when it is the same version or newer than the render the
@@ -1985,6 +1986,10 @@ async function syncRenderDoc(id, row) {
   const cur = state.renders[id] || {};
   const cv = Number(cur.version) || 0;
   if (cv > v) return;                                    /* the document is already ahead */
+  /* a failure in the sheet is only news for the version the document is on. an
+     old failed row must never be written back over a newer state: that is how the
+     request the page had just sent, and the script text with it, was erased. */
+  if (status === 'failed' && (cv !== v || cur.status === 'failed')) return;
   RENDER_SYNCED.set(id, sig);
   const ms = x => (x && x.toMillis ? x.toMillis() : (Date.parse(String(x || '')) || null));
   const ts = m => (window.firebase && firebase.firestore && firebase.firestore.Timestamp) ? firebase.firestore.Timestamp.fromMillis(m) : new Date(m).toISOString();
