@@ -1176,7 +1176,7 @@ function renderPlan() {
         <h4>${esc(d.title)}</h4>
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
-      <div class="day-state-chips"><span class="status3 ${rsCard.v ? 'st-app' : st.cls}">${stLabel}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}</div>
+      <div class="day-state-chips"><span class="status3 ${rsCard.v ? 'st-app' : st.cls}">${stLabel}</span><span class="state-note">${(LANG === 'en' ? 'template: ' : 'تمبلت: ') + templateName(templateKeyOf(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}</div>
       </button>
       <button type="button" class="dv-toggle${openVideos.has(d.day) ? ' on' : ''}" data-vid="${d.day}" aria-expanded="${openVideos.has(d.day) ? 'true' : 'false'}">
         <span class="dv-caret">${openVideos.has(d.day) ? '▾' : '▸'}</span>${LANG==='en'?'Video':'فيديو اليوم'}
@@ -2598,12 +2598,16 @@ async function requestRender(n) {
       cta: fieldVal(d, 'cta', d.cta || ''),
       ctaLine1: fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''),
       ctaLine2: fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''),
-      outfit
+      outfit,
+      templateId: templateKeyOf(d)
     },
     outfit,
     logoId: o.logoId,
     logoSize: o.logoSize,
-    logoInk: o.logoInk
+    logoInk: o.logoInk,
+    /* which of the five designs this block of five uses */
+    templateId: templateKeyOf(d),
+    templateBlock: blockOf(n)
   };
   try {
     await state.db.collection('renders').doc(id).set(payload);
@@ -3109,6 +3113,51 @@ function hookEditor(d, lk, DIS) {
     ${renderNote}
     ${Object.keys(hookImagesOf(d)).length ? `<div class="hook-img-list">${Object.keys(hookImagesOf(d)).map(k => `<span class="hook-img-chip" data-hook-img-del="${d.day}" data-token="${esc(k)}" title="${en ? 'tap to remove' : 'دوس عشان تشيلها'}"><img src="${esc(hookImagesOf(d)[k])}" alt=""><span>${esc(k)}</span></span>`).join('')}</div>` : ''}`}</div>`;
 }
+/* ---------- التمبلتات ---------- */
+/* five designs for the channel, one per block of five videos. the artwork is the
+   video agent's work; this page records which design a block uses, saves that on
+   every day in the block like any other setting, and hands it to the render
+   request so the worker knows what to draw. */
+const TEMPLATES = [
+  {key:'current', ar:'الحالي', en:'Current'},
+  {key:'number', ar:'الرقم', en:'Number'},
+  {key:'light', ar:'الفاتح', en:'Light'},
+  {key:'mobile', ar:'الموبايل', en:'Mobile'},
+  {key:'beforeafter', ar:'قبل/بعد', en:'Before / after'}
+];
+const TEMPLATE_SIZE = 5;
+function blockOf(day) { return Math.floor((Number(day) - 1) / TEMPLATE_SIZE) + 1; }
+function blockDays(day) { const b = blockOf(day); const start = (b - 1) * TEMPLATE_SIZE + 1; return [start, start + TEMPLATE_SIZE - 1]; }
+function templateKeyOf(d) {
+  const k = String(fieldVal(d, 'templateId', (d.choices || {}).templateId) || 'current');
+  return TEMPLATES.some(t => t.key === k) ? k : 'current';
+}
+function templateName(key) { const t = TEMPLATES.find(x => x.key === key); return t ? (LANG === 'en' ? t.en : t.ar) : key; }
+function templateBlockHtml(d, dis) {
+  const en = LANG === 'en';
+  const bd = blockDays(d.day);
+  const cur = templateKeyOf(d);
+  return `<div class="glass col" style="margin-top:12px" id="templateBlock">
+    <h4>${en ? 'Template' : 'التمبلت'}</h4>
+    <div class="seg">${TEMPLATES.map(t => `<button type="button" class="seg-btn${cur === t.key ? ' on' : ''}" data-template="${d.day}" data-val="${t.key}"${dis}>${en ? t.en : t.ar}</button>`).join('')}</div>
+    <div class="muted small" style="margin-top:6px">${en
+      ? 'One design per five videos. This choice covers videos ' + bd[0] + '–' + bd[1] + ' and saves on all of them the moment you pick it.'
+      : 'تصميم واحد لكل خمس فيديوهات. الاختيار ده بيغطي فيديوهات ' + ar(bd[0]) + '–' + ar(bd[1]) + '، وبيتحفظ على كلهم أول ما تختاره.'}</div>
+  </div>`;
+}
+async function setTemplate(day, key) {
+  const en = LANG === 'en';
+  if (!TEMPLATES.some(t => t.key === key)) return;
+  const bd = blockDays(day);
+  const list = state.days.filter(d => d.day >= bd[0] && d.day <= bd[1]);
+  if (!list.length) { toast(en ? 'No days in this block' : 'مفيش أيام في البلوك ده'); return; }
+  logPush('ok', en ? 'Template' : 'التمبلت', templateName(key) + ' — ' + bd[0] + '–' + bd[1] + ' · ' + list.length + ' ' + (en ? 'videos' : 'فيديو'));
+  for (const d of list) await patchDay(d, 'templateId', key, en ? 'Template' : 'التمبلت', true);
+  const done = state.days.filter(d => d.day >= bd[0] && d.day <= bd[1] && templateKeyOf(d) === key).length;
+  toast((en ? 'Template «' + templateName(key) + '» saved on videos ' : 'التمبلت «' + templateName(key) + '» اتحفظ على فيديوهات ') + ar(bd[0]) + '–' + ar(bd[1]) + ' (' + ar(done) + ' ' + (en ? 'of ' : 'من ') + ar(list.length) + ')', 5000);
+  renderPlan();
+  if (location.hash === '#/day/' + day) renderDay(day);
+}
 function renderDay(n) {
   try {
   const d = state.days.find(x => x.day === n);
@@ -3208,6 +3257,7 @@ function renderDay(n) {
       </div>
       ${previewHtml(d)}
     </div>
+    ${templateBlockHtml(d, DIS)}
     <div class="glass col" style="margin-top:12px" id="scriptBlock">
       ${secHead(T('script') + ' ' + (lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`), d.day, 'script', { dis: DIS })}
       ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
@@ -4213,9 +4263,10 @@ async function recordPublish(d, type) {
 }
 document.addEventListener('click', async e => {
   MAIN_CLICK_BOUND = true;
-  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
+  if (t.dataset.template) { setTemplate(Number(t.dataset.template), String(t.dataset.val || '')); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
   if (t.dataset.draftSave) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; saveDraft(Number(t.dataset.draftSave)); return; }
   if (t.dataset.draftCancel) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; return; }
