@@ -1862,6 +1862,21 @@ async function loadRepoMedia(dayId) {
       else out.poster[ver] = 'media/' + dayId + '/' + name;
     });
     REPO_MEDIA[dayId] = out;
+    /* the published file is the one the page can stream, so its path is written
+       back into the render document once: from then on the document carries the
+       path instead of the page having to work it out */
+    const cur = state.renders[dayId] || {};
+    const vDone = Number(cur.version) || 0;
+    if (cur.status === 'done' && vDone && out.video[vDone] && !cur.mediaPublishedAt && state.db && state.user) {
+      const vid = out.video[vDone];
+      const pos = out.poster[vDone] || '';
+      state.db.collection('renders').doc(dayId).update({ videoUrl: vid, posterUrl: pos, mediaPublishedAt: new Date().toISOString() })
+        .then(() => {
+          state.renders[dayId] = Object.assign({}, state.renders[dayId] || {}, { videoUrl: vid, posterUrl: pos });
+          logPush('ok', 'ملف الفيديو', dayId + ' — نسخة ' + vDone + ' اتكتب مسارها من الريبو');
+        })
+        .catch(() => {});
+    }
     const m = (location.hash || '').match(/^#\/day\/(\d+)/);
     if (m && dayDocId(m[1]) === dayId) paintRender(Number(m[1]));
     renderPlan();
