@@ -2779,7 +2779,10 @@ function paintRender(n) {
     ${held ? `<p class="rerr">${en ? 'This request is held' : 'الطلب موقوف'}${holdReason(r) ? ' — ' + esc(holdReason(r)) : ''}</p>` : ''}
     ${r.status === 'failed' ? `<p class="rerr">${en ? 'The render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>
       <p class="muted small">${en ? 'Nothing is running. Fix what the line above asks for, then press “Render again”.' : 'مفيش حاجة شغالة. ظبط اللي مكتوب فوق، وبعدين اضغط «جهّز تاني».'}</p>` : ''}
-    ${poster ? `<div class="poster big rposter"><img src="${esc(poster)}" alt="${en ? 'Cover' : 'الغلاف'}" data-poster-day="${d.day}" onerror="posterFallback(this)"></div>` : ''}
+    ${'' /* no second cover here: the preview above is the poster he edits, and a
+         copy of the stored file below it is a second answer to "what does my poster
+         look like" - it showed the old one next to the new one. one poster, the
+         preview, and the video. */}
     ${video ? (/^https?:\/\//i.test(video) && !/\.(mp4|webm|m4v|mov)(\?|$)/i.test(video)
         ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
         : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>`) : ''}
