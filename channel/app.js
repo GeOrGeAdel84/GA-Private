@@ -2647,6 +2647,18 @@ async function requestRender(n) {
     templateId: templateKeyOf(d),
     templateBlock: blockOf(n)
   };
+  /* his uploaded first screen travels with the request. the renderer cannot read
+     the day document, so the picture itself goes in the request: `posterUpload`
+     carries the stored image, and `poster.upload` is the same value for a reader
+     that looks for it there. a day with no upload carries neither field - an empty
+     string would read as "there is an upload" and paste nothing. */
+  const upPoster = /^data:image\//.test(d.posterData || '') ? String(d.posterData) : '';
+  if (upPoster) {
+    payload.posterUpload = upPoster;
+    payload.poster = { upload: upPoster };
+    payload.posterUploadPath = 'days/' + id + '.posterData';
+    logPush('ok', LANG === 'en' ? 'Render request' : 'طلب رندر', (LANG === 'en' ? 'his uploaded poster travels with it, ' : 'صورته المرفوعة رايحة مع الطلب، ') + Math.round(upPoster.length / 1024) + ' KB', { dayId: id });
+  }
   try {
     await state.db.collection('renders').doc(id).set(payload);
     state.renders[id] = { ...payload, requestedAt: { toMillis: () => Date.now() } };
