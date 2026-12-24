@@ -1103,6 +1103,10 @@ function renderPlan() {
   };
   const card = d => {
     const st = STATUS3[status3(d)];
+    const rsCard = renderState(d.day);
+    /* a version that finished is the day's state on the card: the status field is
+       his own bookkeeping and the renderer never writes it */
+    const stLabel = rsCard.v ? ((LANG === 'en' ? 'Ready · v' : 'جاهز · نسخة ') + perfNum(rsCard.v)) : st.label;
     const p = PLATFORMS.find(x => x.label === d.platform) || null;
     const hook = (d.choices || {}).hook || d.hook || '';
     const lk = lockInfo(d);
@@ -1118,7 +1122,7 @@ function renderPlan() {
         <h4>${esc(d.title)}</h4>
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
-      <div class="day-state-chips"><span class="status3 ${st.cls}">${d.status==='script_only' && !isPublished(d) ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}</div>
+      <div class="day-state-chips"><span class="status3 ${rsCard.v ? 'st-app' : st.cls}">${stLabel}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}</div>
       </button>
       <button type="button" class="dv-toggle${openVideos.has(d.day) ? ' on' : ''}" data-vid="${d.day}" aria-expanded="${openVideos.has(d.day) ? 'true' : 'false'}">
         <span class="dv-caret">${openVideos.has(d.day) ? '▾' : '▸'}</span>${LANG==='en'?'Video':'فيديو اليوم'}
@@ -2704,6 +2708,27 @@ function renderState(n) {
   return { text, v, published, running, tone: (v && published) ? 'ok' : (running ? 'wait' : 'none') };
 }
 function renderStateText(n) { const s = renderState(n); return 'آخر نسخة: ' + (s.v ? s.v : '—') + (s.published ? ' (ملفاتها على الصفحة)' : (s.v ? ' (ملفاتها لسه متنشرتش)' : '')) + (s.running ? ' · فيه طلب جديد شغال' : ''); }
+/* the row is the truth about a finished version. this compares what the day holds
+   now with what that version was rendered from, so the page can say "ready" and
+   stop asking for a press that can only produce the same file again. */
+function normWordsSig(a) { return (Array.isArray(a) ? a : []).map(w => String((w && w.text) || '').trim() + '|' + String((w && w.color) || '')).join(','); }
+function renderMatchesContent(d, r) {
+  if (!d || !r || String(r.status) !== 'done' || !Number(r.version)) return false;
+  const sc = r.script || {};
+  const ch = d.choices || {};
+  const hookNow = String(hookText(d) || '').trim();
+  const hookThen = String(sc.hook || '').trim();
+  const wordsNow = normWordsSig(hookWords(d));
+  const wordsThen = normWordsSig(sc.hookWords);
+  const o = sc.outfit || {};
+  const colorNow = String(fieldVal(d, 'shirtColor', ch.shirtColor || '') || '');
+  const typeNow = String(ch.shirtType || ch.garment || '');
+  const hookSame = !hookThen || hookNow === hookThen;
+  const wordsSame = !wordsThen || wordsNow === wordsThen;
+  const colorSame = !o.color || String(o.color) === colorNow;
+  const typeSame = !o.type || String(o.type) === typeNow;
+  return hookSame && wordsSame && colorSame && typeSame;
+}
 function paintRender(n) {
   const box = document.getElementById('renderPanel');
   if (!box) return;
@@ -2911,7 +2936,15 @@ function renderDay(n) {
         <div class="hist-time">${esc(timeLabel(h.at))}</div></div>`).join('')}</div>` : '<div class="na">'+T('noHistory')+'</div>'}
     </div>
     ${state.live && !lk.locked ? `<div class="day-actions">
-      <button type="button" class="btn btn-gold" data-render="${d.day}">${(d.videoUrl || (currentRender(d.day) || {}).videoUrl) ? (LANG === 'en' ? 'Render again' : 'جهّز تاني') : (LANG === 'en' ? 'Render the video' : 'جهّز الفيديو')}</button>
+      ${(() => {
+        const rs = renderState(d.day);
+        const rNow = currentRender(d.day) || {};
+        const busy = rNow.status === 'queued' || rNow.status === 'running';
+        const same = renderMatchesContent(d, mediaRender(d.day) || {});
+        if (busy) return `<button type="button" class="btn btn-gold" data-render="${d.day}" disabled>${LANG === 'en' ? 'Rendering…' : 'بيتجهز…'}</button>`;
+        if (same) return `<button type="button" class="btn btn-gold" data-render="${d.day}" disabled>${LANG === 'en' ? 'Ready — nothing new to render' : 'جاهزة — مفيش حاجة جديدة تتجهز'}</button>`;
+        return `<button type="button" class="btn btn-gold" data-render="${d.day}">${(rs.v || d.videoUrl) ? (LANG === 'en' ? 'Render the changes' : 'جهّز التغييرات') : (LANG === 'en' ? 'Render the video' : 'جهّز الفيديو')}</button>`;
+      })()}
       <button type="button" class="btn btn-solid" data-review="${d.day}" data-save-all${draftCount(d.day) ? '' : ' disabled'}>${LANG === 'en' ? 'Review & save' : 'مراجعة وحفظ'}${draftCount(d.day) ? ' (' + perfNum(draftCount(d.day)) + ')' : ''}</button>
       <button type="button" class="btn btn-ghost" data-pub="${d.day}">${T('pub')}</button>
     </div>` : ''}`;
