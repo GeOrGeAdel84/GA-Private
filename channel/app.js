@@ -2046,26 +2046,15 @@ function applySheetPayload(payload) {
   rows.forEach(mergeRenderRow);
   return rows.length;
 }
-/* the old way, kept only as a fallback: if fetch is refused (no CORS header,
-   a proxy, an offline cache) the sheet still arrives, once, and the log says so. */
-let SHEET_VIA_JSONP = false;
-function loadSheetJsonp() {
-  return new Promise(resolve => {
-    let done = false;
-    const el = document.createElement('script');
-    const finish = ok => { if (done) return; done = true; try { el.remove(); } catch (e) {} resolve(ok); };
-    window.google = window.google || {};
-    window.google.visualization = window.google.visualization || {};
-    window.google.visualization.Query = window.google.visualization.Query || {};
-    window.google.visualization.Query.setResponse = payload => {
-      try { applySheetPayload(payload); finish(true); } catch (e) { finish(false); }
-    };
-    el.src = 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + Date.now();
-    el.onerror = () => finish(false);
-    document.head.appendChild(el);
-    setTimeout(() => finish(false), 8000);
-  });
+/* no script tag, ever: a <script> from another origin blanks every error it
+   throws to "Script error." with no file and no line, and no handler can
+   recover it. The sheet is data only. When the direct read is refused, the last
+   good answer kept on this device is shown instead and the log says so. */
+const SHEET_CACHE_KEY = 'ga.sheet.v1';
+function loadSheetCache() {
+  try { const t = localStorage.getItem(SHEET_CACHE_KEY); if (!t) return null; const p = JSON.parse(t); return p && p.table && p.table.cols ? p : null; } catch (e) { return null; }
 }
+function saveSheetCache(payload) { try { localStorage.setItem(SHEET_CACHE_KEY, JSON.stringify(payload)); } catch (e) {} }
 /* the sheet is fetched, not injected: a <script> tag from another origin blanks
    every error to "Script error." with no file and no line, and a slow or empty
    answer becomes a burst of uncaught errors. As data it is one failure with a
@@ -2094,15 +2083,16 @@ function loadRenderSheet(force) {
       const n = applySheetPayload(payload);
       SHEET_OK = true;
       sheetFails = 0;
+      saveSheetCache(payload);
       return n >= 0;
     })
     .catch(e => {
-      if (!SHEET_VIA_JSONP) {
-        SHEET_VIA_JSONP = true;
-        return loadSheetJsonp().then(ok => {
-          if (ok) { sheetFails = 0; logPush('fail', 'شيت الحالة', 'القراءة المباشرة اترفضت — رجعت لطريقة السكريبت: ' + errText(e)); }
-          return ok;
-        });
+      const cached = loadSheetCache();
+      if (cached) {
+        try { applySheetPayload(cached); } catch (err) {}
+        sheetFails = 0;
+        logPush('fail', 'شيت الحالة', 'القراءة المباشرة اترفضت — معروض آخر نسخة محفوظة على الجهاز: ' + errText(e));
+        return false;
       }
       sheetFails += 1;
       if (sheetFails >= 3 && !sheetStopped) {
