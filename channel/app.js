@@ -1871,8 +1871,22 @@ function playableUrl(dayId, kind, url, version) {
   if (m && m[kind] && mv >= v && (isHosted || !url)) return m[kind];
   const own = repoMediaFile(dayId, v, kind);
   if (own) return own;
-  if (kind === 'poster' && isHosted && !v) return (m && m[kind]) || '';
+  /* a poster must be an image: a Drive page can never be one, so the newest
+     published cover stands in rather than a broken picture */
+  if (kind === 'poster') {
+    const best = repoMediaBest(dayId, 'poster', v);
+    if (best) return best;
+    if (isHosted) return '';
+  }
   return url || '';
+}
+/* the newest published file for this day at or below the version asked for */
+function repoMediaBest(dayId, kind, version) {
+  const v = Number(version) || 0;
+  const row = REPO_MEDIA[dayId];
+  if (!row || !row[kind]) return '';
+  const keys = Object.keys(row[kind]).map(Number).filter(k => k > 0 && k <= v).sort((a, b) => b - a);
+  return keys.length ? row[kind][keys[0]] : '';
 }
 /* the newest completed render, kept even while a newer version is still queued:
    the card keeps showing the last video that exists instead of falling back to
