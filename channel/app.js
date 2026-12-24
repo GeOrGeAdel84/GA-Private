@@ -2875,6 +2875,14 @@ async function addHookImage(day, file) {
     const token = nextHookImageToken(d);
     const map = Object.assign({}, hookImagesOf(d), { [token]: dataUrl });
     await patchDay(d, 'hookImages', map, LANG === 'en' ? 'Hook emoji image' : 'إيموجي الهوك', true);
+    /* never say "saved" for a write the document did not take: a locked day
+       refuses the write, and a page that reports success for it is lying to him */
+    if (!hookImagesOf(d)[token]) {
+      logPush('fail', 'إيموجي الهوك', 'الصورة ما اتحفظتش — اليوم مقفول أو الصفحة مش متصلة');
+      toast(LANG === 'en' ? 'The image was not saved - this day is locked' : 'الصورة ما اتحفظتش — اليوم مقفول');
+      renderDay(d.day);
+      return;
+    }
     insertHookToken(d, token);
     logPush('ok', 'إيموجي الهوك', 'اتحفظت صورة ' + token + ' (' + Math.round(dataUrl.length * 0.75 / 1024) + ' كيلوبايت)');
     renderDay(d.day);
@@ -3876,7 +3884,7 @@ function openReview(n) {
 }
 
 async function patchDay(d, field, value, label, choice = false) {
-  if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  if (!d || !state.live || lockInfo(d).locked) { toast(T('lockToast')); return false; }
   const user = state.user;
   try {
     const next = await state.db.runTransaction(async tx => {
