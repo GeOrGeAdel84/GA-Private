@@ -2819,6 +2819,19 @@ function describeChange(field, before, after, entry) {
 }
 function paintDraftBar(n) {
   paintPoster(n);
+  /* the block's own Save button is drawn with `disabled` when it renders, and a
+     text edit only repaints this bar - so the button stayed disabled after he
+     typed and pressing it did nothing at all. every section button is
+     re-evaluated here, which is the one place that always runs. */
+  try {
+    document.querySelectorAll('[data-sec-save]').forEach(btn => {
+      const dn = Number(btn.dataset.secSave), sec = btn.dataset.sec;
+      const cnt2 = sectionDrafts(dn, sec).length;
+      btn.disabled = !state.live || cnt2 === 0;
+      const en2 = LANG === 'en';
+      btn.textContent = (en2 ? 'Save' : 'حفظ') + (cnt2 ? ' (' + perfNum(cnt2) + ')' : '');
+    });
+  } catch (e) { /* a missing button must never stop the bar */ }
   const bar = document.querySelector('.draftbar');
   if (!bar) return;
   const c = draftCount(n);
@@ -2850,6 +2863,24 @@ function dropDraftField(n, field) {
 }
 /* which draft fields belong to which block on the day page, so a section's
    save button commits only its own edits */
+/* if anything above throws during init, the main click handler at the end of
+   this file is never registered and every button goes dead with no message. this
+   listener is registered before that risk and takes over the two buttons he needs
+   most, saying in the log that it did. */
+let MAIN_CLICK_BOUND = false;
+document.addEventListener('click', e => {
+  if (MAIN_CLICK_BOUND) return;
+  const t = e.target.closest('[data-sec-save],[data-sec-view]');
+  if (!t) return;
+  try {
+    logPush('fail', 'الأزرار', 'المعالج الرئيسي مش متسجل — اشتغلت من المسار الاحتياطي');
+    if (t.dataset.secSave) {
+      if (typeof saveDraft === 'function') saveDraft(Number(t.dataset.secSave), (typeof SECTION_FIELDS === 'object' ? SECTION_FIELDS[t.dataset.sec] : null) || null);
+    } else if (t.dataset.secView) {
+      if (typeof openSectionView === 'function') openSectionView(Number(t.dataset.secView), t.dataset.sec);
+    }
+  } catch (err) { logPush('error', 'الأزرار', errText(err)); }
+}, true);
 const SECTION_FIELDS = {
   first: ['title', 'hook', 'hookWords', 'imageUrl'],
   outfit: ['shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk', 'beard'],
@@ -3525,6 +3556,7 @@ async function recordPublish(d, type) {
   }
 }
 document.addEventListener('click', async e => {
+  MAIN_CLICK_BOUND = true;
   const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
@@ -3639,7 +3671,16 @@ document.addEventListener('click', async e => {
       state.previewDay = n;
       paintPreview();
     }
-    openSectionView(n, sec);
+    /* preview must always end in something on screen, and say so in the log when
+       it does not: pressing it and seeing nothing is what he reported. */
+    try {
+      openSectionView(n, sec);
+      const box = document.getElementById('secView');
+      if (!box || !box.children.length) logPush('fail', 'عرض سكشن', sec + '@' + n + ' — مفيش حاجة اتعرضت');
+    } catch (err) {
+      logPush('error', 'عرض سكشن', sec + '@' + n + ' — ' + errText(err));
+      toast(LANG === 'en' ? 'Preview failed' : 'العرض فشل');
+    }
     return;
   }
   if (t.dataset.gen || t.dataset.pub) {
@@ -3675,6 +3716,23 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('input', e => {
   const ds = e.target.dataset || {};
+  /* typing is an edit. staging it here means the block's Save button is live the
+     moment he types, instead of waiting for the field to lose focus. the log line
+     still comes from the change handler, once, with the final value. */
+  if (ds.edit) {
+    const dn = Number(ds.edit);
+    const dd = state.days.find(x => x.day === dn);
+    if (dd && state.live && !lockInfo(dd).locked) {
+      const fld = ds.field;
+      let val = e.target.value;
+      if (fld === 'steps') val = String(val).split('\n').map(x => x.trim()).filter(Boolean);
+      const key = 'd' + dn;
+      const draft = state.drafts[key] || (state.drafts[key] = {});
+      draft[fld] = { value: val, label: ds.label || fld, choice: (fld === 'ctaLine1' || fld === 'ctaLine2') };
+      paintDraftBar(dn);
+    }
+    return;
+  }
   if (!('customPick' in ds)) return;
   const n = Number(ds.customPick);
   const d = state.days.find(x => x.day === n);
