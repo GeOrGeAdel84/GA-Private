@@ -1960,7 +1960,9 @@ function outfitNow(n, savedOnly) {
   const logoInk = logoInkKey(pick('logoInk', ch.logoInk));
   return {
     garment: garment,
-    type: 'hoodie',
+    /* the type is the garment he chose: it used to say hoodie for every day, so a
+       day set to a t-shirt still sent hoodie to the renderer */
+    type: garment || 'hoodie',
     color: color,
     colorName: colorNameFor(color) || String(ch.shirtColorName || '').trim() || color,
     logoId: logoId,
@@ -3212,6 +3214,24 @@ async function requestRender(n, auto) {
   }
   /* the spec travels inside the request: the worker runs render_day.py on it */
   try { payload.spec = buildRenderSpec(d, payload); } catch (e) { appLog('error', 'render-spec', String((e && e.message) || e)); }
+  /* the film is built from the spec, so the request's own outfit and logo fields and
+     the day are brought to the spec before it is sent: two answers to "what is he
+     wearing" is how a navy hoodie got rendered on a white t-shirt day. */
+  try {
+    const sp = payload.spec;
+    if (sp && sp.outfit) {
+      payload.outfit = Object.assign({}, payload.outfit, { type: sp.outfit.type, color: sp.outfit.color, colorName: sp.outfit.colorName, logoId: (sp.logo && sp.logo.id) || '', logoSize: (sp.logo && sp.logo.size) || '' });
+      payload.logoId = (sp.logo && sp.logo.id) || '';
+      payload.logoSize = (sp.logo && sp.logo.size) || '';
+      const ch = d.choices || {};
+      if (ch.shirtType !== sp.outfit.type || ch.shirtColor !== sp.outfit.color || ch.logoId !== payload.logoId || ch.logoSize !== payload.logoSize) {
+        const nextCh = Object.assign({}, ch, { shirtType: sp.outfit.type, shirtColor: sp.outfit.color, shirtColorName: sp.outfit.colorName, logoId: payload.logoId, logoSize: payload.logoSize });
+        d.choices = nextCh;
+        await state.db.collection('days').doc(id).update({ choices: nextCh, logoId: payload.logoId, logoSize: payload.logoSize });
+        logPush('ok', LANG === 'en' ? 'Outfit' : 'اللبس', (LANG === 'en' ? 'the day now matches the spec: ' : 'اليوم بقى مطابق للـspec: ') + sp.outfit.type + ' · ' + sp.outfit.colorName);
+      }
+    }
+  } catch (e) { appLog('error', 'render-outfit', String((e && e.message) || e)); }
   try {
     await state.db.collection('renders').doc(id).set(payload);
     state.renders[id] = { ...payload, requestedAt: { toMillis: () => Date.now() } };
