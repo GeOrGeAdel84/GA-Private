@@ -1496,9 +1496,43 @@ function rowPosterPath(d) {
   if (!repoHasPath(id, p)) return '';
   return p;
 }
+/* the pictures used to travel inside the day documents, so every load carried all
+   of them: five pictures were nine tenths of everything the page downloaded before
+   it could show a day. each one now lives in its own document, days/<day>__poster,
+   which the list query does not return (it has no day field), and is read the
+   moment a day that has one is shown. days/<day>__poster-bak holds a second copy. */
+const POSTER_ASKED = {};
+async function loadPoster(n) {
+  const id = dayDocId(n);
+  if (POSTER_ASKED[id] || !state.live || !state.db) return '';
+  POSTER_ASKED[id] = 1;
+  try {
+    const snap = await state.db.collection('days').doc(id + '__poster').get({source:'server'});
+    const data = snap.exists ? String((snap.data() || {}).data || '') : '';
+    const d = state.days.find(x => x.day === Number(n));
+    if (d) d.posterData = /^data:image\//.test(data) ? data : '';
+    try { renderPlan(); } catch (e) {}
+    if (location.hash === '#/day/' + Number(n)) { try { renderDay(Number(n)); } catch (e) {} }
+    return d ? d.posterData : '';
+  } catch (e) { POSTER_ASKED[id] = 0; return ''; }
+}
+async function writePoster(n, data, label) {
+  const id = dayDocId(n);
+  const d = state.days.find(x => x.day === Number(n));
+  const ref = state.db.collection('days').doc(id + '__poster');
+  if (data) await ref.set({day: Number(n), data: data, bytes: data.length, at: new Date().toISOString()});
+  else await ref.delete();
+  if (d) d.posterData = data || '';
+  POSTER_ASKED[id] = 1;
+  const row = {field: label, from: '', to: data ? 'صورة مرفوعة · ' + Math.round(data.length / 1024) + ' KB' : 'اتشالت', at: new Date().toISOString()};
+  const history = [row].concat((d && d.history) || []).slice(0, 80);
+  if (d) d.history = history;
+  try { await state.db.collection('days').doc(id).update({history: history}); } catch (e) {}
+}
 function posterFor(d) {
   /* his own upload comes first: a poster he made outside is the poster, whatever
-     the renderer published */
+     the renderer published. it is read on demand, never with the list. */
+  if (!d.posterData && state.live) loadPoster(d.day);
   if (/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '')) return d.posterData;
   const fromRow = rowPosterPath(d);
   if (fromRow) return fromRow;
@@ -2616,17 +2650,17 @@ async function requestRender(n) {
     const snap = await state.db.collection('renders').doc(id).get();
     if (snap && snap.exists) serverVersion = Number((snap.data() || {}).version) || 0;
   } catch (e) { /* offline: fall back to what is in memory */ }
-  /* his picture lives in the day document on the server, and this tab may have
-     been opened before he uploaded it. a press must never send a request with no
-     picture just because the tab is old: read the day fresh and take it from there. */
+  /* his picture is its own document now, and this tab may have been opened before
+     he uploaded it. a press must never send a request with no picture just because
+     the tab is old: read the picture document fresh and take it from there. */
   try {
-    const fresh = await state.db.collection('days').doc(id).get({source:'server'});
-    if (fresh.exists) {
-      const pd = (fresh.data() || {}).posterData;
-      if (/^data:image\//.test(pd || '') && pd !== d.posterData) {
-        d.posterData = pd;
-        logPush('ok', 'صورة الهوك', LANG === 'en' ? 'taken from the saved day, not from this tab' : 'اتقرأت من اليوم المحفوظ، مش من التاب');
-      }
+    const ps = await state.db.collection('days').doc(id + '__poster').get({source:'server'});
+    const pd = ps.exists ? String((ps.data() || {}).data || '') : '';
+    if (/^data:image\//.test(pd) && pd !== d.posterData) {
+      d.posterData = pd;
+      logPush('ok', 'صورة الهوك', LANG === 'en' ? 'taken from the saved day, not from this tab' : 'اتقرأت من اليوم المحفوظ، مش من التاب');
+    } else if (!pd && d.posterData) {
+      d.posterData = '';
     }
   } catch (e) { /* offline: the tab copy is all there is */ }
   const version = Math.max(Number(cur.version) || 0, serverVersion) + 1;
@@ -2686,7 +2720,7 @@ async function requestRender(n) {
   if (upPoster) {
     payload.posterUpload = upPoster;
     payload.poster = { upload: upPoster };
-    payload.posterUploadPath = 'days/' + id + '.posterData';
+    payload.posterUploadPath = 'days/' + id + '__poster';
     logPush('ok', LANG === 'en' ? 'Render request' : 'طلب رندر', (LANG === 'en' ? 'his uploaded poster travels with it, ' : 'صورته المرفوعة رايحة مع الطلب، ') + Math.round(upPoster.length / 1024) + ' KB', { dayId: id });
   }
   try {
@@ -3324,7 +3358,7 @@ async function readPosterFile(n, file) {
     const im = await fileToImage(file);
     const enc = posterEncode(im);
     if (!enc) throw new Error('encode failed');
-    await patchDay(d, 'posterData', enc, en ? 'Uploaded hook poster' : 'صورة الهوك المرفوعة');
+    await writePoster(n, enc, en ? 'Uploaded hook poster' : 'صورة الهوك المرفوعة');
     logPush('ok', en ? 'Hook poster' : 'صورة الهوك', (en ? 'uploaded, ' : 'اترفعت، ') + Math.round(enc.length / 1024) + ' KB');
     paintPoster(n); repaintPostersSoon();
     if (location.hash === '#/day/' + n) renderDay(n);
@@ -3337,7 +3371,7 @@ async function clearPosterUpload(n) {
   const d = state.days.find(x => x.day === n);
   const en = LANG === 'en';
   if (!d) return;
-  await patchDay(d, 'posterData', '', en ? 'Uploaded hook poster removed' : 'شيل صورة الهوك المرفوعة');
+  await writePoster(n, '', en ? 'Uploaded hook poster removed' : 'شيل صورة الهوك المرفوعة');
   logPush('ok', en ? 'Hook poster' : 'صورة الهوك', en ? 'removed, back to the generated cover' : 'اتشالت — رجع الغلاف اللي بيتولّد لوحده');
   paintPoster(n); repaintPostersSoon();
   if (location.hash === '#/day/' + n) renderDay(n);
