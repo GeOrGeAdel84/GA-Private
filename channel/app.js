@@ -3469,8 +3469,11 @@ function paintRender(n) {
          stays indeterminate and the line says so instead of counting down. */
       const noRow = SHEET_OK && c.version > 0 && c.sheetV < c.version;
       const barPct = (c.elapsed === null || noRow) ? 10 : Math.max(6, Math.min(100, Math.round((c.elapsed / c.est) * 100)));
+      /* with no row in the sheet there is no progress to draw: a bar sitting full
+         reads as finished, so the bar is not drawn at all until the renderer has the
+         request. */
       return `<div class="rprog">
-        <div class="rbar${(c.elapsed === null || noRow) ? ' indet' : ''}"><span style="width:${barPct}%"></span></div>
+        ${noRow ? '' : `<div class="rbar${c.elapsed === null ? ' indet' : ''}"><span style="width:${barPct}%"></span></div>`}
         <div class="rrow"><strong id="rLeft"${noRow ? '' : ` data-sent="${c.sent || ''}" data-est="${c.est}"`} data-id="${esc(id)}">${esc(noRow ? (en ? 'Waiting for the renderer — it has not picked this request up yet' : 'مستني الريندرر — لسه ماخدش الطلب ده') : renderLeftText(c))}</strong></div>
         <div class="rrow"><span class="muted small">${c.sent ? (en ? 'Sent ' : 'اتبعث ') + formatCairoClock(c.sent) : (en ? 'Waiting for the renderer' : 'مستني الريندرر')}</span>${isRunning && !c.over ? `<span class="rstage">${esc(stageName)}</span>` : ''}</div>
         ${c.ignored ? `<div class="rrow"><span class="rerr" style="margin:0">${esc(holdReason(r) || (en ? 'The renderer has no row for this request yet' : 'الريندرر لسه مفيش عنده صف للطلب ده'))}</span></div>
