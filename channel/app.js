@@ -2471,10 +2471,36 @@ function applySheetPayload(payload) {
    recover it. The sheet is data only. When the direct read is refused, the last
    good answer kept on this device is shown instead and the log says so. */
 const SHEET_CACHE_KEY = 'ga.sheet.v1';
+const SHEET_AT_KEY = 'ga.sheet.at';
+/* the sheet is the live truth for what the renderer is doing. when it cannot be
+   read the page used to fall back to the copy on the device and say nothing, so a
+   status from last night looked like a status from now. this keeps what happened
+   and puts it on the page, in his language, with the time of the copy being shown. */
+let SHEET_FALLBACK = null;
+function sheetNotice() {
+  let el = document.getElementById('sheetWarn');
+  if (!SHEET_FALLBACK) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'sheetWarn';
+    el.style.cssText = 'position:fixed;inset-inline:0;bottom:0;z-index:9999;padding:10px 14px;font:600 13px/1.6 "Cairo",system-ui,sans-serif;background:#3a2a00;color:#ffd479;border-top:1px solid #7a5c00;text-align:center;';
+    document.body.appendChild(el);
+  }
+  const en = LANG === 'en';
+  const when = SHEET_FALLBACK.at ? formatCairoClock(SHEET_FALLBACK.at) : '';
+  const src2 = SHEET_FALLBACK.kind === 'bus'
+    ? (en ? 'the published status file' : 'ملف الحالة المنشور')
+    : (SHEET_FALLBACK.kind === 'cache' ? (en ? 'a copy saved on this device' : 'نسخة محفوظة على الجهاز') : (en ? 'nothing' : 'ولا حاجة'));
+  el.textContent = en
+    ? 'The status sheet could not be read just now. What you see comes from ' + src2 + (when ? ', ' + when : '') + '. Retrying.'
+    : 'شيت الحالة مقروءش دلوقتي. اللي شايفه جاي من ' + src2 + (when ? '، الساعة ' + when : '') + '. بحاول تاني.';
+}
+
 function loadSheetCache() {
   try { const t = localStorage.getItem(SHEET_CACHE_KEY); if (!t) return null; const p = JSON.parse(t); return p && p.table && p.table.cols ? p : null; } catch (e) { return null; }
 }
-function saveSheetCache(payload) { try { localStorage.setItem(SHEET_CACHE_KEY, JSON.stringify(payload)); } catch (e) {} }
+function saveSheetCache(payload) { try { localStorage.setItem(SHEET_CACHE_KEY, JSON.stringify(payload)); localStorage.setItem(SHEET_AT_KEY, String(Date.now())); } catch (e) {} }
+function sheetCacheAt() { try { return Number(localStorage.getItem(SHEET_AT_KEY)) || 0; } catch (e) { return 0; } }
 /* the sheet is fetched, not injected: a <script> tag from another origin blanks
    every error to "Script error." with no file and no line, and a slow or empty
    answer becomes a burst of uncaught errors. As data it is one failure with a
@@ -2488,7 +2514,11 @@ function loadRenderSheet(force) {
     if (sheetFails && now - sheetAt < Math.min(300000, 60000 * sheetFails)) return Promise.resolve(false);
   }
   sheetAt = now;
-  const url = 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + now;
+  /* ?diagSheet=1 asks the sheet for a spreadsheet that does not exist, so the
+     fallback can be seen and tested instead of only reasoned about. */
+  const url = /[?&]diagSheet=1/.test(location.search)
+    ? 'https://docs.google.com/spreadsheets/d/DIAGNOSTIC-NO-SUCH-SHEET/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + now
+    : 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + now;
   sheetPromise = fetch(url, { cache: 'no-store', credentials: 'omit' })
     .then(res => {
       if (!res.ok) throw new Error('الشيت رجّع HTTP ' + res.status);
@@ -2504,23 +2534,34 @@ function loadRenderSheet(force) {
       SHEET_OK = true;
       sheetFails = 0;
       saveSheetCache(payload);
+      if (SHEET_FALLBACK) { SHEET_FALLBACK = null; sheetNotice(); try { renderPlan(); paintRender(state.dayView || 0); } catch (e) {} }
       return n >= 0;
     })
-    .catch(e => {
-      const cached = loadSheetCache();
-      if (cached) {
-        try { applySheetPayload(cached); } catch (err) {}
-        sheetFails = 0;
-        logPush('fail', 'شيت الحالة', 'القراءة المباشرة اترفضت — معروض آخر نسخة محفوظة على الجهاز: ' + errText(e));
-        return false;
+    .catch(async e => {
+      /* a blocked Google endpoint cannot be routed around by retrying, so before
+         falling back to the device copy the page tries the status file published
+         beside it, which lives on this page's own origin and no blocker touches. */
+      const why = errText(e);
+      let kind = 'none', at = 0;
+      try {
+        const busOk = await loadRenderBus(true);
+        if (busOk) { kind = 'bus'; at = Date.now(); }
+      } catch (err) {}
+      if (kind === 'none') {
+        const cached = loadSheetCache();
+        if (cached) {
+          try { applySheetPayload(cached); kind = 'cache'; at = sheetCacheAt(); } catch (err) {}
+        }
       }
       sheetFails += 1;
-      if (sheetFails >= 3 && !sheetStopped) {
-        sheetStopped = true;
-        logPush('error', 'شيت الحالة', 'مش راضي يقرا بعد ٣ محاولات — وقفت المحاولة لحد ما الصفحة تتفتح تاني · ' + errText(e));
-      } else {
-        logPush('fail', 'شيت الحالة', errText(e));
-      }
+      SHEET_FALLBACK = {kind: kind, at: at, err: why};
+      sheetNotice();
+      try { renderPlan(); } catch (err) {}
+      logPush(kind === 'none' ? 'error' : 'fail', 'شيت الحالة',
+        (kind === 'bus' ? 'القراءة المباشرة اترفضت — معروض ملف الحالة المنشور: '
+          : kind === 'cache' ? 'القراءة المباشرة اترفضت — معروض آخر نسخة محفوظة على الجهاز: '
+          : 'مش راضي يقرا الشيت: ') + why);
+      /* keep trying, slower each time, but never stop for the life of the tab */
       return false;
     });
   return sheetPromise;
@@ -2653,8 +2694,10 @@ async function requestRender(n) {
   /* his picture is its own document now, and this tab may have been opened before
      he uploaded it. a press must never send a request with no picture just because
      the tab is old: read the picture document fresh and take it from there. */
+  let POSTER_LINK = '';
   try {
     const ps = await state.db.collection('days').doc(id + '__poster').get({source:'server'});
+    POSTER_LINK = ps.exists ? String((ps.data() || {}).url || '') : '';
     const pd = ps.exists ? String((ps.data() || {}).data || '') : '';
     if (/^data:image\//.test(pd) && pd !== d.posterData) {
       d.posterData = pd;
@@ -2716,7 +2759,12 @@ async function requestRender(n) {
      carries the stored image, and `poster.upload` is the same value for a reader
      that looks for it there. a day with no upload carries neither field - an empty
      string would read as "there is an upload" and paste nothing. */
-  const upPoster = /^data:image\//.test(d.posterData || '') ? String(d.posterData) : '';
+  /* a picture published as a file travels as its link: 132 KB of base64 inside a
+     request is a document the renderer cannot read, and three copies of it is what
+     kept day seven queued all night. the bytes stay only for a picture that has no
+     link yet. */
+  const upPoster = POSTER_LINK || (/^data:image\//.test(d.posterData || '') ? String(d.posterData) : '');
+  if (POSTER_LINK) payload.posterUploadUrl = POSTER_LINK;
   if (upPoster) {
     payload.posterUpload = upPoster;
     payload.poster = { upload: upPoster };
