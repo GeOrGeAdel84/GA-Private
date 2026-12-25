@@ -2543,12 +2543,16 @@ function loadRenderSheet(force) {
          beside it, which lives on this page's own origin and no blocker touches. */
       const why = errText(e);
       let kind = 'none', at = 0;
-      const rowsBefore = Object.keys(state.renders || {}).length;
+      /* the bus file sits beside this page, so no blocker can touch it. it exists
+         but can be empty, and an empty file is not a source: it only counts when it
+         actually carries a row the page can use. */
       try {
-        await loadRenderBus(true);
-        /* the bus file exists but can be empty; it only counts as a source when it
-           actually carried a row the page could use */
-        if (Object.keys(state.renders || {}).length > rowsBefore) { kind = 'bus'; at = Date.now(); }
+        const busRes = await fetch(RENDER_JSON + '?t=' + Date.now(), {cache:'no-store'});
+        if (busRes.ok) {
+          const busData = await busRes.json();
+          const busRows = Array.isArray(busData) ? busData : (busData.renders || []);
+          if (busRows.length) { busRows.forEach(mergeRenderRow); kind = 'bus'; at = Date.now(); }
+        }
       } catch (err) {}
       if (kind === 'none') {
         const cached = loadSheetCache();
