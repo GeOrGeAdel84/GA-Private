@@ -2968,6 +2968,49 @@ function serverTs() {
   } catch (e) {}
   return new Date().toISOString();
 }
+/* the renderer runs from a spec (render_day.py in the production kit). the page
+   writes that spec into the request so the worker only passes it through: the day's
+   own hook, words and narration, the template's ten segments and five screens, the
+   outfit the poses were shot in, and the five named poses the kit expects. */
+const TEMPLATE_SCRIPT = {"gaps":{"lead":0.3,"first":0.6,"between":0.8,"tail":2.2},"segments":[{"id":"seg0","wav":"seg0.wav","phrases":["فكرة وتطبيق"]},{"id":"seg1","wav":"seg1.wav","phrases":["اكتب الكود ده في موبايلك وشوف هيحصل إيه."]},{"id":"seg2","wav":"seg2.wav","phrases":["خمس أكواد مكتوبة جوه موبايلك من غير أي تطبيق","وكل واحد فيهم بيشتغل على تليفون معين","فخلينا ناخدهم واحد واحد ونشوف النتيجة"]},{"id":"seg3","wav":"seg3.wav","phrases":["أول كود، سامسونج بس","اكتب نجمة شباك صفر شباك","بيفتح اختبار الشاشة والألوان واللمس","قبل ما تشتري موبايل مستعمل"]},{"id":"seg4","wav":"seg4.wav","phrases":["تاني كود، أندرويد","نجمة شباك نجمة شباك أربعة ستة تلاتة ستة شباك نجمة شباك نجمة","بيفتح معلومات الجهاز والشبكة والبطارية","وممكن يكون مقفول على جهازك"]},{"id":"seg5","wav":"seg5.wav","phrases":["تالت كود، آيفون بس","نجمة تلاتة آلاف وواحد شباك تلاتة أربعة خمسة شباك نجمة","بيفتح معلومات الشبكة والإشارة"]},{"id":"seg6","wav":"seg6.wav","phrases":["رابع كود، على أي موبايل","نجمة شباك صفر ستة شباك","بيطلعلك رقم الـIMEI، رقم الجهاز نفسه","صوره واحفظه، بيه تعرف إذا كان الجهاز مسروق"]},{"id":"seg7","wav":"seg7.wav","phrases":["خامس كود، على أي موبايل","نجمة شباك واحد وعشرين شباك","بيعرض حالة تحويل المكالمات","ومش كاشف تجسس، ده استعلام على الشبكة بس"]},{"id":"seg8","wav":"seg8.wav","phrases":["الفكرة بسيطة، والتطبيق هو اللي بيفرق"]},{"id":"seg9","wav":"seg9.wav","phrases":["جرّبهم وقولي ظهرلك إيه","وبكرة: فيديو جديد"]}],"screens":[{"at":"seg3","template":"panel","data":{"title":"الكود الأول","big":"*#0*#","sub":"سامسونج بس","rows":[{"label":"الألوان","value":"أحمر أخضر أزرق"},{"label":"اللمس","value":"كل نقطة على الشاشة"},{"label":"قبل ما تشتري","value":"موبايل مستعمل"}]}},{"at":"seg4","template":"panel","data":{"title":"الكود التاني","big":"*#*#4636#*#*","sub":"أندرويد — وممكن يكون مقفول","rows":[{"label":"الشبكة","value":"الإشارة والقوة"},{"label":"البطارية","value":"الحرارة والصحة"},{"label":"الاستخدام","value":"كل تطبيق لوحده"}]}},{"at":"seg5","template":"panel","data":{"title":"الكود التالت","big":"*#3001#12345#*","sub":"آيفون بس","rows":[{"label":"السيل","value":"التردد والبرج"},{"label":"الإشارة","value":"قوة الاستقبال"},{"label":"الشبكة","value":"الجيل الرابع والخامس"}]}},{"at":"seg6","template":"panel","data":{"title":"الكود الرابع","big":"*#06#","sub":"على أي موبايل","rows":[{"label":"الرقم","value":"خمستاشر رقم"},{"label":"صوره","value":"واحفظه معاك"},{"label":"بيه تعرف","value":"لو الجهاز مسروق"}]}},{"at":"seg7","template":"panel","data":{"title":"الكود الخامس","big":"*#21#","sub":"على أي موبايل، لو الشبكة بتدعمه","rows":[{"label":"مفيش تحويل","value":"الوضع طبيعي"},{"label":"فيه تحويل","value":"بيظهر الرقم"},{"label":"مش انت اللي عملته","value":"شيله من الإعدادات"}]}}]};
+/* which of his uploaded poses plays which role. the kit names the five roles; a pose
+   that is not in this table travels by id and the worker can name it itself. */
+const POSE_ROLE = {
+  'day-07__pose-my2gn102ok0u': 'finger-up',
+  'day-07__pose-my2gmzdea42c': 'palms-up',
+  'day-07__pose-ok-f91856f3': 'ok-sign',
+  'day-07__pose-my2gn0i9nuoc': 'arms-crossed',
+  'day-07__pose-my2gn1gwe33b': 'hands-open',
+  'day-07__pose-my2gmzyktduu': 'thumbs-up',
+  'day-07__pose-my2gn1xm2e03': 'hand-on-chest'
+};
+function buildRenderSpec(d, payload) {
+  const id = dayDocId(d.day);
+  const ptr = d.hookImage || null;
+  const poses = (payload.poses || []).map(p => ({ role: POSE_ROLE[p.id] || '', id: p.id, url: p.url }));
+  return {
+    dayId: id,
+    template: 'current',
+    title: String(d.title || ''),
+    hook: String(hookText(d) || ''),
+    hookWords: hookWords(d),
+    /* the poses and the hook picture are all the white adidas t-shirt, so the spec
+       says that: an outfit that disagrees with the poses renders the wrong clothes */
+    outfit: { type: 'tshirt', color: '#FFFFFF', colorName: 'أبيض' },
+    logo: { id: 'adidas', size: 'large' },
+    gaps: TEMPLATE_SCRIPT.gaps,
+    segments: TEMPLATE_SCRIPT.segments,
+    screens: TEMPLATE_SCRIPT.screens,
+    narration: String(d.narration || ''),
+    poster: { hookWords: [], posterUpload: 'days/' + id + '__poster', url: (ptr && ptr.url) || '', bytes: (ptr && ptr.bytes) || 0, frame: 0 },
+    poses: poses,
+    notes: {
+      wavs: 'ten 48 kHz mono wavs, seg0..seg9, spoken from narration and the segment phrases',
+      screens_source: 'phones.py: dialer() + samsung_test()/testing_menu()/field_test()/imei_dialog()/forwarding_dialog()',
+      poster: 'frame 0 is the uploaded hook picture as it is, no crop and no text over it'
+    }
+  };
+}
 async function requestRender(n, auto) {
   askNotifyPermission();
   const d = state.days.find(x => x.day === n); if (!d) return;
@@ -3165,6 +3208,8 @@ async function requestRender(n, auto) {
     payload.posterUploadPath = 'days/' + id + '__poster';
     logPush('ok', LANG === 'en' ? 'Render request' : 'طلب رندر', (LANG === 'en' ? 'his uploaded poster travels with it, ' : 'صورته المرفوعة رايحة مع الطلب، ') + Math.round(upPoster.length / 1024) + ' KB', { dayId: id });
   }
+  /* the spec travels inside the request: the worker runs render_day.py on it */
+  try { payload.spec = buildRenderSpec(d, payload); } catch (e) { appLog('error', 'render-spec', String((e && e.message) || e)); }
   try {
     await state.db.collection('renders').doc(id).set(payload);
     state.renders[id] = { ...payload, requestedAt: { toMillis: () => Date.now() } };
