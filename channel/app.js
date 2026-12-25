@@ -3385,7 +3385,11 @@ function renderMatchesContent(d, r) {
 /* the look is his hook picture now, so the render panel says that instead of
    describing garments and brands that are no longer chosen on the page */
 function lookLine(d, en) {
-  const has = !!hookPic(d);
+  /* the pointer on the day is proof the picture exists even when this device has
+     not read the picture bytes yet: a slow or failed read used to tell him there
+     was no hook picture while his picture was sitting on the day. */
+  const ptr = (d && d.hookImage) || null;
+  const has = !!hookPic(d) || !!(ptr && (ptr.doc || ptr.url || Number(ptr.bytes) > 0));
   return has
     ? (en ? 'The look: your uploaded hook picture is the first frame.' : 'الشكل: صورة الهوك اللي رفعتها هي أول فريم.')
     : (en ? 'No hook picture yet. Upload one above and the video is made from it.' : 'مفيش صورة هوك مرفوعة. ارفع صورة فوق، والفيديو هيتعمل منها.');
@@ -3434,18 +3438,28 @@ function paintRender(n) {
     ${(state.poseWait && state.poseWait[n]) ? `<p class="rneeds">${en ? 'Publishing your pose image… the render starts by itself when it is up (' : 'صورتك بتروح للنشر… الرندر بيبدأ لوحده أول ما تتنشر ('}${Math.round((Date.now() - state.poseWait[n].since) / 1000)}${en ? 's)' : ' ث)'}</p>` : ''}
     ${running ? (() => {
       const c = renderClock(r, id);
-      const barPct = c.elapsed === null ? 10 : Math.max(6, Math.min(100, Math.round((c.elapsed / c.est) * 100)));
+      /* a bar that fills on elapsed time reads as real progress: while the sheet has
+         no row for this version the renderer has not taken the request yet, so the bar
+         stays indeterminate and the line says so instead of counting down. */
+      const noRow = SHEET_OK && c.version > 0 && c.sheetV < c.version;
+      const barPct = (c.elapsed === null || noRow) ? 10 : Math.max(6, Math.min(100, Math.round((c.elapsed / c.est) * 100)));
       return `<div class="rprog">
-        <div class="rbar${c.elapsed === null ? ' indet' : ''}"><span style="width:${barPct}%"></span></div>
-        <div class="rrow"><strong id="rLeft" data-sent="${c.sent || ''}" data-est="${c.est}" data-id="${esc(id)}">${esc(renderLeftText(c))}</strong></div>
+        <div class="rbar${(c.elapsed === null || noRow) ? ' indet' : ''}"><span style="width:${barPct}%"></span></div>
+        <div class="rrow"><strong id="rLeft"${noRow ? '' : ` data-sent="${c.sent || ''}" data-est="${c.est}"`} data-id="${esc(id)}">${esc(noRow ? (en ? 'Waiting for the renderer — it has not picked this request up yet' : 'مستني الريندرر — لسه ماخدش الطلب ده') : renderLeftText(c))}</strong></div>
         <div class="rrow"><span class="muted small">${c.sent ? (en ? 'Sent ' : 'اتبعث ') + formatCairoClock(c.sent) : (en ? 'Waiting for the renderer' : 'مستني الريندرر')}</span>${isRunning && !c.over ? `<span class="rstage">${esc(stageName)}</span>` : ''}</div>
         ${c.ignored ? `<div class="rrow"><span class="rerr" style="margin:0">${esc(holdReason(r) || (en ? 'The renderer has no row for this request yet' : 'الريندرر لسه مفيش عنده صف للطلب ده'))}</span></div>
           <div class="rrow"><span class="muted small">${c.sheetV ? (en ? 'The last version it recorded is ' : 'آخر نسخة سجلها ') + perfNum(c.sheetV) + (en ? ', this request is ' : '، وطلبك ') + perfNum(c.version) : (en ? 'No row for this version in the render sheet' : 'مفيش صف للنسخة دي في شيت الريندر')} — ${en ? 'press “Render again” to send it again.' : 'اضغط «جهّز تاني» لتبعته تاني.'}</span></div>` : ''}
       </div>`;
     })() : ''}
     ${held ? `<p class="rerr">${en ? 'This request is held' : 'الطلب موقوف'}${holdReason(r) ? ' — ' + esc(holdReason(r)) : ''}</p>` : ''}
-    ${r.status === 'failed' ? `<p class="rerr">${en ? 'The render failed' : 'التجهيز فشل'}${r.error ? ' — ' + esc(r.error) : ''}</p>
-      <p class="muted small">${en ? 'Nothing is running. Fix what the line above asks for, then press “Render again”.' : 'مفيش حاجة شغالة. ظبط اللي مكتوب فوق، وبعدين اضغط «جهّز تاني».'}</p>` : ''}
+    ${r.status === 'failed' ? (r.error
+      ? `<p class="rerr">${en ? 'The render failed' : 'التجهيز فشل'} — ${esc(r.error)}</p>
+      <p class="muted small">${en ? 'Nothing is running. Fix what the line above asks for, then press “Render again”.' : 'مفيش حاجة شغالة. ظبط اللي مكتوب فوق، وبعدين اضغط «جهّز تاني».'}</p>`
+      : (String(r.message || '').trim()
+        ? `<p class="rerr">${en ? 'This request is on hold' : 'الطلب موقوف'} — ${esc(String(r.message).trim())}</p>
+      <p class="muted small">${en ? 'Nothing is wrong on your side, and nothing is running: the renderer set this request aside. Press “Render again” when the reason above is cleared.' : 'مفيش حاجة غلط عندك، ومفيش رندر شغال: الريندرر وقّف الطلب ده. اضغط «جهّز تاني» لما السبب اللي فوق يتشال.'}</p>`
+        : `<p class="rerr">${en ? 'The render failed' : 'التجهيز فشل'}</p>
+      <p class="muted small">${en ? 'Nothing is running. Fix what the line above asks for, then press “Render again”.' : 'مفيش حاجة شغالة. ظبط اللي مكتوب فوق، وبعدين اضغط «جهّز تاني».'}</p>`)) : ''}
     ${'' /* no second cover here: the preview above is the poster he edits, and a
          copy of the stored file below it is a second answer to "what does my poster
          look like" - it showed the old one next to the new one. one poster, the
