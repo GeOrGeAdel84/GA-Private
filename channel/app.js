@@ -3496,8 +3496,12 @@ async function setTemplate(day, key) {
   if (!TEMPLATES.some(t => t.key === key)) return;
   const target = state.days.find(d => Number(d.day) === Number(day));
   if (!target) { toast(en ? 'No such day' : 'اليوم ده مش موجود'); return; }
+  /* the write can be refused (the database has refused writes when its daily
+     quota ran out). a toast that says "saved" on a refused write is a lie he
+     would only find out about on the next reload. */
+  const saved = await patchDay(target, 'templateId', key, en ? 'Template' : 'التمبلت', true);
+  if (saved === false) { toast(en ? 'Not saved — the database refused the write' : 'ما اتحفظش — قاعدة البيانات رفضت الكتابة', 6000); return; }
   logPush('ok', en ? 'Template' : 'التمبلت', templateName(key) + ' — ' + (en ? 'video ' : 'فيديو ') + ar(day));
-  await patchDay(target, 'templateId', key, en ? 'Template' : 'التمبلت', true);
   toast((en ? 'Template «' + templateName(key) + '» saved on video ' : 'التمبلت «' + templateName(key) + '» اتحفظ على فيديو ') + ar(day) + (en ? ' only' : ' بس'), 5000);
   renderPlan();
   if (location.hash === '#/day/' + day) renderDay(day);
@@ -3509,7 +3513,9 @@ async function setTemplateBlock(day, key) {
   const list = state.days.filter(d => d.day >= bd[0] && d.day <= bd[1]);
   if (!list.length) { toast(en ? 'No days in this block' : 'مفيش أيام في البلوك ده'); return; }
   logPush('ok', en ? 'Template' : 'التمبلت', templateName(key) + ' — ' + bd[0] + '–' + bd[1] + ' · ' + list.length + ' ' + (en ? 'videos' : 'فيديو'));
-  for (const d of list) await patchDay(d, 'templateId', key, en ? 'Template' : 'التمبلت', true);
+  let failed = 0;
+  for (const d of list) { const r = await patchDay(d, 'templateId', key, en ? 'Template' : 'التمبلت', true); if (r === false) failed++; }
+  if (failed) { toast((en ? 'Not saved on ' : 'ما اتحفظش على ') + ar(failed) + (en ? ' videos — the database refused the write' : ' فيديوهات — قاعدة البيانات رفضت الكتابة'), 6000); return; }
   const done = state.days.filter(d => d.day >= bd[0] && d.day <= bd[1] && templateKeyOf(d) === key).length;
   toast((en ? 'Template «' + templateName(key) + '» saved on videos ' : 'التمبلت «' + templateName(key) + '» اتحفظ على فيديوهات ') + ar(bd[0]) + '–' + ar(bd[1]) + ' (' + ar(done) + ' ' + (en ? 'of ' : 'من ') + ar(list.length) + ')', 5000);
   renderPlan();
