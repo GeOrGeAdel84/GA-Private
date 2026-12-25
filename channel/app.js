@@ -684,7 +684,7 @@ async function loadFirestore(quiet = false) {
     loadPublishRequests();
     loadLogos().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
     loadPoses().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
-    refreshRenderState(); setInterval(refreshRenderState, 5000);
+    refreshRenderState(); setInterval(refreshRenderState, 15000);
     setInterval(() => {
       const eta = document.getElementById('rEta');
       const el = document.getElementById('rElapsed');
@@ -2531,7 +2531,7 @@ async function loadRenderBus(force) {
     const data = await res.json();
     const rows = Array.isArray(data) ? data : (data.renders || []);
     if (rows.length) rows.forEach(mergeRenderRow);
-    renderBusFails = 0; renderBusNextAt = 0;
+    renderBusFails = 0; renderBusNextAt = Date.now() + 30000;
     return true;
   } catch (e) {
     renderBusFails += 1;
@@ -2597,7 +2597,7 @@ function loadRenderSheet(force) {
   const now = Date.now();
   if (!force) {
     if (sheetStopped) return Promise.resolve(false);
-    if (sheetPromise && now - sheetAt < 30000) return sheetPromise;
+    if (sheetPromise && now - sheetAt < 120000) return sheetPromise;
     if (sheetFails && now - sheetAt < Math.min(300000, 60000 * sheetFails)) return Promise.resolve(false);
   }
   sheetAt = now;
