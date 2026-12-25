@@ -2990,7 +2990,9 @@ function buildRenderSpec(d, payload) {
   const poses = (payload.poses || []).map(p => ({ role: POSE_ROLE[p.id] || '', id: p.id, url: p.url }));
   return {
     dayId: id,
-    template: 'current',
+    /* 'current' renders the old design; the template the film is built on is 5, which
+       the kit calls green */
+    template: 'green',
     title: String(d.title || ''),
     hook: String(hookText(d) || ''),
     hookWords: hookWords(d),
