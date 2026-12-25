@@ -654,7 +654,12 @@ async function loadFirestore(quiet = false) {
        the plan drew them as days: every day with a picture appeared twice, and the
        copy - which holds no cover - drew as an empty card. only real day documents
        become days. */
-    state.days = days.docs.filter(x => String(x.id).indexOf('__') === -1).map(x => x.data());
+    /* a read that comes back short is not a plan: Firestore answers with a partial
+       result when its daily quota runs out, and painting that drew a page where
+       nothing was published. a short read is treated as a failed read. */
+    const dayDocs = days.docs.filter(x => String(x.id).indexOf('__') === -1);
+    if (dayDocs.length < 20) throw new Error('partial read: ' + dayDocs.length + ' day documents');
+    state.days = dayDocs.map(x => x.data());
     state.snaps = snaps.docs.map(x => x.data());
     /* the readings file and the period fit are extras. neither may decide whether
        the dashboard is writable: when one of them threw, the whole boot fell into
@@ -686,17 +691,23 @@ async function loadFirestore(quiet = false) {
        it is the thing that made a whole evening look like the page ignoring him */
     try { logPush('fail', 'الاتصال بقاعدة البيانات', errText(e)); } catch (_e) {}
     if (quiet) return;
+    /* the static data.json carries no statuses and no covers. painting it as the
+       plan is what showed «٠ تم النشر» and a card with no poster for a moment:
+       a state that does not exist. a read that failed says so instead, and asks
+       to be retried - it never stands in for the database. */
     try {
-      const res = await fetch('data.json', {cache:'no-store'});
-      if (!res.ok) throw new Error('No fallback');
-      const cached = await res.json();
       if (state.user !== user) return;
-      state.days = (cached.days || []).map(({publishTime, ...day}) => day);
-      state.weeks = cached.weeks || []; state.snaps = cached.snapshots || []; state.notes = cached.notes || [];
-      await mergeReadingsFile(); fitPeriod();
-      state.live = false; state.ready = true;
-      notice.textContent = LANG === 'en' ? 'Read-only preview from the existing data file. Database saving is not active yet.' : 'دي معاينة للقراءة بس من ملف البيانات الموجود. الحفظ لسه مش شغال.';
-      renderAll(); route();
+      state.ready = true;
+      notice.hidden = false;
+      notice.textContent = (LANG === 'en'
+        ? 'The database could not be read just now, so the plan is not shown. Nothing has changed in the data. '
+        : 'مش قادر أقرا قاعدة البيانات دلوقتي، فمش هعرض الخطة. البيانات نفسها ما اتغيرتش. ')
+        + '<button type="button" class="btn btn-ghost" style="margin-inline-start:8px;padding:4px 10px" data-retry="1">' + (LANG === 'en' ? 'Try again' : 'حاول تاني') + '</button>';
+      if (!state.days.length) {
+        const main = $('#planMain');
+        if (main) main.innerHTML = '<div class="glass col" style="margin-top:12px"><p class="muted">' + (LANG === 'en' ? 'Waiting for the database…' : 'مستني قاعدة البيانات…') + '</p></div>';
+      }
+      setTimeout(function () { if (state.user === user && !state.live) loadFirestore(true); }, 3000);
     } catch (_err) {
       if (state.user !== user) return;
       if (await mergeReadingsFile()) {
@@ -4853,7 +4864,7 @@ async function recordPublish(d, type) {
 }
 document.addEventListener('click', async e => {
   MAIN_CLICK_BOUND = true;
-  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-template-block],[data-poster-clear],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-template-block],[data-poster-clear],[data-retry],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
   if (t.dataset.templateBlock) { setTemplateBlock(Number(t.dataset.templateBlock), String(t.dataset.val || '')); return; }
@@ -4889,6 +4900,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (t.dataset.hwColor) { const day = Number(t.dataset.hwColor), i = Number(t.dataset.hwI); if (i >= 0) setHookColor(day, i, t.dataset.hex || ''); return; }
+  if (t.dataset.retry) { loadFirestore(); return; }
   if (t.dataset.sf) { const k = t.dataset.sf; if (k === 'all') state.statusFilter.clear(); else if (state.statusFilter.has(k)) state.statusFilter.delete(k); else state.statusFilter.add(k); renderPlan(); return; }
   if (t.dataset.drill) { location.hash = '#/' + t.dataset.drill.replace(/:/g, '/'); return; }
   if (t.dataset.pfilter) {
