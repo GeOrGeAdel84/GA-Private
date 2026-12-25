@@ -1248,7 +1248,7 @@ function renderPlan() {
       ${fchip('published','st-pub',T('published'),counts.published)}
       ${fchip('approved','st-app',T('approved'),counts.approved)}
       ${fchip('pending','st-pend',T('pending'),counts.pending)}
-      ${state.live ? fchip('editing','st-edit',T('editingNow'),counts.editing) : ''}
+      ${'' /* the editing filter is gone: nothing is 'in edit' on this page now, and a chip that counted every day read as if the whole plan were drafts */}
       ${filtered ? `<button type="button" class="status3 filter-chip reset" data-sf="all">${LANG==='en'?'All':'الكل'}</button>` : ''}
     </div>
     ${emptyNote}
@@ -4065,6 +4065,7 @@ document.addEventListener('click', e => {
   try {
     logPush('fail', 'الأزرار', 'المعالج الرئيسي مش متسجل — اشتغلت من المسار الاحتياطي');
     if (t.dataset.secSave) {
+      try { if (typeof syncDraftFromDom === 'function') syncDraftFromDom(Number(t.dataset.secSave), t.dataset.sec); } catch (e) {}
       if (typeof saveDraft === 'function') saveDraft(Number(t.dataset.secSave), (typeof SECTION_FIELDS === 'object' ? SECTION_FIELDS[t.dataset.sec] : null) || null);
     } else if (t.dataset.secView) {
       if (typeof openSectionView === 'function') openSectionView(Number(t.dataset.secView), t.dataset.sec);
@@ -4085,7 +4086,7 @@ function secHead(title, n, sec, opts) {
   const en = LANG === 'en';
   const dis = !!(opts && opts.dis) || !state.live;
   const cnt = sectionDrafts(n, sec).length;
-  const saveBtn = `<button type="button" class="btn btn-ghost" style="padding:6px 14px;font-size:13px" data-sec-save="${n}" data-sec="${sec}"${dis || !cnt ? ' disabled' : ''}>${en ? 'Save' : 'حفظ'}${cnt ? ' (' + perfNum(cnt) + ')' : ''}</button>`;
+  const saveBtn = `<button type="button" class="btn btn-ghost" style="padding:6px 14px;font-size:13px" data-sec-save="${n}" data-sec="${sec}"${dis ? ' disabled' : ''}>${en ? 'Save' : 'حفظ'}${cnt ? ' (' + perfNum(cnt) + ')' : ''}</button>`;
   const viewBtn = opts && opts.view ? `<button type="button" class="btn btn-ghost" style="padding:6px 14px;font-size:13px" data-sec-view="${n}" data-sec="${sec}">${en ? 'View' : 'عرض'}</button>` : '';
   const pubBtn = opts && opts.publish ? `<button type="button" class="btn btn-solid" style="padding:6px 14px;font-size:13px" data-pub="${n}"${dis ? ' disabled' : ''}>${en ? 'Publish' : 'نشر'}</button>` : '';
   return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><h4 style="margin:0">${title}</h4><div style="display:flex;gap:8px">${viewBtn}${saveBtn}${pubBtn}</div></div>`;
@@ -4182,12 +4183,36 @@ async function syncOutfitDoc(n, day, loud) {
     return false;
   }
 }
+/* what is on the screen is what gets written. the page's own change tracking can
+   miss an edit (a value typed back to the same text, an input that never fired),
+   and a save that then did nothing and said nothing is the thing he read as a
+   broken page. this reads the section's fields out of the DOM first. */
+const CHOICE_FIELDS = ['hook', 'hookWords', 'templateId', 'shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk', 'beard'];
+function syncDraftFromDom(n, sec) {
+  const root = document.querySelector('#dayDetail');
+  if (!root) return 0;
+  const fields = SECTION_FIELDS[sec] || [];
+  const d = state.days.find(x => x.day === n);
+  if (!d || !fields.length) return 0;
+  let touched = 0;
+  root.querySelectorAll('[data-edit]').forEach(el => {
+    const f = el.dataset.field;
+    if (!f || fields.indexOf(f) < 0) return;
+    const v = ('value' in el) ? el.value : el.textContent;
+    const choice = CHOICE_FIELDS.indexOf(f) >= 0;
+    const saved = choice ? (d.choices || {})[f] : d[f];
+    if (JSON.stringify(v ?? null) === JSON.stringify(saved ?? null)) return;
+    stage(d, f, v, el.dataset.label || f, choice, true);
+    touched++;
+  });
+  return touched;
+}
 async function saveDraft(n, onlyFields) {
   const key = 'd' + n; const full = state.drafts[key];
   const d = state.days.find(x => x.day === n);
-  if (!d || !full || !Object.keys(full).length) { logPush('noop', 'حفظ', 'مفيش تعديلات مستنية'); return; }
+  if (!d || !full || !Object.keys(full).length) { logPush('noop', 'حفظ', 'مفيش تعديلات مستنية'); toast(LANG === 'en' ? 'Nothing to change — the record is as it is' : 'مفيش تغيير — البيان محفوظ زي ما هو', 4000); return; }
   const draft = onlyFields ? Object.fromEntries(Object.entries(full).filter(([k]) => onlyFields.indexOf(k) >= 0)) : full;
-  if (!Object.keys(draft).length) { logPush('noop', 'حفظ', 'مفيش تعديلات في السكشن ده'); return; }
+  if (!Object.keys(draft).length) { logPush('noop', 'حفظ', 'مفيش تعديلات في السكشن ده'); toast(LANG === 'en' ? 'Nothing to change in this block' : 'مفيش تغيير في البلوك ده — البيان محفوظ زي ما هو', 4000); return; }
   const en = LANG === 'en';
   try {
     const next = await state.db.runTransaction(async tx => {
@@ -4919,7 +4944,7 @@ document.addEventListener('click', async e => {
     stage(d, 'status', v === 'published' ? 'published' : (v === 'approved' ? 'approved' : (d?.status==='script_only' ? 'script_only' : 'draft')), LANG === 'en' ? 'Status' : 'الحالة');
     return;
   }
-  if (t.dataset.secSave) { saveDraft(Number(t.dataset.secSave), SECTION_FIELDS[t.dataset.sec] || null); return; }
+  if (t.dataset.secSave) { try { syncDraftFromDom(Number(t.dataset.secSave), t.dataset.sec); } catch (e) {} saveDraft(Number(t.dataset.secSave), SECTION_FIELDS[t.dataset.sec] || null); return; }
   if (t.dataset.secView) {
     const n = Number(t.dataset.secView), sec = t.dataset.sec;
     const d = state.days.find(x => x.day === n);
