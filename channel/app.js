@@ -3499,6 +3499,9 @@ function templateName(key) { const t = TEMPLATES.find(x => x.key === key); retur
 function templateBlockHtml(d, dis) {
   const en = LANG === 'en';
   const bd = blockDays(d.day);
+  /* block 1 is videos 1-5. its first day is 1, never 0: there is no day zero on
+     this page, and a label that said «0–5» counted a card he deleted himself. */
+  const from = Math.max(1, Number(bd[0]) || 1);
   const cur = templateKeyOf(d);
   return `<div class="glass col" style="margin-top:12px" id="templateBlock">
     <h4>${en ? 'Template' : 'التمبلت'}</h4>
@@ -3508,8 +3511,8 @@ function templateBlockHtml(d, dis) {
     </button>`).join('')}</div>
     <div class="muted small" style="margin-top:6px">${en
       ? 'This choice saves on this video only. The other videos of the block keep their own design.'
-      : 'الاختيار ده بيتحفظ على الفيديو ده بس. باقي فيديوهات البلوك (' + ar(bd[0]) + '–' + ar(bd[1]) + ') بتفضل على تصميمها.'}</div>
-    <div style="margin-top:8px"><button type="button" class="btn btn-ghost" data-template-block="${d.day}" data-val="${cur}"${dis}>${en ? 'Apply «' + esc(templateName(cur)) + '» to the whole block (' + bd[0] + '–' + bd[1] + ')' : 'طبّق «' + esc(templateName(cur)) + '» على الخمسة كلهم (' + ar(bd[0]) + '–' + ar(bd[1]) + ')'}</button></div>
+      : 'الاختيار ده بيتحفظ على الفيديو ده بس. باقي فيديوهات البلوك (' + ar(from) + '–' + ar(bd[1]) + ') بتفضل على تصميمها.'}</div>
+    <div style="margin-top:8px"><button type="button" class="btn btn-ghost" data-template-block="${d.day}" data-val="${cur}"${dis}>${en ? 'Apply «' + esc(templateName(cur)) + '» to the whole block (' + from + '–' + bd[1] + ')' : 'طبّق «' + esc(templateName(cur)) + '» على الخمسة كلهم (' + ar(from) + '–' + ar(bd[1]) + ')'}</button></div>
   </div>`;
 }
 /* a pick lands on the one video he picked it for. the block default is still
@@ -3524,6 +3527,12 @@ async function setTemplate(day, key) {
      would only find out about on the next reload. */
   const saved = await patchDay(target, 'templateId', key, en ? 'Template' : 'التمبلت', true);
   if (saved === false) { toast(en ? 'Not saved — the database refused the write' : 'ما اتحفظش — قاعدة البيانات رفضت الكتابة', 6000); return; }
+  if (templateKeyOf(target) === key) {
+    /* nothing to write: say that, and only that. a save that reports a change it
+       did not make is the small lie that makes the honest ones worthless. */
+    toast((en ? 'Nothing changed — video ' : 'مفيش تغيير — فيديو ') + ar(day) + ' · ' + templateName(key), 4000);
+    return;
+  }
   logPush('ok', en ? 'Template' : 'التمبلت', templateName(key) + ' — ' + (en ? 'video ' : 'فيديو ') + ar(day));
   toast((en ? 'Changed — video ' : 'تم التغيير — فيديو ') + ar(day) + ' · ' + templateName(key), 5000);
   renderPlan();
