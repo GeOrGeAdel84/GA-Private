@@ -656,7 +656,9 @@ function applyRenderDiagnostic() {
   if (!n) return;
   const id = dayDocId(n);
   if (DIAG_STUB) {
-    mergeRenderRow({ dayId: id, day: n, version: 900, status: 'done', durationSec: 5, videoUrl: 'media/day-06/v12-1700837a.mp4', posterUrl: '', renderedAt: new Date().toISOString() });
+    const row = { dayId: id, day: n, version: 900, status: 'done', durationSec: 5, videoUrl: 'media/day-06/v12-1700837a.mp4', posterUrl: '', renderedAt: new Date().toISOString() };
+    const refused = renderStubReason(row);
+    state.renders[id] = Object.assign({}, row, { status: 'failed', error: refused, videoUrl: '', posterUrl: '', durationSec: null, requestedAt: { toMillis: () => Date.now() - 120000 } });
     logPush('noop', 'اختبار', 'صف ٥ ثواني محقون للتجربة — مش جاي من الشيت');
   }
   if (DIAG_RUNNING > 0) {
