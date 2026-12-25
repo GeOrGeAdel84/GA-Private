@@ -649,7 +649,13 @@ async function loadFirestore(quiet = false) {
       return;
     }
     if (days.empty || !meta.exists) throw new Error('Dashboard data not seeded');
-    state.days = days.docs.map(x => x.data()); state.snaps = snaps.docs.map(x => x.data());
+    /* the picture of a day lives in its own document beside it, days/<day>__poster,
+       and a backup beside that. both carry `day`, so orderBy('day') returns them and
+       the plan drew them as days: every day with a picture appeared twice, and the
+       copy - which holds no cover - drew as an empty card. only real day documents
+       become days. */
+    state.days = days.docs.filter(x => String(x.id).indexOf('__') === -1).map(x => x.data());
+    state.snaps = snaps.docs.map(x => x.data());
     /* the readings file and the period fit are extras. neither may decide whether
        the dashboard is writable: when one of them threw, the whole boot fell into
        read-only mode while he was signed in, and every save was refused with «مش
@@ -1294,8 +1300,17 @@ function drawPoster(ctx, W, H, d) {
     return;
   }
   else {
-    /* no poster for this day: draw the day's number, never an empty card */
-    ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
+    /* no poster for this day: draw the day's number, never an empty card. the
+       surface is a lighter slate and the frame is dashed, so a day with nothing
+       made yet reads as a placeholder - the near-black panel read as a broken
+       picture, which is the one thing it is not. */
+    ctx.fillStyle = '#1b2740'; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245,197,66,0.45)'; ctx.lineWidth = Math.max(2, Math.round(W * 0.008));
+    ctx.setLineDash([Math.round(W * 0.03), Math.round(W * 0.02)]);
+    const inset = Math.round(W * 0.03);
+    ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2);
+    ctx.restore();
     /* the number sits under the text zone, so the day's own words can be drawn
        above it without covering it */
     ctx.fillStyle = '#3b4a63';
@@ -1310,12 +1325,12 @@ function drawPoster(ctx, W, H, d) {
       ? (Number(doneRow.version) ? 'Cover not on the page yet - preview' : 'No cover yet - preview')
       : (Number(doneRow.version) ? 'ملف الغلاف مش متنشر على الصفحة — دي معاينة' : 'لسه مفيش ملف غلاف — دي معاينة');
     ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.font = '700 ' + Math.round(W * 0.026) + 'px ' + POSTER_FONT;
-    const tw = ctx.measureText(tagTxt).width + W * 0.045;
-    const th = Math.round(W * 0.052);
+    ctx.font = '700 ' + Math.round(W * 0.034) + 'px ' + POSTER_FONT;
+    const tw = ctx.measureText(tagTxt).width + W * 0.06;
+    const th = Math.round(W * 0.068);
     const tx = Math.max(4, (W - tw) / 2), ty = Math.round(H * 0.035);
     ctx.fillStyle = 'rgba(245,197,66,0.95)'; ctx.fillRect(tx, ty, tw, th);
-    ctx.fillStyle = '#1a1205'; ctx.fillText(tagTxt, W / 2, ty + Math.round(th * 0.2));
+    ctx.fillStyle = '#1a1205'; ctx.fillText(tagTxt, W / 2, ty + Math.round(th * 0.18));
     /* no poster yet: the day's own words are the preview, so they are drawn */
   }
   /* every stored poster is a finished frame: the renderer baked the day's hook
@@ -1378,7 +1393,7 @@ function drawPoster(ctx, W, H, d) {
         x -= size + Math.round(size * 0.14);
         return;
       }
-      ctx.fillStyle = cell.w.color || '#ffffff'; ctx.fillText(cell.w.text, x, y); x -= cell.wd;
+      ctx.fillStyle = cell.w.color || (base ? '#ffffff' : '#dbe4f3'); ctx.fillText(cell.w.text, x, y); x -= cell.wd;
     });
   });
 }
