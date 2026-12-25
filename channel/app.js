@@ -2676,7 +2676,7 @@ function serverTs() {
   } catch (e) {}
   return new Date().toISOString();
 }
-async function requestRender(n) {
+async function requestRender(n, auto) {
   askNotifyPermission();
   const d = state.days.find(x => x.day === n); if (!d) return;
   const en = LANG === 'en';
@@ -2800,13 +2800,26 @@ async function requestRender(n) {
   if (state.live && poseUploadsOf(n) === null) await loadPoseUploads(n);
   const poseList = poseUploadsOf(n) || [];
   const posePending = poseList.filter(p => !p.url);
-  if (posePending.length) {
+  if (posePending.length && !auto) {
+    /* he drops a pose and presses straight away: that is how he works. refusing him
+       there is the worst answer. the pose is flagged for publishing, he is told in
+       one line, and the page presses again by itself the moment the link lands. */
+    for (const p of posePending) {
+      try { await state.db.collection('days').doc(p.id).update({publishRequested: new Date().toISOString()}); } catch (e) {}
+    }
+    state.poseWait = state.poseWait || {};
+    state.poseWait[n] = { since: Date.now(), count: posePending.length };
     const msg2 = en
-      ? posePending.length + ' pose image(s) are still being published as files. The request was not sent; try again in a few minutes.'
-      : posePending.length + ' صورة وضعية لسه بتتنشر كملف. الطلب مابعتش؛ جرّب تاني بعد شوية.';
-    logPush('fail', 'طلب رندر', msg2, { dayId: id });
+      ? 'Publishing your pose image now. The render starts by itself the moment it is up — you do not need to press again.'
+      : 'صورتك بتروح للنشر دلوقتي. الرندر بيبدأ لوحده أول ما تتنشر — مش محتاج تدوس تاني.';
+    logPush('ok', 'طلب رندر', msg2, { dayId: id });
     toast(msg2, 9000);
     paintRender(n);
+    waitForPoses(n);
+    return;
+  }
+  if (posePending.length && auto) {
+    logPush('fail', 'طلب رندر', (en ? 'the pose is still publishing — press again in a minute' : 'الصورة لسه بتتنشر — دوس تاني بعد دقيقة'), { dayId: id });
     return;
   }
   payload.poses = poseList.filter(p => p.url).map(p => ({ id: p.id, url: p.url }));
@@ -3114,6 +3127,7 @@ function paintRender(n) {
   const remain = st ? Math.max(0, RENDER_TOTAL - Math.max((Date.now() - st) / 1000, stage.estSec)) : null;
   const stageName = en ? stage.en : stage.ar;
   box.innerHTML = `<h4>${en ? 'Today\u2019s video' : 'فيديو اليوم'}</h4>
+    ${(state.poseWait && state.poseWait[n]) ? `<p class="rneeds">${en ? 'Publishing your pose image… the render starts by itself when it is up (' : 'صورتك بتروح للنشر… الرندر بيبدأ لوحده أول ما تتنشر ('}${Math.round((Date.now() - state.poseWait[n].since) / 1000)}${en ? 's)' : ' ث)'}</p>` : ''}
     ${running ? (() => {
       const c = renderClock(r, id);
       const barPct = c.elapsed === null ? 10 : Math.max(6, Math.min(100, Math.round((c.elapsed / c.est) * 100)));
@@ -3557,6 +3571,30 @@ async function clearPosterUpload(n) {
   logPush('ok', en ? 'Hook poster' : 'صورة الهوك', en ? 'removed, back to the generated cover' : 'اتشالت — رجع الغلاف اللي بيتولّد لوحده');
   paintPoster(n); repaintPostersSoon();
   if (location.hash === '#/day/' + n) renderDay(n);
+}
+function waitForPoses(n) {
+  const started = Date.now();
+  const tick = async () => {
+    if (!state.poseWait || !state.poseWait[n]) return;
+    if (Date.now() - started > 20 * 60000) {
+      delete state.poseWait[n];
+      logPush('fail', 'طلب رندر', LANG === 'en' ? 'the pose did not finish publishing — nothing was sent' : 'الصورة ماخلصتش نشر — الطلب مابعتش');
+      paintRender(n);
+      return;
+    }
+    const list = await loadPoseUploads(n);
+    const pending = (list || []).filter(p => !p.url);
+    if (!pending.length) {
+      delete state.poseWait[n];
+      logPush('ok', 'طلب رندر', LANG === 'en' ? 'the pose is published — the render starts now' : 'الصورة اتنشرت — الرندر بيبدأ دلوقتي');
+      paintRender(n);
+      requestRender(n, true);
+      return;
+    }
+    if (location.hash === '#/day/' + n) paintRender(n);
+    setTimeout(tick, 5000);
+  };
+  setTimeout(tick, 5000);
 }
 function renderDay(n) {
   if (state.live && poseUploadsOf(n) === null) { loadPoseUploads(n); }
