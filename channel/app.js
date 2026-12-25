@@ -1510,9 +1510,16 @@ async function loadPoster(n) {
     const snap = await state.db.collection('days').doc(id + '__poster').get({source:'server'});
     const data = snap.exists ? String((snap.data() || {}).data || '') : '';
     const d = state.days.find(x => x.day === Number(n));
+    const had = d ? (d.posterData || '') : '';
     if (d) d.posterData = /^data:image\//.test(data) ? data : '';
-    try { renderPlan(); } catch (e) {}
-    if (location.hash === '#/day/' + Number(n)) { try { renderDay(Number(n)); } catch (e) {} }
+    /* only redraw when a picture actually arrived. redrawing for the days that have
+       none blanked and repainted every card on the page once per day, and a card
+       whose picture comes from a file rather than from the document could be left
+       blank in the middle of that storm. */
+    if (d && d.posterData !== had) {
+      try { renderPlan(); } catch (e) {}
+      if (location.hash === '#/day/' + Number(n)) { try { renderDay(Number(n)); } catch (e) {} }
+    }
     return d ? d.posterData : '';
   } catch (e) { POSTER_ASKED[id] = 0; return ''; }
 }
