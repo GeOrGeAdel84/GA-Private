@@ -1041,13 +1041,21 @@ function migrationPill() {
   /* the plan is thirty-two days. a day beyond them is a real record he keeps, but
      it is not a plan day: counting it read as "33 of 32", which is not a number a
      person should ever have to interpret. */
-  const plan = state.days.filter(d => !d.extra && Number(d.day) >= 1 && Number(d.day) <= 32);
+  /* the plan is the days the week lists hold. a fixed 32 said "30/32" once the
+     weeks were set back to the thirty days he actually runs, and a number that
+     does not add up is the thing he objected to. */
+  const weekDays = new Set();
+  (state.weeks || []).forEach(w => (w.days || []).forEach(x => weekDays.add(Number(x))));
+  const planMax = weekDays.size || 32;
+  const inPlan = d => !d.extra && weekDays.size ? weekDays.has(Number(d.day)) : (!d.extra && Number(d.day) >= 1 && Number(d.day) <= planMax);
+  const plan = state.days.filter(inPlan);
   const extras = state.days.length - plan.length;
   const loaded = new Set(plan.map(d => d.day));
-  const ok = loaded.size === 32;
-  const n = ok ? '٣٢' : perfNum(loaded.size);
+  const ok = loaded.size >= planMax;
+  const n = perfNum(loaded.size);
+  const total = LANG === 'en' ? String(planMax) : perfNum(planMax);
   const extraTxt = extras > 0 ? (LANG === 'en' ? ' + ' + extras + ' extra' : ' + ' + perfNum(extras) + ' إضافي') : '';
-  return `<span class="pill ${ok ? 'pill-on' : 'pill-warn'}" title="${LANG === 'en' ? 'Plan day records loaded from the database' : 'مستندات أيام الخطة المحمّلة من قاعدة البيانات'}">${LANG === 'en' ? 'Plan days ' + n + '/32' : 'أيام الخطة ' + n + '/٣٢'}${extraTxt}</span>`;
+  return `<span class="pill ${ok ? 'pill-on' : 'pill-warn'}" title="${LANG === 'en' ? 'Plan day records loaded from the database' : 'مستندات أيام الخطة المحمّلة من قاعدة البيانات'}">${LANG === 'en' ? 'Plan days ' + n + '/' + total : 'أيام الخطة ' + n + '/' + total}${extraTxt}</span>`;
 }
 /* ---------- تاب السجل ---------- */
 function logLevelLabel(l) {
@@ -1568,7 +1576,11 @@ function posterFor(d) {
   const fromRow = rowPosterPath(d);
   if (fromRow) return fromRow;
   const repo = (repoMedia(d.day) || {}).poster || repoMediaBest(dayDocId(d.day), 'poster', 9999) || '';
-  const stored = safeUrl(d.imageUrl) || '';
+  /* the renderer stores its cover as a repo path (media/day-04/...png), and safeUrl
+     only accepts an absolute url, so a stored path was dropped and the card stayed
+     flat. a repo path resolves from this page, so it is kept as it is. */
+  const storedRaw = String(d.imageUrl || '').trim();
+  const stored = safeUrl(storedRaw) || (/^media\/[A-Za-z0-9._\/-]+\.(png|jpe?g|webp)$/i.test(storedRaw) ? storedRaw : '');
   if (repo) return repo;                     /* the newest published cover is the one that loads */
   /* a YouTube thumbnail is the channel's brand artwork, not the film's poster: it
      made day 1 look like a logo card and disagree with the design its block uses.
@@ -1795,7 +1807,7 @@ function normPoses(raw) {
 }
 
 function img(url) {
-  if (!url) return null;
+  if (!url || typeof url !== 'string') return null;
   /* the art files keep their names when the render ships a new mask, so the release tag
      is what makes a browser load the fresh copy instead of its cached one */
   if ((url.indexOf(POSE_DIR) === 0 || url.indexOf(LOGO_DIR) === 0) && url.indexOf('?v=') < 0) url += '?v=' + APP_VERSION;
