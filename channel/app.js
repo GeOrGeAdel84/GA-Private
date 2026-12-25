@@ -720,6 +720,7 @@ async function loadFirestore(quiet = false) {
     try { await mergeReadingsFile(); } catch (e) { logPush('fail', 'ملف القراءات', errText(e)); }
     try { fitPeriod(); } catch (e) { logPush('fail', 'الفترة', errText(e)); }
     state.weeks = meta.get('weeks') || []; state.notes = meta.get('notes') || []; state.intro = meta.get('intro') || null;
+    const waitCard = document.getElementById('waitCard'); if (waitCard) waitCard.remove();
     state.live = true; state.ready = true; notice.hidden = true; watchRenders();
     loadPublishRequests();
     loadLogos().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
@@ -767,17 +768,19 @@ async function loadFirestore(quiet = false) {
           ? 'The database could not be read just now, so the plan is not shown. Nothing has changed in the data. '
           : 'مش قادر أقرا قاعدة البيانات دلوقتي، فمش هعرض الخطة. البيانات نفسها ما اتغيرتش. '))
         + connectRetryBtn();
-      /* the waiting card goes into whichever panel he is looking at. it used to go
-         into the plan panel only, so a day link opened while the database was slow
-         showed the notice at the top and a blank page under it. */
+      /* the waiting card sits right under the notice, outside the tab panels: put
+         inside them it landed in a panel he was not looking at and the page stayed
+         blank under the notice. it is taken away again the moment data arrives. */
       if (!state.days.length) {
-        const card = '<div class="glass col" style="margin-top:12px"><p class="muted">'
+        const stale = document.getElementById('waitCard'); if (stale) stale.remove();
+        const card = document.createElement('div');
+        card.id = 'waitCard'; card.className = 'glass col'; card.style.marginTop = '12px';
+        card.innerHTML = '<p class="muted">'
           + (LANG === 'en'
             ? 'Waiting for the database. Nothing is broken: press Try again above when the connection is back.'
             : 'مستني قاعدة البيانات. مفيش حاجة بايظة — دوس «حاول تاني» فوق لما الاتصال يرجع.')
-          + '</p></div>';
-        const main = $('#planMain'); if (main) main.innerHTML = card;
-        const dayBox = $('#dayDetail'); if (dayBox) dayBox.innerHTML = card;
+          + '</p>';
+        if (notice && notice.parentElement) notice.parentElement.insertBefore(card, notice.nextSibling);
       }
       setTimeout(function () { if (state.user === user && !state.live) loadFirestore(true); }, 3000);
     } catch (_err) {
