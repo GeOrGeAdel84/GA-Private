@@ -3443,7 +3443,13 @@ const TEMPLATES = [
   {key:'light', ar:'الفاتح', en:'Light'},
   {key:'mobile', ar:'الموبايل', en:'Mobile'},
   {key:'beforeafter', ar:'قبل/بعد', en:'Before / after'},
-  {key:'current', ar:'الحالي', en:'Current'}
+  {key:'current', ar:'الحالي', en:'Current'},
+  /* the four the video agent built: each has its own finished preview still in
+     templates/preview-<key>.png, so the picker shows the design itself */
+  {key:'charcoal', ar:'الفحمي', en:'Charcoal'},
+  {key:'terracotta', ar:'الطيني', en:'Terracotta'},
+  {key:'paperband', ar:'الورقي', en:'Paper band'},
+  {key:'split', ar:'المايل', en:'Split'}
 ];
 const TEMPLATE_SIZE = 5;
 /* block 1 is video 0 and videos 1-5; block 2 is 6-10; block 3 is 11-15 ... */
@@ -3478,11 +3484,25 @@ function templateBlockHtml(d, dis) {
       <span class="tpl-name">${en ? t.en : t.ar}</span>
     </button>`).join('')}</div>
     <div class="muted small" style="margin-top:6px">${en
-      ? 'One design per five videos. This choice covers videos ' + bd[0] + '–' + bd[1] + ' and saves on all of them the moment you pick it.'
-      : 'تصميم واحد لكل خمس فيديوهات. الاختيار ده بيغطي فيديوهات ' + ar(bd[0]) + '–' + ar(bd[1]) + '، وبيتحفظ على كلهم أول ما تختاره.'}</div>
+      ? 'This choice saves on this video only. The other videos of the block keep their own design.'
+      : 'الاختيار ده بيتحفظ على الفيديو ده بس. باقي فيديوهات البلوك (' + ar(bd[0]) + '–' + ar(bd[1]) + ') بتفضل على تصميمها.'}</div>
+    <div style="margin-top:8px"><button type="button" class="btn btn-ghost" data-template-block="${d.day}" data-val="${cur}"${dis}>${en ? 'Apply «' + esc(templateName(cur)) + '» to the whole block (' + bd[0] + '–' + bd[1] + ')' : 'طبّق «' + esc(templateName(cur)) + '» على الخمسة كلهم (' + ar(bd[0]) + '–' + ar(bd[1]) + ')'}</button></div>
   </div>`;
 }
+/* a pick lands on the one video he picked it for. the block default is still
+   there, but it is a separate click and it never overwrites a day he chose for */
 async function setTemplate(day, key) {
+  const en = LANG === 'en';
+  if (!TEMPLATES.some(t => t.key === key)) return;
+  const target = state.days.find(d => Number(d.day) === Number(day));
+  if (!target) { toast(en ? 'No such day' : 'اليوم ده مش موجود'); return; }
+  logPush('ok', en ? 'Template' : 'التمبلت', templateName(key) + ' — ' + (en ? 'video ' : 'فيديو ') + ar(day));
+  await patchDay(target, 'templateId', key, en ? 'Template' : 'التمبلت', true);
+  toast((en ? 'Template «' + templateName(key) + '» saved on video ' : 'التمبلت «' + templateName(key) + '» اتحفظ على فيديو ') + ar(day) + (en ? ' only' : ' بس'), 5000);
+  renderPlan();
+  if (location.hash === '#/day/' + day) renderDay(day);
+}
+async function setTemplateBlock(day, key) {
   const en = LANG === 'en';
   if (!TEMPLATES.some(t => t.key === key)) return;
   const bd = blockDays(day);
@@ -4802,9 +4822,10 @@ async function recordPublish(d, type) {
 }
 document.addEventListener('click', async e => {
   MAIN_CLICK_BOUND = true;
-  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-poster-clear],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-template-block],[data-poster-clear],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
+  if (t.dataset.templateBlock) { setTemplateBlock(Number(t.dataset.templateBlock), String(t.dataset.val || '')); return; }
   if (t.dataset.template) { setTemplate(Number(t.dataset.template), String(t.dataset.val || '')); return; }
   if (t.dataset.posterClear) { clearPosterUpload(Number(t.dataset.posterClear)); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
