@@ -735,6 +735,7 @@ async function loadFirestore(quiet = false) {
       const data = String((x.data() || {}).data || '');
       if (/^data:image\//.test(data)) state.posters[base] = data;
       else { const u = String((x.data() || {}).url || ''); if (u) { state.posterFiles = state.posterFiles || {}; state.posterFiles[base] = u; } }
+      state.postersSawList = true;
     });
     state.snaps = snaps.docs.map(x => x.data());
     /* the readings file and the period fit are extras. neither may decide whether
@@ -1662,11 +1663,18 @@ async function loadPoster(n) {
   POSTER_ASKED[id] = 1;
   try {
     const held = state.posters && state.posters[id];
+    const fileHeld = (state.posterFiles && state.posterFiles[id]) || '';
     const dd = state.days.find(x => x.day === Number(n));
     /* a day that says it has no picture (the pointer was cleared when the upload was
-       removed) is not read for one. a day with no pointer field at all was written
-       before the pointer existed, so it is still read the old way. */
-    if (!held && dd && dd.hookImage === null) return '';
+       removed) is not read for one. */
+    if (!held && !fileHeld && dd && dd.hookImage === null) return '';
+    /* the list read carries every picture document that exists, because each one
+       holds a `day` field. a day with no picture there has none - and asking the
+       server for it again was one round-trip per card on every load: thirty-one of
+       the sixty-three server reads a single plan load made. a picture document that
+       rode along is used directly, never read a second time. */
+    if (!held && !fileHeld && dd && state.postersSawList && !dd.hookImage) { dd.posterData = ''; dd.posterFile = ''; return ''; }
+    if (!held && fileHeld && dd && !dd.posterData) { dd.posterFile = fileHeld; return dd.posterFile; }
     const snap = held ? null : await state.db.collection('days').doc(id + '__poster').get({source:'server'});
     const doc = snap ? (snap.data() || {}) : {};
     const data = held || String(doc.data || '');
