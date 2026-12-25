@@ -2420,6 +2420,21 @@ async function syncRenderDoc(id, row) {
      stuck on "queued" for a request the renderer never took. */
   const settles = (cur.status === 'queued' || cur.status === 'running') && status === 'done' ? sheetDoneAfter(id, cur) : null;
   if (cv > v && !(settles && Number(settles.version) === v)) return;
+  /* the mirror must never walk a day backwards. the render document is not the
+     only place a version is recorded: the day itself carries renderMeta.version
+     and the version in its own media path. a sheet row that is older than either
+     of those is not news - it is the row that overwrote the approved film once
+     already. refuse it, say so in the log, and keep the document as it is. */
+  const dayNum = Number(String(id).replace(/\D+/g, '')) || 0;
+  const dayDoc = state.days.find(x => Number(x.day) === dayNum) || null;
+  const metaV = Number((((dayDoc || {}).choices || {}).renderMeta || {}).version) || 0;
+  const pathV = (function () { const m = String((dayDoc || {}).videoUrl || '').match(/\/v(\d+)-/); return m ? Number(m[1]) : 0; })();
+  const storedV = Math.max(cv, metaV, pathV);
+  if (v < storedV) {
+    RENDER_SYNCED.set(id, sig);
+    logPush('noop', 'قفل الريندر', id + ' — صف الشيت نسخة ' + v + ' أقدم من المحفوظ (نسخة ' + storedV + ') — الوثيقة ما اتنزلتش');
+    return;
+  }
   /* a failure in the sheet is only news for the version the document is on. an
      old failed row must never be written back over a newer state: that is how the
      request the page had just sent, and the script text with it, was erased. */
