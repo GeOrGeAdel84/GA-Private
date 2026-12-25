@@ -1196,7 +1196,10 @@ function renderPlan() {
     const rsCard = renderState(d.day);
     /* a version that finished is the day's state on the card: the status field is
        his own bookkeeping and the renderer never writes it */
-    const stLabel = rsCard.v ? ((LANG === 'en' ? 'Ready · v' : 'جاهز · نسخة ') + perfNum(rsCard.v)) : st.label;
+    /* a day he has already published says "published". the version chip belongs to a
+       day whose film is finished but which is not out yet, so it must not hide the
+       state he asked to read on the card. */
+    const stLabel = (rsCard.v && !isPublished(d)) ? ((LANG === 'en' ? 'Ready · v' : 'جاهز · نسخة ') + perfNum(rsCard.v)) : st.label;
     const p = PLATFORMS.find(x => x.label === d.platform) || null;
     const hook = (d.choices || {}).hook || d.hook || '';
     const lk = lockInfo(d);
@@ -1212,7 +1215,7 @@ function renderPlan() {
         <h4>${esc(d.title)}</h4>
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
-      <div class="day-state-chips"><span class="status3 ${rsCard.v ? 'st-app' : st.cls}">${stLabel}</span><span class="state-note">${(LANG === 'en' ? 'template: ' : 'تمبلت: ') + templateName(templateKeyOf(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}${!posterFor(d) && !isPublished(d) ? `<span class="state-note">${LANG==='en'?'upload the hook picture inside the day':'ارفع صورة الهوك من جوه اليوم'}</span>` : ''}</div>
+      <div class="day-state-chips"><span class="status3 ${rsCard.v && !isPublished(d) ? 'st-app' : st.cls}">${stLabel}</span><span class="state-note">${(LANG === 'en' ? 'template: ' : 'تمبلت: ') + templateName(templateKeyOf(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}${!posterFor(d) && !isPublished(d) ? `<span class="state-note">${LANG==='en'?'upload the hook picture inside the day':'ارفع صورة الهوك من جوه اليوم'}</span>` : ''}</div>
       </button>
       <button type="button" class="dv-toggle${openVideos.has(d.day) ? ' on' : ''}" data-vid="${d.day}" aria-expanded="${openVideos.has(d.day) ? 'true' : 'false'}">
         <span class="dv-caret">${openVideos.has(d.day) ? '▾' : '▸'}</span>${LANG==='en'?'Video':'فيديو اليوم'}
