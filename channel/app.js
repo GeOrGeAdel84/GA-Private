@@ -1198,7 +1198,7 @@ function renderPlan() {
         <h4>${esc(d.title)}</h4>
         <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
       </div>
-      <div class="day-state-chips"><span class="status3 ${rsCard.v ? 'st-app' : st.cls}">${stLabel}</span><span class="state-note">${(LANG === 'en' ? 'template: ' : 'تمبلت: ') + templateName(templateKeyOf(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}</div>
+      <div class="day-state-chips"><span class="status3 ${rsCard.v ? 'st-app' : st.cls}">${stLabel}</span><span class="state-note">${(LANG === 'en' ? 'template: ' : 'تمبلت: ') + templateName(templateKeyOf(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}${!posterFor(d) && !isPublished(d) ? `<span class="state-note">${LANG==='en'?'upload the hook picture inside the day':'ارفع صورة الهوك من جوه اليوم'}</span>` : ''}</div>
       </button>
       <button type="button" class="dv-toggle${openVideos.has(d.day) ? ' on' : ''}" data-vid="${d.day}" aria-expanded="${openVideos.has(d.day) ? 'true' : 'false'}">
         <span class="dv-caret">${openVideos.has(d.day) ? '▾' : '▸'}</span>${LANG==='en'?'Video':'فيديو اليوم'}
@@ -1347,7 +1347,10 @@ function drawPoster(ctx, W, H, d) {
     try { const px = ctx.getImageData(Math.round(bx + 2), Math.round(by + 2), 1, 1).data; bg = 'rgb(' + px[0] + ',' + px[1] + ',' + px[2] + ')'; } catch (e) { /* tainted canvas: keep the default */ }
   }
   const words = posterWordList(d);
-  if (!words.length) { ctx.fillStyle = bg; ctx.fillRect(bx, by, bw, bh); return; }
+  /* nothing written on this day yet: leave the one slate surface and its dashed
+     frame alone. filling the text zone here painted a second, darker band across
+     the middle of an empty card, which is what read as a broken box. */
+  if (!words.length) return;
   ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
   const lhOf = sz => Math.round(sz * 1.18);
   /* lines are measured and drawn with the same font, so the text can never
@@ -1561,8 +1564,13 @@ function posterFor(d) {
   const repo = (repoMedia(d.day) || {}).poster || repoMediaBest(dayDocId(d.day), 'poster', 9999) || '';
   const stored = safeUrl(d.imageUrl) || '';
   if (repo) return repo;                     /* the newest published cover is the one that loads */
-  if (stored && !/drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(stored)) return stored;
-  return '';
+  /* a YouTube thumbnail is the channel's brand artwork, not the film's poster: it
+     made day 1 look like a logo card and disagree with the design its block uses.
+     a day with a film but no poster file shows the design its block is made in;
+     a day with nothing at all keeps its empty state. */
+  if (stored && !/drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(stored) && !/ytimg\.com|youtube\.com|youtu\.be/i.test(stored)) return stored;
+  if (!String(d.title || '').trim() && !String(d.videoUrl || '').trim()) return '';
+  return 'templates/preview-' + templateKeyOf(d) + '.png?v=2';
 }
 function platformLinks(links) {
   const items = PLATFORMS.filter(p => safeUrl(links?.[p.key]));
