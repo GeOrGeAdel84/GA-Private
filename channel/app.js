@@ -2543,9 +2543,12 @@ function loadRenderSheet(force) {
          beside it, which lives on this page's own origin and no blocker touches. */
       const why = errText(e);
       let kind = 'none', at = 0;
+      const rowsBefore = Object.keys(state.renders || {}).length;
       try {
-        const busOk = await loadRenderBus(true);
-        if (busOk) { kind = 'bus'; at = Date.now(); }
+        await loadRenderBus(true);
+        /* the bus file exists but can be empty; it only counts as a source when it
+           actually carried a row the page could use */
+        if (Object.keys(state.renders || {}).length > rowsBefore) { kind = 'bus'; at = Date.now(); }
       } catch (err) {}
       if (kind === 'none') {
         const cached = loadSheetCache();
