@@ -627,22 +627,62 @@ async function migratePrivateSeed(database) {
   return true;
 }
 
+/* a read that never answers leaves the page a dark empty screen with no words on
+   it, and a man looking at that cannot tell a slow connection from a broken page
+   or a broken upload. the wait now says so after six seconds, keeps a retry in
+   front of him, and gives up on the attempt after forty-five so the page can say
+   it could not connect instead of pretending to load for ever. */
+const LOAD_SLOW_MS = 6000;
+const LOAD_CEILING_MS = 45000;
+function connectRetryBtn() {
+  return '<button type="button" class="btn btn-ghost" style="margin-inline-start:8px;padding:4px 10px" data-retry="1">'
+    + (LANG === 'en' ? 'Try again' : 'حاول تاني') + '</button>';
+}
+/* ?slow=<ms> holds the first read back on purpose, so the waiting state can be
+   seen and tested without sitting through a real slow connection. */
+function slowTestMs() {
+  const m = String(location.search || '').match(/[?&]slow=(\d+)/);
+  return m ? Math.min(Number(m[1]) || 0, 180000) : 0;
+}
+
 async function loadFirestore(quiet = false) {
   const user = state.user;
   if (!user || needsPasswordChange) return;
+  if (state.loading) return;   /* one attempt at a time: a hung read used to stack */
+  state.loading = true;
   const pill = $('#syncPill');
   const notice = $('#dataNotice');
+  let slowTimer = null, ceilingTimer = null, settled = false;
+  const stopTimers = () => {
+    settled = true; state.loading = false;
+    if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
+    if (ceilingTimer) { clearTimeout(ceilingTimer); ceilingTimer = null; }
+  };
   if (!quiet) {
     notice.hidden = false;
     notice.textContent = LANG === 'en' ? 'Loading dashboard data…' : 'بنحمّل بيانات اللوحة…';
     pill.className = 'pill pill-warn'; pill.textContent = LANG === 'en' ? 'Connecting' : 'جاري الاتصال';
+    slowTimer = setTimeout(() => {
+      if (settled || state.user !== user) return;
+      notice.hidden = false;
+      notice.innerHTML = (LANG === 'en'
+        ? 'This is taking longer than it should. Still waiting for the database… '
+        : 'القراءة بتاخد وقت أطول من العادي، لسه بستنى قاعدة البيانات… ') + connectRetryBtn();
+    }, LOAD_SLOW_MS);
   }
   try {
-    const [days, snaps, meta] = await Promise.all([
-      state.db.collection('days').orderBy('day').get({source:'server'}),
-      state.db.collection('snapshots').orderBy('ts').get({source:'server'}),
-      state.db.doc('settings/dashboard').get({source:'server'})
-    ]);
+    const ceiling = new Promise((_res, rej) => { ceilingTimer = setTimeout(() => rej(new Error('connect-ceiling')), LOAD_CEILING_MS); });
+    const reads = (async () => {
+      const slow = slowTestMs();
+      if (slow) await new Promise(r => setTimeout(r, slow));
+      return Promise.all([
+        state.db.collection('days').orderBy('day').get({source:'server'}),
+        state.db.collection('snapshots').orderBy('ts').get({source:'server'}),
+        state.db.doc('settings/dashboard').get({source:'server'})
+      ]);
+    })();
+    const [days, snaps, meta] = await Promise.race([reads, ceiling]);
+    stopTimers();
     if (state.user !== user) return;
     if (days.empty && !meta.exists && await migratePrivateSeed(state.db)) {
       if (state.user === user) return loadFirestore();
@@ -697,6 +737,9 @@ async function loadFirestore(quiet = false) {
     pill.className = 'pill pill-on'; pill.textContent = T('online');
     renderAll(); route();
   } catch (e) {
+    if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
+    if (ceilingTimer) { clearTimeout(ceilingTimer); ceilingTimer = null; }
+    state.loading = false;
     if (state.user !== user) return;
     pill.textContent = LANG === 'en' ? 'Not connected' : 'مش متصل';
     /* say why in the log, in his own language: a read-only page with no reason in
@@ -711,10 +754,19 @@ async function loadFirestore(quiet = false) {
       if (state.user !== user) return;
       state.ready = true;
       notice.hidden = false;
-      notice.textContent = (LANG === 'en'
-        ? 'The database could not be read just now, so the plan is not shown. Nothing has changed in the data. '
-        : 'مش قادر أقرا قاعدة البيانات دلوقتي، فمش هعرض الخطة. البيانات نفسها ما اتغيرتش. ')
-        + '<button type="button" class="btn btn-ghost" style="margin-inline-start:8px;padding:4px 10px" data-retry="1">' + (LANG === 'en' ? 'Try again' : 'حاول تاني') + '</button>';
+      /* this message carries a button, so it is written as markup: with textContent
+         the retry arrived on screen as the word "button" and a wall of attributes,
+         and there was nothing to press. a wait that hit the ceiling says that it
+         stopped waiting, not that the database refused. */
+      const timedOut = String((e && e.message) || '') === 'connect-ceiling';
+      notice.innerHTML = (timedOut
+        ? (LANG === 'en'
+          ? 'The database did not answer in 45 seconds, so I stopped waiting. Nothing has changed in the data. '
+          : 'قاعدة البيانات ماردّتش في ٤٥ ثانية، فبطلت أستنى. البيانات ما اتغيرتش. ')
+        : (LANG === 'en'
+          ? 'The database could not be read just now, so the plan is not shown. Nothing has changed in the data. '
+          : 'مش قادر أقرا قاعدة البيانات دلوقتي، فمش هعرض الخطة. البيانات نفسها ما اتغيرتش. '))
+        + connectRetryBtn();
       if (!state.days.length) {
         const main = $('#planMain');
         if (main) main.innerHTML = '<div class="glass col" style="margin-top:12px"><p class="muted">' + (LANG === 'en' ? 'Waiting for the database…' : 'مستني قاعدة البيانات…') + '</p></div>';

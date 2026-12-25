@@ -523,3 +523,11 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
    edge, with no frame, no rounded corner, no matte and nothing cropped */
 .poster.big.is-upload{aspect-ratio:auto;max-height:none;border-radius:0;background:none;overflow:visible;margin:6px 0 10px}
 .poster.big.is-upload canvas{width:100%;height:auto;display:block;border-radius:0;box-shadow:none}
+
+/* a wide screen is not a phone with more margin. above 1500px the page uses the
+   width it is given, the extra goes to the writing column, and the poster column
+   keeps its 514px so the 9:16 card is never stretched. */
+@media (min-width:1500px){
+  .top-inner,.tabs,main{max-width:1720px}
+  .day-cols{grid-template-columns:minmax(0,1fr) 514px}
+}
