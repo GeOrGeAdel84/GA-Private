@@ -3502,7 +3502,7 @@ async function setTemplate(day, key) {
   const saved = await patchDay(target, 'templateId', key, en ? 'Template' : 'التمبلت', true);
   if (saved === false) { toast(en ? 'Not saved — the database refused the write' : 'ما اتحفظش — قاعدة البيانات رفضت الكتابة', 6000); return; }
   logPush('ok', en ? 'Template' : 'التمبلت', templateName(key) + ' — ' + (en ? 'video ' : 'فيديو ') + ar(day));
-  toast((en ? 'Template «' + templateName(key) + '» saved on video ' : 'التمبلت «' + templateName(key) + '» اتحفظ على فيديو ') + ar(day) + (en ? ' only' : ' بس'), 5000);
+  toast((en ? 'Changed — video ' : 'تم التغيير — فيديو ') + ar(day) + ' · ' + templateName(key), 5000);
   renderPlan();
   if (location.hash === '#/day/' + day) renderDay(day);
 }
@@ -3517,7 +3517,7 @@ async function setTemplateBlock(day, key) {
   for (const d of list) { const r = await patchDay(d, 'templateId', key, en ? 'Template' : 'التمبلت', true); if (r === false) failed++; }
   if (failed) { toast((en ? 'Not saved on ' : 'ما اتحفظش على ') + ar(failed) + (en ? ' videos — the database refused the write' : ' فيديوهات — قاعدة البيانات رفضت الكتابة'), 6000); return; }
   const done = state.days.filter(d => d.day >= bd[0] && d.day <= bd[1] && templateKeyOf(d) === key).length;
-  toast((en ? 'Template «' + templateName(key) + '» saved on videos ' : 'التمبلت «' + templateName(key) + '» اتحفظ على فيديوهات ') + ar(bd[0]) + '–' + ar(bd[1]) + ' (' + ar(done) + ' ' + (en ? 'of ' : 'من ') + ar(list.length) + ')', 5000);
+  toast((en ? 'Changed — videos ' : 'تم التغيير — فيديوهات ') + ar(bd[0]) + '–' + ar(bd[1]) + ' (' + ar(done) + ' ' + (en ? 'of ' : 'من ') + ar(list.length) + ') · ' + templateName(key), 5000);
   renderPlan();
   if (location.hash === '#/day/' + day) renderDay(day);
 }
