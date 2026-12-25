@@ -2498,9 +2498,12 @@ function sheetNotice() {
   const src2 = SHEET_FALLBACK.kind === 'bus'
     ? (en ? 'the published status file' : 'ملف الحالة المنشور')
     : (SHEET_FALLBACK.kind === 'cache' ? (en ? 'a copy saved on this device' : 'نسخة محفوظة على الجهاز') : (en ? 'nothing' : 'ولا حاجة'));
+  /* the status code, not a story about his device: a 404 is an address that did not
+     answer, and saying anything more than that would be a guess dressed as a reason. */
+  const code = SHEET_FALLBACK.code ? ' (HTTP ' + SHEET_FALLBACK.code + ')' : '';
   el.textContent = en
-    ? 'The status sheet could not be read just now. What you see comes from ' + src2 + (when ? ', ' + when : '') + '. Retrying.'
-    : 'شيت الحالة مقروءش دلوقتي. اللي شايفه جاي من ' + src2 + (when ? '، الساعة ' + when : '') + '. بحاول تاني.';
+    ? 'The status sheet could not be read just now' + code + '. What you see comes from ' + src2 + (when ? ', ' + when : '') + '. Retrying.'
+    : 'شيت الحالة مقروءش دلوقتي' + code + '. اللي شايفه جاي من ' + src2 + (when ? '، الساعة ' + when : '') + '. بحاول تاني.';
 }
 
 function loadSheetCache() {
@@ -2528,7 +2531,7 @@ function loadRenderSheet(force) {
     : 'https://docs.google.com/spreadsheets/d/' + RENDER_SHEET_ID + '/gviz/tq?tqx=out:json&sheet=renders&headers=1&t=' + now;
   sheetPromise = fetch(url, { cache: 'no-store', credentials: 'omit' })
     .then(res => {
-      if (!res.ok) throw new Error('الشيت رجّع HTTP ' + res.status);
+      if (!res.ok) { const err = new Error('الشيت رجّع HTTP ' + res.status); err.httpStatus = res.status; throw err; }
       return res.text();
     })
     .then(text => {
@@ -2549,6 +2552,7 @@ function loadRenderSheet(force) {
          falling back to the device copy the page tries the status file published
          beside it, which lives on this page's own origin and no blocker touches. */
       const why = errText(e);
+      const httpCode = (e && e.httpStatus) || '';
       let kind = 'none', at = 0;
       /* the bus file sits beside this page, so no blocker can touch it. it exists
          but can be empty, and an empty file is not a source: it only counts when it
@@ -2568,7 +2572,7 @@ function loadRenderSheet(force) {
         }
       }
       sheetFails += 1;
-      SHEET_FALLBACK = {kind: kind, at: at, err: why};
+      SHEET_FALLBACK = {kind: kind, at: at, err: why, code: httpCode};
       sheetNotice();
       try { renderPlan(); } catch (err) {}
       logPush(kind === 'none' ? 'error' : 'fail', 'شيت الحالة',
