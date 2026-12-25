@@ -644,6 +644,27 @@ function slowTestMs() {
   const m = String(location.search || '').match(/[?&]slow=(\d+)/);
   return m ? Math.min(Number(m[1]) || 0, 180000) : 0;
 }
+/* ?stub=1 draws a refused five-second row, and ?running=<seconds ago> draws a
+   render that started that long ago. both are in memory only and write nothing:
+   they exist so the refusal line and the countdown can be seen on demand without
+   waiting for a real render to misbehave. */
+const DIAG_STUB = /[?&]stub=1/.test(String(location.search || ''));
+const DIAG_RUNNING = Number((String(location.search || '').match(/[?&]running=(\d+)/) || [])[1] || 0);
+function applyRenderDiagnostic() {
+  const m = String(location.hash || '').match(/day\/(\d+)/);
+  const n = m ? Number(m[1]) : 0;
+  if (!n) return;
+  const id = dayDocId(n);
+  if (DIAG_STUB) {
+    mergeRenderRow({ dayId: id, day: n, version: 900, status: 'done', durationSec: 5, videoUrl: 'media/day-06/v12-1700837a.mp4', posterUrl: '', renderedAt: new Date().toISOString() });
+    logPush('noop', 'اختبار', 'صف ٥ ثواني محقون للتجربة — مش جاي من الشيت');
+  }
+  if (DIAG_RUNNING > 0) {
+    state.renders[id] = Object.assign({}, state.renders[id], { dayId: id, day: n, status: 'running', version: 901, progress: 30, requestedAt: { toMillis: () => Date.now() - DIAG_RUNNING * 1000 } });
+    logPush('noop', 'اختبار', 'رندر شغال محقون للتجربة — بدأ قبل ' + DIAG_RUNNING + ' ثانية');
+  }
+  paintRender(n);
+}
 
 async function loadFirestore(quiet = false) {
   const user = state.user;
@@ -737,6 +758,7 @@ async function loadFirestore(quiet = false) {
     }, 1000);
     pill.className = 'pill pill-on'; pill.textContent = T('online');
     renderAll(); route();
+    try { applyRenderDiagnostic(); } catch (_diag) {}
   } catch (e) {
     if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
     if (ceilingTimer) { clearTimeout(ceilingTimer); ceilingTimer = null; }
@@ -2856,6 +2878,20 @@ async function requestRender(n, auto) {
     logPush('ok', 'طلب رندر', 'اتحفظ الأول: ' + pending, { dayId: dayDocId(n) });
   }
   const id = dayDocId(n);
+  /* a day with no narration has nothing to speak, and the renderer answers such a
+     request by failing it later. he presses, waits, and gets nothing - the one
+     failure he would hate most. the press is refused here, with the reason, and
+     the panel already carries the same line before he presses. */
+  const narrText = String(fieldVal(d, 'narration', d.narration || '') || '').trim();
+  if (!narrText) {
+    const msgNarr = en
+      ? 'No narration recorded for this day, so there is nothing to speak. Write the narration first — nothing was sent.'
+      : 'مفيش كلام متسجل لليوم ده، فمفيش حاجة تتقال. اكتب الكلام الأول — الطلب مابعتش.';
+    logPush('fail', 'طلب رندر', msgNarr, { dayId: id });
+    toast(msgNarr, 9000);
+    paintRender(n);
+    return;
+  }
   const cur = state.renders[id] || {};
   /* the version comes from the document on the server, not from whatever this
      tab last saw: two presses must never write the same version twice */
@@ -3309,6 +3345,7 @@ function paintRender(n) {
         ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
         : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>`) : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
+    ${!String(fieldVal(d, 'narration', d.narration || '') || '').trim() ? `<p class="rneeds">${en ? 'No narration recorded yet — write the narration before pressing, or there is nothing to speak.' : 'مفيش كلام متسجل لسه — اكتب الكلام قبل ما تدوس، وإلا مفيش حاجة هتتقال.'}</p>` : ''}
     ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
     <p class="muted small">${lookLine(d, en)}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
