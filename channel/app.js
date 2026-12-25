@@ -3475,6 +3475,9 @@ async function uploadPoseImages(n, files) {
     } catch (e) {
       bad += 1;
       appLog('error', 'pose-upload', String((e && e.message) || e));
+      if (e && e.tooLarge) {
+        toast(en ? 'One pose picture is too big even after shrinking (' + Math.round(e.tooLarge / 1024) + ' KB). Try a smaller one.' : 'فيه صورة وضعية كبيرة حتى بعد التصغير (' + Math.round(e.tooLarge / 1024) + ' كيلو). جرّب صورة أصغر.', 9000);
+      }
     }
   }
   await loadPoseUploads(n);
@@ -3540,13 +3543,21 @@ function posterEncode(im) {
     }
     return '';
   };
-  const scales = [Math.min(1, 1600 / Math.max(natW, natH)), 0.75, 0.55, 0.4];
+  /* the document has a hard ceiling: Firestore refuses a field over 1,048,487 bytes
+     and says so in English, which used to surface as "the picture could not be read"
+     while the preview sat black. a phone photo at 1600px and quality 0.9 can pass
+     that ceiling, so the ladder keeps going down until the picture fits, and when it
+     cannot fit at all it says that instead of handing the write a value it will
+     refuse. */
+  const scales = [Math.min(1, 1600 / Math.max(natW, natH)), 0.75, 0.55, 0.4, 0.3, 0.22, 0.16, 0.12];
   let out = '';
   for (const sc of scales) {
     out = encodeAt(sc);
     if (out && out.length <= POSTER_UP_MAX) return out;
   }
-  return out;
+  const err = new Error('too-large');
+  err.tooLarge = out ? out.length : 0;
+  throw err;
 }
 async function readPosterFile(n, file) {
   const d = state.days.find(x => x.day === n);
@@ -3564,6 +3575,11 @@ async function readPosterFile(n, file) {
     if (location.hash === '#/day/' + n) renderDay(n);
   } catch (e) {
     appLog('error', 'poster-upload', String((e && e.message) || e));
+    if (e && e.tooLarge) {
+      const kb = Math.round(e.tooLarge / 1024);
+      toast(en ? 'That picture is too big for this day (' + kb + ' KB even after shrinking). Try a smaller picture or a lower-resolution one.' : 'الصورة دي كبيرة على اليوم ده (' + kb + ' كيلو حتى بعد التصغير). جرّب صورة أصغر أو بدقة أقل.', 9000);
+      return;
+    }
     toast(en ? 'That image could not be read. Try another file.' : 'الصورة دي ما اتقريتش. جرّب ملف تاني.', 6000);
   }
 }
