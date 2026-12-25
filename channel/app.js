@@ -2876,6 +2876,35 @@ async function requestRender(n, auto) {
   const d = state.days.find(x => x.day === n); if (!d) return;
   const en = LANG === 'en';
   if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  /* what the button reads to decide there is speech: the narration saved on the
+     document, then the server copy when this tab is old, and only then what he is
+     typing right now. it used to read the field, and a field can hold an empty
+     draft left behind by a re-render - which refused day 7, a day whose paragraph
+     is 739 characters long and whose film was built from it. a draft is never
+     allowed to blank a saved narration either, so this check runs before any save. */
+  const savedNarr = String(d.narration || '').trim();
+  let narrText = savedNarr;
+  let narrServer = savedNarr ? savedNarr.length : 0;
+  if (!narrText) {
+    try {
+      const fresh = await state.db.collection('days').doc(dayDocId(n)).get({source:'server'});
+      const freshText = fresh && fresh.exists ? String((fresh.data() || {}).narration || '').trim() : '';
+      narrServer = freshText.length;
+      if (freshText) { narrText = freshText; d.narration = freshText; }
+    } catch (_e) {}
+  }
+  const draftNarrText = String(((draftOf(n) || {}).narration || {}).value || '').trim();
+  if (!narrText && draftNarrText) narrText = draftNarrText;
+  try { logPush('noop', 'طلب رندر', (LANG === 'en' ? 'what the button read: saved ' : 'اللي الزرار قريه: المحفوظ ') + savedNarr.length + (LANG === 'en' ? ' chars, server ' : ' حرف، السيرفر ') + narrServer + (LANG === 'en' ? ', draft ' : '، المسودة ') + draftNarrText.length, { dayId: dayDocId(n) }); } catch (_e) {}
+  if (!narrText) {
+    const msgNarr = en
+      ? 'No narration recorded for this day, so there is nothing to speak. Write the narration first — nothing was sent.'
+      : 'مفيش كلام متسجل لليوم ده، فمفيش حاجة تتقال. اكتب الكلام الأول — الطلب مابعتش.';
+    logPush('fail', 'طلب رندر', msgNarr, { dayId: dayDocId(n) });
+    toast(msgNarr, 9000);
+    paintRender(n);
+    return;
+  }
   /* what he picked is what he wants rendered. a brand he chose and did not press
      Save for is saved here, exactly like a text edit, and only then is the
      request built. refusing instead sent him to a save button in another block,
@@ -2892,20 +2921,6 @@ async function requestRender(n, auto) {
     logPush('ok', 'طلب رندر', 'اتحفظ الأول: ' + pending, { dayId: dayDocId(n) });
   }
   const id = dayDocId(n);
-  /* a day with no narration has nothing to speak, and the renderer answers such a
-     request by failing it later. he presses, waits, and gets nothing - the one
-     failure he would hate most. the press is refused here, with the reason, and
-     the panel already carries the same line before he presses. */
-  const narrText = String(fieldVal(d, 'narration', d.narration || '') || '').trim();
-  if (!narrText) {
-    const msgNarr = en
-      ? 'No narration recorded for this day, so there is nothing to speak. Write the narration first — nothing was sent.'
-      : 'مفيش كلام متسجل لليوم ده، فمفيش حاجة تتقال. اكتب الكلام الأول — الطلب مابعتش.';
-    logPush('fail', 'طلب رندر', msgNarr, { dayId: id });
-    toast(msgNarr, 9000);
-    paintRender(n);
-    return;
-  }
   const cur = state.renders[id] || {};
   /* the version comes from the document on the server, not from whatever this
      tab last saw: two presses must never write the same version twice */
@@ -3359,7 +3374,7 @@ function paintRender(n) {
         ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
         : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>`) : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
-    ${!String(fieldVal(d, 'narration', d.narration || '') || '').trim() ? `<p class="rneeds">${en ? 'No narration recorded yet — write the narration before pressing, or there is nothing to speak.' : 'مفيش كلام متسجل لسه — اكتب الكلام قبل ما تدوس، وإلا مفيش حاجة هتتقال.'}</p>` : ''}
+    ${!String(fieldVal(d, 'narration', d.narration || '') || d.narration || '').trim() ? `<p class="rneeds">${en ? 'No narration recorded yet — write the narration before pressing, or there is nothing to speak.' : 'مفيش كلام متسجل لسه — اكتب الكلام قبل ما تدوس، وإلا مفيش حاجة هتتقال.'}</p>` : ''}
     ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
     <p class="muted small">${lookLine(d, en)}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
@@ -4397,6 +4412,12 @@ async function saveDraft(n, onlyFields) {
         }
         else if (field === 'hookWords') { choices = { ...choices, hookWords: e.value }; choicesTouched = true; }
         else if (e.choice) { choices = { ...choices, [field]: e.value }; choicesTouched = true; }
+        else if (field === 'narration' && !String(e.value || '').trim() && String(old.narration || '').trim()) {
+          /* an empty box is not an instruction to delete the paragraph */
+          logPush('noop', 'حفظ', 'الكلام فاضي في المسودة — المحفوظ ما اتمسحش');
+          history.pop();
+          continue;
+        }
         else changes[field] = e.value;
       }
       if (Object.prototype.hasOwnProperty.call(changes, 'scheduledAt')) {
