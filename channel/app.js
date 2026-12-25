@@ -1569,8 +1569,10 @@ function posterFor(d) {
      a day with a film but no poster file shows the design its block is made in;
      a day with nothing at all keeps its empty state. */
   if (stored && !/drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(stored) && !/ytimg\.com|youtube\.com|youtu\.be/i.test(stored)) return stored;
-  if (!String(d.title || '').trim() && !String(d.videoUrl || '').trim()) return '';
-  return 'templates/preview-' + templateKeyOf(d) + '.png?v=2';
+  /* nothing of its own to show: the slot stays empty. a stand-in picture here is
+     the same artwork on card after card, which is what he objected to. the card
+     still carries its number and its title. */
+  return '';
 }
 function platformLinks(links) {
   const items = PLATFORMS.filter(p => safeUrl(links?.[p.key]));
