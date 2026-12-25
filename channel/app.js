@@ -1038,10 +1038,16 @@ function renderCompare() {
 /* ---------- 3) خطة ٣٠ يوم ---------- */
 function migrationPill() {
   if (!state.live) return '';
-  const loaded = new Set(state.days.map(d => d.day));
-  const ok = loaded.size === 32 && [...Array(32)].every((_, i) => loaded.has(i + 1));
+  /* the plan is thirty-two days. a day beyond them is a real record he keeps, but
+     it is not a plan day: counting it read as "33 of 32", which is not a number a
+     person should ever have to interpret. */
+  const plan = state.days.filter(d => !d.extra && Number(d.day) >= 1 && Number(d.day) <= 32);
+  const extras = state.days.length - plan.length;
+  const loaded = new Set(plan.map(d => d.day));
+  const ok = loaded.size === 32;
   const n = ok ? '٣٢' : perfNum(loaded.size);
-  return `<span class="pill ${ok ? 'pill-on' : 'pill-warn'}" title="${LANG === 'en' ? 'Day records loaded from the database' : 'مستندات الأيام المحمّلة من قاعدة البيانات'}">${LANG === 'en' ? 'Migrated ' + n + '/32' : 'اترحّل ' + n + '/٣٢'}</span>`;
+  const extraTxt = extras > 0 ? (LANG === 'en' ? ' + ' + extras + ' extra' : ' + ' + perfNum(extras) + ' إضافي') : '';
+  return `<span class="pill ${ok ? 'pill-on' : 'pill-warn'}" title="${LANG === 'en' ? 'Plan day records loaded from the database' : 'مستندات أيام الخطة المحمّلة من قاعدة البيانات'}">${LANG === 'en' ? 'Plan days ' + n + '/32' : 'أيام الخطة ' + n + '/٣٢'}${extraTxt}</span>`;
 }
 /* ---------- تاب السجل ---------- */
 function logLevelLabel(l) {
