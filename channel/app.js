@@ -3396,19 +3396,36 @@ function hookEditor(d, lk, DIS) {
    video agent's work; this page records which design a block uses, saves that on
    every day in the block like any other setting, and hands it to the render
    request so the worker knows what to draw. */
+/* the first video is video 0. the five after it are 1-5 and share one design, the
+   next five are 6-10 and share another; nothing about the labels 1-30 moved. «الرقم»
+   is gone: its slot carries the current design. */
 const TEMPLATES = [
-  {key:'current', ar:'الحالي', en:'Current'},
-  {key:'number', ar:'الرقم', en:'Number'},
+  {key:'green', ar:'أول خمس تيام', en:'First five'},
   {key:'light', ar:'الفاتح', en:'Light'},
   {key:'mobile', ar:'الموبايل', en:'Mobile'},
-  {key:'beforeafter', ar:'قبل/بعد', en:'Before / after'}
+  {key:'beforeafter', ar:'قبل/بعد', en:'Before / after'},
+  {key:'current', ar:'الحالي', en:'Current'}
 ];
 const TEMPLATE_SIZE = 5;
-function blockOf(day) { return Math.floor((Number(day) - 1) / TEMPLATE_SIZE) + 1; }
-function blockDays(day) { const b = blockOf(day); const start = (b - 1) * TEMPLATE_SIZE + 1; return [start, start + TEMPLATE_SIZE - 1]; }
+/* block 1 is video 0 and videos 1-5; block 2 is 6-10; block 3 is 11-15 ... */
+function blockOf(day) {
+  const n = Number(day);
+  return n <= TEMPLATE_SIZE ? 1 : Math.floor((n - TEMPLATE_SIZE - 1) / TEMPLATE_SIZE) + 2;
+}
+function blockDays(day) {
+  const b = blockOf(day);
+  if (b === 1) return [0, TEMPLATE_SIZE];
+  const start = (b - 2) * TEMPLATE_SIZE + TEMPLATE_SIZE + 1;
+  return [start, start + TEMPLATE_SIZE - 1];
+}
+/* a block he has not chosen for yet shows the design that block is being made in:
+   the first five in the first-five design, everything after it in the current one */
+function defaultTemplateFor(day) { return blockOf(day) === 1 ? 'green' : 'current'; }
 function templateKeyOf(d) {
-  const k = String(fieldVal(d, 'templateId', (d.choices || {}).templateId) || 'current');
-  return TEMPLATES.some(t => t.key === k) ? k : 'current';
+  const k = String(fieldVal(d, 'templateId', (d.choices || {}).templateId) || '');
+  /* a key that no longer exists (الرقم) must fall back to the block's own design,
+     not to a design he never picked */
+  return TEMPLATES.some(t => t.key === k) ? k : defaultTemplateFor(d.day);
 }
 function templateName(key) { const t = TEMPLATES.find(x => x.key === key); return t ? (LANG === 'en' ? t.en : t.ar) : key; }
 function templateBlockHtml(d, dis) {
