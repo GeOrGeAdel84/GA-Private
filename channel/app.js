@@ -417,6 +417,18 @@ function autoPublished(d) { return !!d && d.status !== 'published' && publishEvi
 function isPublished(d) { return !!d && (d.status === 'published' || publishEvidence(d) !== null); }
 function status3(d) { if (isPublished(d)) return 'published'; if (['approved', 'scheduled', 'ready'].includes(d.status)) return 'approved'; return 'pending'; }
 function hookText(d) { return (d && d.choices || {}).hook || (d && d.hook) || ''; }
+/* a render records the script it was built from, so the panel can say whether the
+   script has moved on since - by comparing that record with the page, not by
+   guessing from timestamps. an edit that restores the same text is not a change. */
+function scriptSig(d) {
+  const parts = [fieldVal(d, 'title', d.title), fieldVal(d, 'hook', hookText(d)), d.problem || '',
+    (fieldVal(d, 'steps', d.steps) || []).join('\n'), fieldVal(d, 'cta', d.cta || ''),
+    fieldVal(d, 'narration', d.narration || '')];
+  const s = parts.join('\u0001');
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return 's' + h.toString(36) + '-' + s.length.toString(36);
+}
 function splitWords(text) { return String(text || '').split(/\s+/).filter(Boolean).map(t => ({ text: t })); }
 /* the words of the hook he is looking at now, not the words of the last save.
    a chip list built from the stored array stops matching the field the moment he
@@ -2662,7 +2674,8 @@ async function requestRender(n) {
     /* which of the five designs this block of five uses */
     templateId: templateKeyOf(d),
     templateBlock: blockOf(n),
-    poseSetId: POSE_SET_ID
+    poseSetId: POSE_SET_ID,
+    scriptSig: scriptSig(d)
   };
   /* his uploaded first screen travels with the request. the renderer cannot read
      the day document, so the picture itself goes in the request: `posterUpload`
@@ -2958,8 +2971,13 @@ function paintRender(n) {
   const dur = Number(rDone.durationSec) || Number(meta.durationSec) || 0;
   const when = rDone.renderedAt || meta.renderedAt;
   const whenMs = when && when.toMillis ? when.toMillis() : (typeof when === 'number' ? when : (Date.parse(when || '') || null));
-  const lastEdit = ((d.history || [])[0] && Date.parse((d.history || [])[0].at)) || 0;
-  const stale = v > 0 && lastEdit > (whenMs || 0) + 1000;
+  /* the banner used to compare the newest history row's time with the render's
+     time, so any edit after a render - even one that only restored the same text -
+     claimed the script had changed. a render now records the script it was built
+     from; the banner compares that record with the script on the page. a render
+     that carries no record (one the page did not request) says nothing. */
+  const sig = rDone.scriptSig || r.scriptSig || '';
+  const stale = v > 0 && !!sig && sig !== scriptSig(d);
   const stage = renderStage(pct);
   const st = startMs(r);
   const seen = state.renderSeen[id] || {};
