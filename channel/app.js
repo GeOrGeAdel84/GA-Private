@@ -3441,7 +3441,7 @@ function posesHtml(d, dis) {
     const state2 = url
       ? (en ? 'ready' : 'جاهزة')
       : (en ? 'publishing…' : 'قيد النشر');
-    return `<div class="pose-up-item">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}
+    return `<div class="pose-up-item" style="display:flex;align-items:center;gap:8px;padding:6px;border:1px solid rgba(255,255,255,.12);border-radius:10px">${thumb ? `<img src="${esc(thumb)}" alt="" style="width:54px;height:96px;object-fit:cover;border-radius:6px;display:block">` : ''}
       <span class="pose-up-state">${esc(state2)}${when ? ' · ' + esc(when) : ''}</span>
       <button type="button" class="btn btn-ghost" data-pose-del="${esc(p.id)}" data-pose-day="${d.day}" aria-label="${en ? 'Delete this pose' : 'امسح الصورة دي'}">✕</button></div>`;
   }).join('');
