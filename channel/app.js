@@ -3269,6 +3269,29 @@ function insertHookToken(d, token) {
   f.value = before + sep + token + sepAfter + after;
   f.dispatchEvent(new Event('input', { bubbles: true }));
 }
+(function tplStyles() {
+  try {
+    if (document.getElementById('tplCss')) return;
+    const st = document.createElement('style');
+    st.id = 'tplCss';
+    st.textContent = '.tpl-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:10px}'
+      + '.tpl-card{display:flex;flex-direction:column;gap:6px;padding:6px 6px 7px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(255,255,255,.04);color:#cbd5e1;font:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}'
+      + '.tpl-card:hover{border-color:rgba(245,197,66,.55)}'
+      + '.tpl-thumb{position:relative;display:block}'
+      + '.tpl-thumb img{width:100%;aspect-ratio:9/16;object-fit:cover;display:block;border-radius:8px;background:#0b1424}'
+      + '.tpl-tick{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:var(--gold,#f5c542);color:#06101f;font-size:13px;font-weight:900;display:none;align-items:center;justify-content:center}'
+      + '.tpl-card .tpl-name{font-size:12.5px;font-weight:700;text-align:center}'
+      + '.tpl-card.on{border-color:var(--gold,#f5c542);box-shadow:0 0 0 2px rgba(245,197,66,.55);color:#fff}'
+      + '.tpl-card.on .tpl-tick{display:flex}'
+      + '.tpl-card.on .tpl-name{color:var(--gold,#f5c542)}'
+      + '@media(max-width:900px){.tpl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}'
+      + '@media(max-width:560px){.tpl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}'
+      + 'body.light .tpl-card{background:#fff;border-color:rgba(15,23,42,.12);color:#334155}'
+      + 'body.light .tpl-card.on{border-color:#b8860b;box-shadow:0 0 0 2px rgba(184,134,11,.25);color:#0f172a}'
+      + 'body.light .tpl-card.on .tpl-name{color:#8a6508}';
+    document.head.appendChild(st);
+  } catch (e) {}
+})();
 (function hookImgStyles() {
   try {
     if (document.getElementById('hookImgCss')) return;
@@ -3379,7 +3402,10 @@ function templateBlockHtml(d, dis) {
   const cur = templateKeyOf(d);
   return `<div class="glass col" style="margin-top:12px" id="templateBlock">
     <h4>${en ? 'Template' : 'التمبلت'}</h4>
-    <div class="seg">${TEMPLATES.map(t => `<button type="button" class="seg-btn${cur === t.key ? ' on' : ''}" data-template="${d.day}" data-val="${t.key}"${dis}>${en ? t.en : t.ar}</button>`).join('')}</div>
+    <div class="tpl-grid">${TEMPLATES.map(t => `<button type="button" class="tpl-card${cur === t.key ? ' on' : ''}" data-template="${d.day}" data-val="${t.key}" aria-pressed="${cur === t.key ? 'true' : 'false'}"${dis}>
+      <span class="tpl-thumb"><img src="templates/preview-${t.key}.png" alt="${esc(en ? t.en : t.ar)}" loading="lazy" decoding="async"><span class="tpl-tick" aria-hidden="true">✓</span></span>
+      <span class="tpl-name">${en ? t.en : t.ar}</span>
+    </button>`).join('')}</div>
     <div class="muted small" style="margin-top:6px">${en
       ? 'One design per five videos. This choice covers videos ' + bd[0] + '–' + bd[1] + ' and saves on all of them the moment you pick it.'
       : 'تصميم واحد لكل خمس فيديوهات. الاختيار ده بيغطي فيديوهات ' + ar(bd[0]) + '–' + ar(bd[1]) + '، وبيتحفظ على كلهم أول ما تختاره.'}</div>
