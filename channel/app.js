@@ -1204,7 +1204,8 @@ function renderPlan() {
     const hook = (d.choices || {}).hook || d.hook || '';
     const lk = lockInfo(d);
     const closed = lk.locked || !state.live;
-    const editChip = !closed ? `<span class="edit-chip">${editStateText(lk)}</span>` : lk.reason==='soon' ? `<span class="edit-chip edit-chip-locked">${T('lockedEdit')}</span>` : '';
+    /* «جاري التعديل» is off every card: it made a finished plan read like a page of drafts */
+    const editChip = '';
     return `<div class="day-cell">
       <button class="day-card glass" data-day="${d.day}">
       <div class="poster"><canvas data-poster-canvas="${d.day}" width="360" height="640" style="width:100%;height:auto;display:block"></canvas>
@@ -1224,10 +1225,17 @@ function renderPlan() {
     </div>`;
   };
 
-  const weeksHtml = state.weeks.map(w => {
-    const list = normal.filter(d => (w.days || []).includes(d.day));
-    if (!list.length) return '';
-    return `<div class="week"><div class="week-head"><h3>${esc(w.label)}</h3><span class="muted small">${esc(w.title || '')}</span></div>
+  /* the row is the template now, not the week: five days in a row, each row named
+     by the design its own cards are made in. the week headings and their date
+     ranges are gone from this page. */
+  const rowDays = normal.slice().sort((a, b) => Number(a.day) - Number(b.day));
+  const weeksHtml = rowDays.reduce((rows, d, i) => {
+    if (i % 5 === 0) rows.push([]);
+    rows[rows.length - 1].push(d);
+    return rows;
+  }, []).map(list => {
+    const first = Number(list[0].day), last = Number(list[list.length - 1].day);
+    return `<div class="week"><div class="week-head"><h3>${esc(templateName(templateKeyOf(list[0])))}</h3><span class="muted small">${LANG === 'en' ? 'days ' : 'أيام '}${perfNum(first)}–${perfNum(last)}</span></div>
       <div class="day-grid">${list.map(card).join('')}</div></div>`;
   }).join('');
 
