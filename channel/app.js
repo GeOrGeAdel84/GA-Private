@@ -660,6 +660,18 @@ async function loadFirestore(quiet = false) {
     const dayDocs = days.docs.filter(x => String(x.id).indexOf('__') === -1);
     if (dayDocs.length < 20) throw new Error('partial read: ' + dayDocs.length + ' day documents');
     state.days = dayDocs.map(x => x.data());
+    /* the poster documents ride along in the same read: days/<day>__poster carries a
+       `day` field, so orderBy('day') returns it beside its day. keeping them here is
+       what stops one extra document read per card on every load - thirty reads a
+       cold load, which is what spent the daily allowance. */
+    state.posters = {};
+    days.docs.forEach(x => {
+      const id = String(x.id);
+      if (id.indexOf('__poster') < 0) return;
+      const base = id.replace(/__poster.*$/, '');
+      const data = String((x.data() || {}).data || '');
+      if (/^data:image\//.test(data)) state.posters[base] = data;
+    });
     state.snaps = snaps.docs.map(x => x.data());
     /* the readings file and the period fit are extras. neither may decide whether
        the dashboard is writable: when one of them threw, the whole boot fell into
@@ -1561,8 +1573,8 @@ async function loadPoster(n) {
   if (POSTER_ASKED[id] || !state.live || !state.db) return '';
   POSTER_ASKED[id] = 1;
   try {
-    const snap = await state.db.collection('days').doc(id + '__poster').get({source:'server'});
-    const data = snap.exists ? String((snap.data() || {}).data || '') : '';
+    const held = state.posters && state.posters[id];
+    const data = held || String((await state.db.collection('days').doc(id + '__poster').get({source:'server'})).data()?.data || '');
     const d = state.days.find(x => x.day === Number(n));
     const had = d ? (d.posterData || '') : '';
     if (d) d.posterData = /^data:image\//.test(data) ? data : '';
