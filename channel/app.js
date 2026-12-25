@@ -734,6 +734,7 @@ async function loadFirestore(quiet = false) {
       const base = id.replace(/__poster.*$/, '');
       const data = String((x.data() || {}).data || '');
       if (/^data:image\//.test(data)) state.posters[base] = data;
+      else { const u = String((x.data() || {}).url || ''); if (u) { state.posterFiles = state.posterFiles || {}; state.posterFiles[base] = u; } }
     });
     state.snaps = snaps.docs.map(x => x.data());
     /* the readings file and the period fit are extras. neither may decide whether
@@ -1666,19 +1667,26 @@ async function loadPoster(n) {
        removed) is not read for one. a day with no pointer field at all was written
        before the pointer existed, so it is still read the old way. */
     if (!held && dd && dd.hookImage === null) return '';
-    const data = held || String((await state.db.collection('days').doc(id + '__poster').get({source:'server'})).data()?.data || '');
+    const snap = held ? null : await state.db.collection('days').doc(id + '__poster').get({source:'server'});
+    const doc = snap ? (snap.data() || {}) : {};
+    const data = held || String(doc.data || '');
     const d = dd;
-    const had = d ? (d.posterData || '') : '';
-    if (d) d.posterData = /^data:image\//.test(data) ? data : '';
+    const had = d ? (d.posterData || '') + '|' + (d.posterFile || '') : '';
+    if (d) {
+      d.posterData = /^data:image\//.test(data) ? data : '';
+      /* after the bytes are published as a file the document holds only its link;
+         that link is the picture, and the old bytes stay readable until then */
+      d.posterFile = d.posterData ? '' : String(doc.url || (state.posterFiles && state.posterFiles[id]) || '');
+    }
     /* only redraw when a picture actually arrived. redrawing for the days that have
        none blanked and repainted every card on the page once per day, and a card
        whose picture comes from a file rather than from the document could be left
        blank in the middle of that storm. */
-    if (d && d.posterData !== had) {
+    if (d && (d.posterData || '') + '|' + (d.posterFile || '') !== had) {
       try { renderPlan(); } catch (e) {}
       if (location.hash === '#/day/' + Number(n)) { try { renderDay(Number(n)); } catch (e) {} }
     }
-    return d ? d.posterData : '';
+    return d ? hookPic(d) : '';
   } catch (e) { POSTER_ASKED[id] = 0; return ''; }
 }
 async function writePoster(n, data, label) {
@@ -1699,14 +1707,21 @@ async function writePoster(n, data, label) {
   POSTER_ASKED[id] = 1;
   const row = {field: label, from: '', to: data ? 'صورة مرفوعة · ' + Math.round(data.length / 1024) + ' KB' : 'اتشالت', at: at};
   const history = [row].concat((d && d.history) || []).slice(0, 80);
-  if (d) { d.history = history; d.hookImage = pointer; }
+  if (d) { d.history = history; d.hookImage = pointer; if (!data) d.posterFile = ''; }
   try { await state.db.collection('days').doc(id).update({history: history, hookImage: pointer}); } catch (e) {}
+}
+/* a hook picture is one of two things: the bytes still inside the day's picture
+   document, or - once those bytes are published as a file - its link. both mean
+   "he has a picture of his own", and both outrank whatever the renderer drew. */
+function hookPic(d) {
+  if (/^data:image\//.test((d && d.posterData) || '')) return String(d.posterData);
+  return String((d && d.posterFile) || '');
 }
 function posterFor(d) {
   /* his own upload comes first: a poster he made outside is the poster, whatever
      the renderer published. it is read on demand, never with the list. */
-  if (!d.posterData && state.live) loadPoster(d.day);
-  if (/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(d.posterData || '')) return d.posterData;
+  if (!hookPic(d) && state.live) loadPoster(d.day);
+  if (hookPic(d)) return hookPic(d);
   const fromRow = rowPosterPath(d);
   if (fromRow) return fromRow;
   const repo = (repoMedia(d.day) || {}).poster || repoMediaBest(dayDocId(d.day), 'poster', 9999) || '';
@@ -2950,8 +2965,10 @@ async function requestRender(n, auto) {
     const ps = await state.db.collection('days').doc(id + '__poster').get({source:'server'});
     POSTER_LINK = ps.exists ? String((ps.data() || {}).url || '') : '';
     const pd = ps.exists ? String((ps.data() || {}).data || '') : '';
+    if (!pd && ps.exists && String((ps.data() || {}).url || '')) d.posterFile = String((ps.data() || {}).url || '');
     if (/^data:image\//.test(pd) && pd !== d.posterData) {
       d.posterData = pd;
+      d.posterFile = '';
       logPush('ok', 'صورة الهوك', LANG === 'en' ? 'taken from the saved day, not from this tab' : 'اتقرأت من اليوم المحفوظ، مش من التاب');
     } else if (!pd && d.posterData) {
       d.posterData = '';
@@ -3320,7 +3337,7 @@ function renderMatchesContent(d, r) {
 /* the look is his hook picture now, so the render panel says that instead of
    describing garments and brands that are no longer chosen on the page */
 function lookLine(d, en) {
-  const has = /^data:image\//.test((d && d.posterData) || '');
+  const has = !!hookPic(d);
   return has
     ? (en ? 'The look: your uploaded hook picture is the first frame.' : 'الشكل: صورة الهوك اللي رفعتها هي أول فريم.')
     : (en ? 'No hook picture yet. Upload one above and the video is made from it.' : 'مفيش صورة هوك مرفوعة. ارفع صورة فوق، والفيديو هيتعمل منها.');
@@ -3811,7 +3828,7 @@ async function deletePoseUpload(n, id) {
 const POSTER_UP_MAX = 620000;      /* base64 characters kept in the document */
 function posterUploadHtml(d, dis) {
   const en = LANG === 'en';
-  const has = /^data:image\//.test(d.posterData || '');
+  const has = !!hookPic(d);
   return `<div class="poster-up" style="margin-top:8px">
     <label class="btn btn-ghost" style="cursor:pointer;display:inline-flex">
       ${en ? 'Upload the hook image' : 'ارفع صورة الهوك'}
@@ -3977,7 +3994,7 @@ function renderDay(n) {
         </div>
         <div class="col" id="posterCol">
           <h4>${T('image')}</h4>
-          <div class="poster big${/^data:image\//.test(d.posterData || '') ? ' is-upload' : ''}"><canvas data-poster-canvas="${d.day}"${/^data:image\//.test(d.posterData || '') ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;display:block"></canvas></div>
+          <div class="poster big${hookPic(d) ? ' is-upload' : ''}"><canvas data-poster-canvas="${d.day}"${hookPic(d) ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;display:block"></canvas></div>
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
           ${posterUploadHtml(d, DIS)}
           ${posesHtml(d, DIS)}
