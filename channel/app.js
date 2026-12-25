@@ -1661,8 +1661,13 @@ async function loadPoster(n) {
   POSTER_ASKED[id] = 1;
   try {
     const held = state.posters && state.posters[id];
+    const dd = state.days.find(x => x.day === Number(n));
+    /* a day that says it has no picture (the pointer was cleared when the upload was
+       removed) is not read for one. a day with no pointer field at all was written
+       before the pointer existed, so it is still read the old way. */
+    if (!held && dd && dd.hookImage === null) return '';
     const data = held || String((await state.db.collection('days').doc(id + '__poster').get({source:'server'})).data()?.data || '');
-    const d = state.days.find(x => x.day === Number(n));
+    const d = dd;
     const had = d ? (d.posterData || '') : '';
     if (d) d.posterData = /^data:image\//.test(data) ? data : '';
     /* only redraw when a picture actually arrived. redrawing for the days that have
@@ -1680,14 +1685,22 @@ async function writePoster(n, data, label) {
   const id = dayDocId(n);
   const d = state.days.find(x => x.day === Number(n));
   const ref = state.db.collection('days').doc(id + '__poster');
-  if (data) await ref.set({day: Number(n), data: data, bytes: data.length, at: new Date().toISOString()});
+  const at = new Date().toISOString();
+  /* the day keeps a pointer to its own picture. before this the picture lived in
+     days/<day>__poster and the day said nothing about it: a fresh tab had to read
+     that document on spec for every day, and a render press sent the picture with
+     no link because nothing on the day carried one. the pointer carries the doc
+     path, its size, when it was written, and the published link once it has one -
+     a new upload drops the old link with the old bytes. */
+  const pointer = data ? {doc: 'days/' + id + '__poster', bytes: data.length, at: at, url: ''} : null;
+  if (data) await ref.set({day: Number(n), data: data, bytes: data.length, at: at});
   else await ref.delete();
   if (d) d.posterData = data || '';
   POSTER_ASKED[id] = 1;
-  const row = {field: label, from: '', to: data ? 'صورة مرفوعة · ' + Math.round(data.length / 1024) + ' KB' : 'اتشالت', at: new Date().toISOString()};
+  const row = {field: label, from: '', to: data ? 'صورة مرفوعة · ' + Math.round(data.length / 1024) + ' KB' : 'اتشالت', at: at};
   const history = [row].concat((d && d.history) || []).slice(0, 80);
-  if (d) d.history = history;
-  try { await state.db.collection('days').doc(id).update({history: history}); } catch (e) {}
+  if (d) { d.history = history; d.hookImage = pointer; }
+  try { await state.db.collection('days').doc(id).update({history: history, hookImage: pointer}); } catch (e) {}
 }
 function posterFor(d) {
   /* his own upload comes first: a poster he made outside is the poster, whatever
@@ -2944,6 +2957,8 @@ async function requestRender(n, auto) {
       d.posterData = '';
     }
   } catch (e) { /* offline: the tab copy is all there is */ }
+  if (!POSTER_LINK && d.hookImage && d.hookImage.url) POSTER_LINK = String(d.hookImage.url);
+  if (d.hookImage && !d.hookImage.url && d.hookImage.bytes) logPush('noop', LANG === 'en' ? 'Hook poster' : 'صورة الهوك', (LANG === 'en' ? 'stored in the day, no published link yet — ' : 'محفوظة في اليوم، لسه من غير لينك منشور — ') + Math.round(d.hookImage.bytes / 1024) + ' KB');
   const version = Math.max(Number(cur.version) || 0, serverVersion) + 1;
   const ch = d.choices || {};
   const o = outfitNow(n, true);
