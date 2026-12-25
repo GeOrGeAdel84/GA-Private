@@ -1734,6 +1734,28 @@ function hookPic(d) {
   if (/^data:image\//.test((d && d.posterData) || '')) return String(d.posterData);
   return String((d && d.posterFile) || '');
 }
+/* the renderer reads its request with a limit of about fifty thousand characters, so
+   a picture sent as bytes has to be small. when his picture has no published link
+   yet, the request carries a smaller copy of the same picture instead of refusing
+   the press: the film still starts from his own first screen, just a lighter copy
+   of it, and the full-size picture stays in the day untouched. */
+async function shrinkForRequest(dataUrl) {
+  try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = dataUrl; });
+    const w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
+    if (!w0 || !h0) return '';
+    for (const w of [720, 640, 560, 480, 400, 320]) {
+      const h = Math.round(w * h0 / w0);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(im, 0, 0, w, h);
+      for (const q of [0.72, 0.62, 0.52, 0.42, 0.34]) {
+        const d2 = c.toDataURL('image/webp', q);
+        if (d2 && d2.length <= 38000) return d2;
+      }
+    }
+    return '';
+  } catch (e) { return ''; }
+}
 function posterFor(d) {
   /* his own upload comes first: a poster he made outside is the poster, whatever
      the renderer published. it is read on demand, never with the list. */
@@ -3050,7 +3072,16 @@ async function requestRender(n, auto) {
      request is a document the renderer cannot read, and three copies of it is what
      kept day seven queued all night. the bytes stay only for a picture that has no
      link yet. */
-  const upPoster = POSTER_LINK || (/^data:image\//.test(d.posterData || '') ? String(d.posterData) : '');
+  let upPoster = POSTER_LINK || (/^data:image\//.test(d.posterData || '') ? String(d.posterData) : '');
+  if (!POSTER_LINK && upPoster.length > 38000) {
+    const small = await shrinkForRequest(upPoster);
+    if (small) {
+      upPoster = small;
+      logPush('ok', LANG === 'en' ? 'Hook poster' : 'صورة الهوك', (LANG === 'en'
+        ? 'the request carries a smaller copy of it (' + Math.round(small.length / 1024) + ' KB) — the full picture stays in the day'
+        : 'الطلب رايح بنسخة أصغر من الصورة (' + Math.round(small.length / 1024) + ' كيلو) — الأصل الكامل محفوظ في اليوم'));
+    }
+  }
   /* the renderer reads the request with a limit of about fifty thousand characters.
      a picture sent as bytes can blow past that on its own, and then the request is
      written, never read, and the day sits queued for hours while he waits. when the
