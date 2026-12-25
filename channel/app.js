@@ -2714,6 +2714,10 @@ function mergeRenderRow(row) {
   if (row.renderedAt) next.renderedAt = { toMillis: () => Date.parse(row.renderedAt) || null };
   if (next.day === undefined) next.day = Number(id.replace(/\D+/g, '')) || cur.day || 0;
   state.renders[id] = next;
+  /* the sheet is the truth about a request the page only queued: a row that says the
+     renderer set the request aside has to reach the panel, or the panel keeps counting
+     down on a request nobody took. */
+  if (location.hash === '#/day/' + next.day) { try { paintRender(next.day); } catch (e) {} }
   if (next.status === 'done' && (next.videoUrl || (PLAYABLE_MEDIA[id] && PLAYABLE_MEDIA[id].video))) applyRender(next);
   syncRenderDoc(id, Object.assign({}, row, { version: v }));
   try { refreshRenderStateChip(); } catch (e) {}
