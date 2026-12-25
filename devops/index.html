@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ديف أوبس من الصفر — خطة السلسلة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a1120;--panel:#101a2c;--panel2:#16233a;--line:rgba(255,255,255,.09);--ink:#e9eff8;--muted:#93a3bb;--gold:#ffd24a;--green:#3ddc97;--blue:#5aa9ff;--orange:#ffb44d}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,#16233c 0,var(--bg) 55%) no-repeat,var(--bg);color:var(--ink);font-family:Cairo,system-ui,sans-serif;line-height:1.85;-webkit-font-smoothing:antialiased}
+a{color:var(--gold);text-decoration:none}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+header.top{position:sticky;top:0;z-index:20;background:rgba(10,17,32,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top-in{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:12px 0;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}
+.brand .dot{width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 14px var(--gold)}
+nav a{color:var(--muted);font-size:14px;margin-inline-start:16px}
+nav a:hover{color:var(--ink)}
+.hero{padding:54px 0 26px}
+.hero h1{margin:0 0 10px;font-size:44px;line-height:1.25;font-weight:800}
+.hero h1 span{color:var(--gold)}
+.hero p.lead{margin:0;color:var(--muted);font-size:18px;max-width:760px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px;font-size:14px;color:var(--muted)}
+.stat b{font-size:20px;display:block;color:var(--gold)}
+section{margin:34px 0}
+h2{font-size:26px;margin:0 0 14px;display:flex;align-items:center;gap:10px}
+h2::before{content:"";width:6px;height:22px;border-radius:3px;background:var(--gold);display:inline-block}
+h3{font-size:17px;color:var(--muted);margin:26px 0 12px;font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.panel p{margin:8px 0}
+.panel ul{margin:8px 0;padding-inline-start:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px 16px 10px}
+.card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.num{font-size:26px;font-weight:800;color:var(--gold);letter-spacing:1px;font-variant-numeric:tabular-nums}
+.chip{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.st-script{color:var(--green);border-color:rgba(61,220,151,.45);background:rgba(61,220,151,.08)}
+.st-tested{color:var(--blue);border-color:rgba(90,169,255,.45);background:rgba(90,169,255,.08)}
+.st-soon{color:var(--muted)}
+.card h4{margin:0 0 6px;font-size:19px;line-height:1.5}
+.hook{margin:0 0 8px;color:#cfe0f7;font-size:15px}
+.tool{margin:0;font-size:14px;color:var(--muted)}
+.tool b{color:var(--ink)}
+details{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;color:var(--gold);font-size:14px;font-weight:600;outline:none}
+.body{font-size:14.5px;color:#d7e2f2;padding-top:8px}
+.body p{margin:8px 0}
+.body ul{padding-inline-start:20px;margin:8px 0}
+.body li{margin:4px 0}
+.li b,.check b{color:var(--ink)}
+.check{color:var(--muted);font-size:13.5px}
+.video{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:14px}
+.soon-label{color:var(--orange)}
+footer{border-top:1px solid var(--line);margin-top:40px;padding:22px 0 40px;color:var(--muted);font-size:13.5px}
+.note{background:rgba(255,210,74,.07);border:1px solid rgba(255,210,74,.3);border-radius:14px;padding:14px 16px;font-size:14.5px}
+@media(max-width:640px){
+ .hero{padding:34px 0 18px}
+ .hero h1{font-size:31px}
+ .hero p.lead{font-size:16px}
+ .grid{grid-template-columns:1fr}
+ nav{display:none}
+ .wrap{padding:0 16px}
+ h2{font-size:22px}
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap top-in">
+  <div class="brand"><span class="dot"></span> ديف أوبس من الصفر</div>
+  <nav><a href="#overview">نظرة عامة</a><a href="#project">المشروع</a><a href="#episodes">الحلقات</a><a href="#rules">الثوابت</a><a href="#decisions">محتاج قرار</a></nav>
+</div></header>
+
+<div class="wrap">
+<div class="hero">
+  <h1>ديف أوبس <span>من الصفر</span></h1>
+  <p class="lead">سلسلة أسبوعية للمبتدئين: حلقة تعريف واحدة، بعدها ١١ حلقة كل واحدة بأداة، وفي الآخر حلقة المشروع. نفس المشروع بيمشي معاك من الحلقة التانية للحلقة الأخيرة، وكل حلقة بتضيف عليه حاجة.</p>
+  <div class="stats">
+    <div class="stat"><b>١٣</b> حلقة</div>
+    <div class="stat"><b>٣</b> مراحل + المشروع</div>
+    <div class="stat"><b>١</b> أداة في كل حلقة</div>
+    <div class="stat"><b>1</b> سيناريو جاهز</div>
+    <div class="stat"><b>1</b> أوامر متجربة</div>
+    <div class="stat"><b>11</b> قادم</div>
+  </div>
+</div>
+
+<section id="overview">
+  <h2>نظرة عامة</h2>
+  <div class="panel">
+    <p>مشروع السلسلة: صفحة صغيرة فيها زرار، وبيرجع منها API كلمة «أهلاً»، وعداد زيارات في قاعدة بيانات. نفس المشروع بيمشي معاك من الحلقة التانية للحلقة الأخيرة، وكل حلقة بتضيف عليه حاجة.</p>
+    <p>الرحلة مقسومة تلات مراحل، وفي الآخر حلقة واحدة بتجمع كل حاجة. كل حلقة بتقفل مشكلة واحدة، وبتسيب المتفرج ماسك حاجة اشتغلت معاه، مش بس معلومة سمعها.</p>
+    <p><b>البداية:</b> الحلقة ١ بتقول السلسلة إيه، وهتوصل لفين، وإيه ترتيب الرحلة، وإيه الشرط. مش بتبدأ بأداة.</p>
+    <p><b>النهاية:</b> الحلقة ١٣ بتقفل الرحلة بمشروع كامل قدام المتفرج، وبعدها يقول اللي بعده: Kubernetes والكلاود.</p>
+    <p>كل حلقة بتحمل نفس التاج على كارت النهاية: «ديف أوبس من الصفر، الحلقة س من ١٣»، عشان السلسلة تتقري كوحدة واحدة.</p>
+  </div>
+  <div class="note" style="margin-top:14px">الخطة والسيناريو دول مسودة للنقاش. مفيش رندر ولا تسجيل صوت ولا نشر قبل ما العناوين تتختار وتتوافق.</div>
+</section>
+
+<section id="project">
+  <h2>المشروع اللي بتبنيه السلسلة</h2>
+  <div class="panel">
+    <ul>
+      <li><b>صفحة صغيرة</b> فيها زرار.</li>
+      <li><b>API</b> بيرجع كلمة «أهلاً».</li>
+      <li><b>عداد زيارات</b> في قاعدة بيانات.</li>
+    </ul>
+    <p>بيبدأ في الحلقة ٢ ويكبر حلقة ورا حلقة: بيئة نظيفة، نسخة محفوظة، ريبو على GitHub، صورة Docker، أمر واحد بيقوم كل حاجة، سيرفر ولينك على النت، باسوردات متخزنة صح، اختبار بيشتغل لوحده، نشر تلقائي، وتنبيه لو وقع.</p>
+  </div>
+</section>
+
+<section id="episodes">
+  <h2>الحلقات</h2>
+<section class="phase" id="phase-0"><h3>البداية: حلقة تعريف واحدة</h3><div class="grid">
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">01</span>
+    <span class="chip st-script">السيناريو جاهز</span>
+  </div>
+  <h4>إيه هي السلسلة دي وإيه اللي هتعمله</h4>
+  <p class="hook">«بتعمل حاجة على جهازك وبتخاف تبعتها لحد، أو بتنشر بإيدك وانت مش متأكد.»</p>
+  <p class="tool"><b>الأداة:</b> من غير أدوات، خريطة بس</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> الناس بتسمع «ديف أوبس» وبتفتكر شغل شركات كبيرة وأدوات كتير، ومش عارفة تبدأ منين ولا هيطلع بإيه في الآخر.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> المتفرج يعرف السلسلة هتمشي فين، وإيه اللي هيبقى قادر يعمله في آخرها، ولو الترتيب مش عاجبه يقوله من دلوقتي.</p>
+      <ul><li>الوعد: في آخر السلسلة تاخد مشروع صغير من جهازك لحد لينك شغال على النت، وتعرف تعمل إيه لما يقع.</li><li>الرحلة: تلات مراحل و١٢ محطة، وكل حلقة أداة واحدة بس.</li><li>الشرط: مفيش خبرة سابقة، دقيقتين في الأسبوع، وتنفذ بإيدك.</li><li>الإغلاق: الأسبوع الجاي، الحلقة ٢، الكود شغال عندي بس.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «ديف أوبس من الصفر، في ١٣ حلقة»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> أغلب اللي بيتعلم ديف أوبس بيبدأ من الأدوات، فبيتوه. أنا بدأت من الآخر: مشروع صغير من على اللابتوب لحد لينك شغال على النت، أداة واحدة في كل حلقة. ١٣ حلقة: تعريف، ١١ أداة، وحلقة أخيرة بنبني فيها المشروع كله. لو انت في أول الطريق، السلسلة دي معمولة لك.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> الحلقة من غير أوامر، فمفيش حاجة تتجرب. المطلوب قبل التصوير: صورة الهوك، وجرافيك الخريطة.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+</div></section>
+<section class="phase" id="phase-1"><h3>المرحلة الأولى: الأساسيات (٢–٤)</h3><div class="grid">
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">02</span>
+    <span class="chip st-tested">الأوامر متجربة على لينكس</span>
+  </div>
+  <h4>الكود شغال عندي بس</h4>
+  <p class="hook">«سكريبت شغال على جهازك، بيقع عند صاحبك من أول تشغيل.»</p>
+  <p class="tool"><b>الأداة:</b> مفيش أداة، الفكرة نفسها</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> نفس الكود بيشتغل على جهازك وبيقع عند أي حد تاني، وكل نشرة بتعمل خطواتها بإيدك.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> ملف requirements.txt، وبيئة نظيفة تشتغل على أي جهاز.</p>
+      <ul><li>الخطأ على الشاشة: No module named requests. الكود سليم، والبيئة مختلفة.</li><li>الخطوة المتجربة: ملف requirements.txt، وبعده بيئة نظيفة بأمر واحد.</li><li>الفكرة: أربع حاجات بتتعمل بالترتيب. نفس البيئة، خطوات مكتوبة، تشغيل تلقائي، عين على الشغل.</li><li>الإغلاق: إحنا فين من الرحلة، واللي بعده الترمنال.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «الكود شغال عندي بس»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> أشهر جملة في الشغل: «شغال عندي». غالبًا مش مشكلة كود، دي مشكلة بيئة. الفرق بين جهازك وجهاز زميلك مش سحر، ده ملف صغير بيوصف احتياجات المشروع، وأمر واحد بيبني بيئة نظيفة. جربتها قدام الكاميرا: الأول وقع، وبعد الأمر اشتغل.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> الأمر اتجرب فعلاً على Python 3.10 على لينكس. ويندوز لسه ما اتجربش.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">03</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>أي حد يقولك افتح الترمنال تقفل</h4>
+  <p class="hook">«فيديو تعليمي بيقول افتح الترمنال، وانت بتقفل الفيديو.»</p>
+  <p class="tool"><b>الأداة:</b> الترمنال، ست أوامر وبس</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> كل أداة في الرحلة بتشتغل من سطر أوامر، والخوف من الترمنال بيوقف الناس عند أول خطوة.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> تقدر تتحرك في الملفات من الترمنال من غير ما تخاف.</p>
+      <ul><li>الست أوامر: pwd و ls و cd و mkdir و mv و cat، كل واحد لوحده على الشاشة.</li><li>تمرين صغير: تعمل فولدر، تدخل فيه، تنقل ملف، وتقرا محتواه.</li><li>الربط: نفس الأوامر هتحتاجها على السيرفر في الحلقة ٨، فالتمرين مش على الفاضي.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «افتح الترمنال مش زي ما بتفتكر»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> ست أوامر بس بتخليك تتحرك في أي سيرفر من غير خوف. مفيش حفظ، فيه تمرين صغير بتعمله مرة وتفضل عارف. واللي بتتعلمه هنا هو نفسه اللي هتحتاجه في حلقة السيرفر.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> يتجرب على لينكس وويندوز قبل التصوير، ونقول النسخ اللي اتجربت عليها.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">04</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>بوّظت الشغل ومش عارف ترجع</h4>
+  <p class="hook">«تعديل غلط، وقفلت الملف، والـ Ctrl+Z مبينفعش.»</p>
+  <p class="tool"><b>الأداة:</b> Git</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> بتعدل في الملف، تخرب، وتلاقي نفسك بتعمل نسخة اسمها «نسخة أخيرة» وبتضيع.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> نسخة محفوظة ترجع لها في أي وقت.</p>
+      <ul><li>git init و git add و git commit: أول نقطة بترجع لها.</li><li>git log: كل نسخة وامتى وليه.</li><li>git restore: ترجع الملف زي آخر نسخة من غير ما تمسح باقي شغلك.</li><li>الإغلاق: النسخ بقت عندك، بس لسه على جهازك، والحلقة الجاية نطلعها على النت.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «بوّظت الشغل؟ ارجع في ثانية»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> نسخة اسمها «نسخة أخيرة» ونسخة اسمها «نسخة أخيرة جدًا»، كلنا عملناها. Git مش أداة للشركات، ده زرار رجوع لشغلك. أول تلات أوامر بتحفظ لك نقطة ترجع لها في أي وقت.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> أوامر git تتجرب على ريبو تجريبي قبل التصوير.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+</div></section>
+<section class="phase" id="phase-2"><h3>المرحلة الثانية: نفس الشغل على أي جهاز ومع أي حد (٥–٧)</h3><div class="grid">
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">05</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>اتنين بيعدلوا نفس الملف</h4>
+  <p class="hook">«تفتح الملف تلاقي حد عدل فيه، وانت عدلت نفس السطر.»</p>
+  <p class="tool"><b>الأداة:</b> GitHub و branch و pull request</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> لما حد تاني يشتغل معاك، نسخة واحدة على جهاز واحد بتبوظ شغل الاتنين.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> ريبو على GitHub وطريقة شغل آمنة لأكتر من واحد.</p>
+      <ul><li>الربط بـ GitHub: نسختك بقت في مكان واحد على النت.</li><li>branch: كل واحد يشتغل في خط لوحده، والملف الأصلي سايب.</li><li>pull request: التغيير يتشاف قبل ما يدخل، ويترفض من غير زعل.</li><li>الإغلاق: نسخة واحدة، ومحدش بيدوس على شغل التاني.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «اتنين بيعدلوا نفس الملف»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> الشغل الفردي بيمشي، لكن اتنين على نفس الملف من غير نظام بيعمل مشكلة. البرانش بيفصل خط كل واحد، والـ pull request بيخلي التغيير يتشاف قبل ما يدخل. الفرق إن المراجعة بتحصل قبل الغلط، مش بعده.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> يتجرب على ريبو تجريبي بحسابين قبل التصوير.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">06</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>شغال عندي وواقع عنده</h4>
+  <p class="hook">«نفس مشكلة الحلقة ٢، بس المرة دي المكتبة متسطبة والنسخة مختلفة.»</p>
+  <p class="tool"><b>الأداة:</b> Docker</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> ملف الاحتياجات بيوصف المكتبات، بس مش بيوصف نسخة النظام ولا الإعدادات اللي حوالين الكود.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> صورة واحدة تشتغل بنفس الشكل في أي مكان.</p>
+      <ul><li>Dockerfile: خمس سطور بتوصف البيئة كلها.</li><li>docker build: صورة فيها الكود والمكتبات ونسخة النظام.</li><li>docker run: نفس الصورة بتشتغل على جهازك وعلى السيرفر بنفس الشكل.</li><li>الإغلاق: «شغال عندي» مبقتش حجة.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «شغال عندي وواقع عنده»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> نفس الكود، نفس المكتبات، ونتيجة مختلفة، لأن النسخة اللي حوالين الكود مش هي هي. Docker بيحزم الكود مع بيئته في صورة واحدة، فالصورة بتشتغل بنفس الشكل على جهازك وعلى السيرفر.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> الملف والأوامر يتجربوا على Docker حديث قبل التصوير، ونكتب النسخة اللي اتجربت.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">07</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>بظبط خمس حاجات بإيدي كل مرة</h4>
+  <p class="hook">«تلت ترمنالات مفتوحين، وبتفتكر ترتيب التشغيل.»</p>
+  <p class="tool"><b>الأداة:</b> Docker Compose</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> التطبيق بقى أكتر من حاجة: التطبيق وقاعدة البيانات، وكل مرة بتشغلها بأمر وبترتيب من دماغك.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> أمر واحد بيقوم الخدمات كلها مع بعض.</p>
+      <ul><li>ملف compose: كل الخدمات مكتوبة في مكان واحد.</li><li>docker compose up: الكل بيقوم بأمر واحد وبالترتيب الصح.</li><li>الإغلاق: التطبيق كله بقى ملف واحد تقدر تشله معاك.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «التطبيق كله بأمر واحد»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> لما التطبيق بقى تطبيق وقاعدة بيانات، الترتيب اليدوي بقى مصدر أخطاء. ملف compose بيكتب الخدمات مرة واحدة، والأمر بيقومها كلها بالترتيب الصح، على أي جهاز وفي أي وقت.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> يتجرب على مشروع السلسلة نفسه قبل التصوير.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+</div></section>
+<section class="phase" id="phase-3"><h3>المرحلة الثالثة: على النت ولوحده (٨–١٢)</h3><div class="grid">
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">08</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>الموقع على جهازي بس</h4>
+  <p class="hook">«تقفل اللابتوب، الصفحة تختفي.»</p>
+  <p class="tool"><b>الأداة:</b> سيرفر و SSH</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> كل اللي عملته لحد دلوقتي بيقف أول ما تقفل اللابتوب، ومحدش على النت شايفه.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> لينك شغال على النت، مش على جهازك.</p>
+      <ul><li>سيرفر: تختار أرخص خطة، وتدخل عليه من الترمنال بـ ssh.</li><li>تنقل الصورة أو الكود للسيرفر، وتشغل التطبيق هناك.</li><li>تفتح البورت، وتفتح اللينك من موبايلك على النت.</li><li>الإغلاق: بقى فيه لينك حد تاني يقدر يفتحه، بس كل ده بإيدك لسه.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «الموقع على جهازي بس»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> كل اللي بنيناه بيقف أول ما تقفل اللابتوب. الخطوة اللي بتخلي شغلك حقيقي: سيرفر رخيص، ودخول بـ SSH، والكود بيشتغل هناك. بعد الحلقة دي بقى فيه لينك حد تاني يقدر يفتحه.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> الخطوات تتجرب على سيرفر تجريبي قبل التصوير، ومفيش أي بيانات حقيقية على الشاشة.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">09</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>الباسورد بتاعك على GitHub</h4>
+  <p class="hook">«ملف فيه باسورد قاعدة البيانات اترفع، والريبو بقى عام.»</p>
+  <p class="tool"><b>الأداة:</b> secrets و .env و .gitignore</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> الباسوردات بتتكتب في الكود وتتحفظ في تاريخ الريبو، وأي حد ليه وصول بيشوفها.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> مفيش باسورد في الكود، والإعدادات بتوصل للنشر من غير ما تبان.</p>
+      <ul><li>الغلط الشائع: الباسورد في الكود، وفي تاريخ النسخ القديمة كمان.</li><li>الحل: ملف .env على جهازك، و.gitignore بيمنعه يترفع، وعلى GitHub تتحط في secrets.</li><li>قاعدة: أي باسورد اترفع مرة، بيتغير فورًا، لأنه بيعتبر محروق.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «الباسورد بتاعك على GitHub»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> ملف .env اترفع بالغلط مرة، والريبو كان عام. الباسورد مش إعداد، ده مفتاح. القاعدة اللي بشتغل بيها: الإعدادات في .env، و.gitignore بيمنع رفعها، وأي باسورد اترفع مرة بيتغير فورًا حتى لو الريبو اتقفل.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> يتجرب على ريبو تجريبي قبل التصوير، ومفيش باسورد حقيقي على الشاشة.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">10</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>بتنشر وانت مش متأكد</h4>
+  <p class="hook">«نشرت تعديل صغير، والصفحة بقت بيضا.»</p>
+  <p class="tool"><b>الأداة:</b> اختبار آلي و GitHub Actions</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> التغيير بيتنشر وانت لسه مجربتهوش، والغلط بيوصل للمستخدم.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> كل تعديل بيتفحص قبل ما حد يشوفه.</p>
+      <ul><li>اختبار بسيط: أمر بيتأكد إن الصفحة بترد، وبيتشغل على جهازك الأول.</li><li>GitHub Actions: نفس الاختبار بيشتغل لوحده مع كل push.</li><li>الإغلاق: لو الاختبار وقع، التغيير مش بيدخل.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «بتنشر وانت مش متأكد»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> تعديل صغير، والصفحة بقت بيضا. الاختبار الآلي مش رفاهية: أمر بيتأكد إن الصفحة بترد، وبيتشغل لوحده مع كل push، ولو وقع التغيير مش بيدخل. النشر بقى أقل رهبة.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> الاختبار والـ workflow يتجربوا على ريبو تجريبي قبل التصوير.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">11</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>النشر بياخد ليلة</h4>
+  <p class="hook">«الساعة حداشر بالليل، وانت لسه بتنشر.»</p>
+  <p class="tool"><b>الأداة:</b> النشر التلقائي</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> كل نشرة شغل يدوي: تدخل السيرفر، تسحب، تعيد التشغيل، وتصلي إنه يشتغل.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> نشر تلقائي بعد ما الاختبار يعدي.</p>
+      <ul><li>خطوة النشر: سكريبت واحد بيعمل اللي كنت بتعمله بإيدك.</li><li>الربط: أول ما الفرع الرئيسي يتحدث، السيرفر بيتحدث لوحده.</li><li>الإغلاق: من push للنشر في دقيقتين، وانت مش فاتح الترمنال.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «النشر بياخد ليلة؟»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> سكريبت واحد بيعمل اللي كنت بتعمله بإيدك: يسحب، يبني، يعيد التشغيل. لما يتوصل بالفرع الرئيسي، النشر بيحصل لوحده بعد ما الاختبار يعدي. أنا من ساعت ما عملتها مش فاكر آخر مرة نشرت بإيدي.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> دورة نشر كاملة تتجرب على السيرفر التجريبي قبل التصوير.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">12</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>عرفت إن الموقع واقع من عميل</h4>
+  <p class="hook">«رسالة من عميل: الموقع مش بيفتح. وانت مش عارف وقع من امتى.»</p>
+  <p class="tool"><b>الأداة:</b> مراقبة ولوجات</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> بتعرف إن فيه مشكلة بعد ما حد يشتكي، وبتدور في اللوجات من غير ما تعرف تبدأ منين.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> تنبيه بيوصلك لو الموقع وقع، ولوج تقدر تقرا منه السبب.</p>
+      <ul><li>فحص كل دقيقة: أداة مجانية بتضرب اللينك، وتبعتلك تنبيه لو وقع.</li><li>اللوجات: فين تلاقيها، وإيه أول حاجة تدور عليها.</li><li>الإغلاق: تعرف قبل المستخدم، وتصلح وانت لسه صاحي.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «عرفت إن الموقع واقع من عميل»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> أسوأ طريقة تعرف إن موقعك وقع: رسالة من عميل. فحص كل دقيقة أداة مجانية بتضرب اللينك وتبعتلك تنبيه، واللوج بيقولك السبب. تعرف قبل المستخدم، وتصلح وانت لسه صاحي.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> الفحص والتنبيه يتجربوا على السيرفر التجريبي قبل التصوير.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+</div></section>
+<section class="phase" id="phase-4"><h3>الحلقة الأخيرة: المشروع بإيدك (١٣)</h3><div class="grid">
+
+<article class="card">
+  <div class="card-top">
+    <span class="num">13</span>
+    <span class="chip st-soon">قادم</span>
+  </div>
+  <h4>المشروع بإيدك</h4>
+  <p class="hook">«مشروع فاضي، والوعد إنه يبقى على النت قبل آخر الحلقة.»</p>
+  <p class="tool"><b>الأداة:</b> كل اللي فات في حلقة واحدة</p>
+  <details>
+    <summary>التفاصيل والسيناريو</summary>
+    <div class="body">
+      <p><b>المشكلة اللي بيحلها:</b> المتفرج اتعلم كل أداة لوحدها، ومحتاج يشوفها بتشتغل مع بعض في مشروع واحد من أول سطر لحد ما يبقى على النت.</p>
+      <p><b>اللي يفضل مع المتفرج:</b> المتفرج شاف الرحلة كاملة مرة واحدة، وعنده خريطة يبدأ بيها لوحده.</p>
+      <ul><li>Git: أول commit ودفعة على GitHub.</li><li>الاختبار: بيشتغل لوحده ويعدي على الشاشة.</li><li>النشر: السيرفر بيسحب آخر نسخة ويشغل الصورة الجديدة.</li><li>اللينك: المشروع بيفتح من الموبايل على النت، وتنبيه تجريبي بيوصل على الشاشة.</li><li>الإغلاق: الرحلة كلها في صورة واحدة، واللي بعده: Kubernetes والكلاود لما تحتاجهم.</li></ul>
+      <p class="li"><b>هوك لينكد إن:</b> «من git push للينك الشغال»</p>
+      <p class="li"><b>كابشن لينكد إن:</b> الحلقة الأخيرة: المشروع كله قدامك، من أول push لحد ما يبقى شغال على النت وتوصلك تنبيه إنه واقع. مش هتطلع ديف أوبس في ١٣ حلقة، بس هتبقى فاهم الرحلة، وعندك خريطة تبدأ بيها. اللي بعده Kubernetes والكلاود، لما تحتاجهم.</p>
+      <p class="check"><b>التحقق قبل التصوير:</b> التسجيل على مشروع تجريبي، ومفيش بيانات حقيقية. الوقت الحقيقي مكتوب على الشاشة جنب التسريع.</p>
+      <p class="video">الفيديو: <span class="soon-label">قادم</span></p>
+    </div>
+  </details>
+</article>
+</div></section>
+</section>
+
+<section id="rules">
+  <h2>الثوابت</h2>
+  <div class="panel">
+    <ul>
+      <li>أول صوت في الحلقة «فكرة وتطبيق»، جملة واحدة من غير وقفة، على كارت البراند، ومفيش شاشة سودة.</li>
+      <li>الكاركتر ظاهر في كل حلقة، من أول فريم لآخر فريم. ده شرط، مش اختياري.</li>
+      <li>كل حلقة ليها نسختين: نسخة القناة الرأسية، ونسخة لينكد إن (٤:٥، نفس المونتاج ونفس الصوت، أول فريم فيه الهوك بخط كبير).</li>
+      <li>المارك بيتحرك جوه الفريم وبيعدي من ورا الكاركتر، واللوجو اللي تحت أكبر شوية.</li>
+      <li>الكاركتر مش بينزل تحت الفريم، ولا في آخر لقطة.</li>
+      <li>الصوت مصري طبيعي، من غير سرعة.</li>
+      <li>كل خطوة ليها شاشة، والخطوات بتظهر واحدة ورا التانية.</li>
+      <li>كل حلقة بتقول اترجبت على إيه بالظبط، وإيه اللي لسه ما اتجربش.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>محتاج قرار</h2>
+  <div class="panel">
+    <p><b>يوم النزول:</b> المقترح إن السلسلة تاخد يوم ثابت، الجمعة ١٠ بالليل، ويفضل باقي الأيام نصائح زي ما هي. ده مقترح، والقرار قرارك.</p>
+    <p><b>العناوين:</b> عناوين الحلقات لسه محتاجة اختيار نهائي قبل أي تنفيذ.</p>
+    <p><b>ويندوز:</b> أوامر الحلقة ٢ اتجربت على لينكس (Python 3.10). نفس الخطوات على ويندوز ١١ لسه محتاجة تجربة قبل التصوير.</p>
+  </div>
+</section>
+
+<footer><div class="wrap">صفحة العمل الخاصة بسلسلة «ديف أوبس من الصفر». مصدر المحتوى: ملف الخطة المعتمد. الحالة بتتحدث مع كل حلقة.<br><a href="../channel/">صفحة القناة</a></div></footer>
+</div>
+</body></html>
