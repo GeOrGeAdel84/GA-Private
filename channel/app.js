@@ -2771,6 +2771,22 @@ async function requestRender(n) {
      kept day seven queued all night. the bytes stay only for a picture that has no
      link yet. */
   const upPoster = POSTER_LINK || (/^data:image\//.test(d.posterData || '') ? String(d.posterData) : '');
+  /* the renderer reads the request with a limit of about fifty thousand characters.
+     a picture sent as bytes can blow past that on its own, and then the request is
+     written, never read, and the day sits queued for hours while he waits. when the
+     picture has no published link and is too big to travel, the press is refused
+     here with the reason and the fix, instead of quietly sending something that
+     cannot be read. */
+  if (!POSTER_LINK && upPoster.length > 40000) {
+    const msg = en
+      ? 'The hook picture is not published as a file yet, and sending it inside the request makes it too big for the renderer to read (' + Math.round(upPoster.length / 1024) + ' KB). Nothing was sent.'
+      : 'صورة الهوك لسه مش منشورة كملف، ولو راحت جوه الطلب هتكبر عليه ومش هتتقرا (' + Math.round(upPoster.length / 1024) + ' كيلو). الطلب مابعتش.';
+    logPush('fail', 'طلب رندر', msg, { dayId: id });
+    toast(msg, 9000);
+    paintRender(n);
+    return;
+  }
+  if (!POSTER_LINK && upPoster) logPush('noop', 'طلب رندر', (en ? 'the picture travels inside the request (' : 'الصورة رايحة جوه الطلب (') + Math.round(upPoster.length / 1024) + (en ? ' KB, under the limit)' : ' كيلو، تحت الحد)'));
   if (POSTER_LINK) payload.posterUploadUrl = POSTER_LINK;
   if (upPoster) {
     payload.posterUpload = upPoster;
