@@ -767,9 +767,17 @@ async function loadFirestore(quiet = false) {
           ? 'The database could not be read just now, so the plan is not shown. Nothing has changed in the data. '
           : 'مش قادر أقرا قاعدة البيانات دلوقتي، فمش هعرض الخطة. البيانات نفسها ما اتغيرتش. '))
         + connectRetryBtn();
+      /* the waiting card goes into whichever panel he is looking at. it used to go
+         into the plan panel only, so a day link opened while the database was slow
+         showed the notice at the top and a blank page under it. */
       if (!state.days.length) {
-        const main = $('#planMain');
-        if (main) main.innerHTML = '<div class="glass col" style="margin-top:12px"><p class="muted">' + (LANG === 'en' ? 'Waiting for the database…' : 'مستني قاعدة البيانات…') + '</p></div>';
+        const card = '<div class="glass col" style="margin-top:12px"><p class="muted">'
+          + (LANG === 'en'
+            ? 'Waiting for the database. Nothing is broken: press Try again above when the connection is back.'
+            : 'مستني قاعدة البيانات. مفيش حاجة بايظة — دوس «حاول تاني» فوق لما الاتصال يرجع.')
+          + '</p></div>';
+        const main = $('#planMain'); if (main) main.innerHTML = card;
+        const dayBox = $('#dayDetail'); if (dayBox) dayBox.innerHTML = card;
       }
       setTimeout(function () { if (state.user === user && !state.live) loadFirestore(true); }, 3000);
     } catch (_err) {
