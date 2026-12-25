@@ -3435,7 +3435,7 @@ function templateBlockHtml(d, dis) {
   return `<div class="glass col" style="margin-top:12px" id="templateBlock">
     <h4>${en ? 'Template' : 'التمبلت'}</h4>
     <div class="tpl-grid">${TEMPLATES.map(t => `<button type="button" class="tpl-card${cur === t.key ? ' on' : ''}" data-template="${d.day}" data-val="${t.key}" aria-pressed="${cur === t.key ? 'true' : 'false'}"${dis}>
-      <span class="tpl-thumb"><img src="templates/preview-${t.key}.png" alt="${esc(en ? t.en : t.ar)}" loading="lazy" decoding="async"><span class="tpl-tick" aria-hidden="true">✓</span></span>
+      <span class="tpl-thumb"><img src="templates/preview-${t.key}.png?v=2" alt="${esc(en ? t.en : t.ar)}" loading="lazy" decoding="async"><span class="tpl-tick" aria-hidden="true">✓</span></span>
       <span class="tpl-name">${en ? t.en : t.ar}</span>
     </button>`).join('')}</div>
     <div class="muted small" style="margin-top:6px">${en
