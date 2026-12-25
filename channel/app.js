@@ -2794,6 +2794,23 @@ async function requestRender(n) {
     return;
   }
   if (!POSTER_LINK && upPoster) logPush('noop', 'طلب رندر', (en ? 'the picture travels inside the request (' : 'الصورة رايحة جوه الطلب (') + Math.round(upPoster.length / 1024) + (en ? ' KB, under the limit)' : ' كيلو، تحت الحد)'));
+  /* his own poses travel as links. one that is still being published is not a
+     reason to send a request the renderer cannot use: the press is refused with
+     what is missing and how long ago it was uploaded. */
+  if (state.live && poseUploadsOf(n) === null) await loadPoseUploads(n);
+  const poseList = poseUploadsOf(n) || [];
+  const posePending = poseList.filter(p => !p.url);
+  if (posePending.length) {
+    const msg2 = en
+      ? posePending.length + ' pose image(s) are still being published as files. The request was not sent; try again in a few minutes.'
+      : posePending.length + ' صورة وضعية لسه بتتنشر كملف. الطلب مابعتش؛ جرّب تاني بعد شوية.';
+    logPush('fail', 'طلب رندر', msg2, { dayId: id });
+    toast(msg2, 9000);
+    paintRender(n);
+    return;
+  }
+  payload.poses = poseList.filter(p => p.url).map(p => ({ id: p.id, url: p.url }));
+  if (payload.poses.length) logPush('ok', 'طلب رندر', (en ? payload.poses.length + ' pose image(s) travel as links' : payload.poses.length + ' صورة وضعية رايحة كروابط'));
   if (POSTER_LINK) payload.posterUploadUrl = POSTER_LINK;
   if (upPoster) {
     payload.posterUpload = upPoster;
@@ -3369,6 +3386,93 @@ async function setTemplate(day, key) {
    kept in the day document as an image blob instead - the same place the page
    already reads first for the preview, so the poster he uploaded is the poster
    the page shows. nothing else on the day is touched: one field, nothing reset. */
+/* ---------- his own pose images ----------
+   he asked for the door: upload the poses himself, in the outfit he wants, instead
+   of us cutting them out of whatever we hold. each image is its own document beside
+   the day, published to the repo as a file, and the url is written back. the render
+   request carries urls only, never bytes: a pose that is still publishing blocks the
+   press with the reason, so a video is never built from a picture the renderer could
+   not read. the documents carry `poseDay` and no `day`, so the plan's list query
+   (orderBy day) never returns them. */
+function poseUploadsOf(n) {
+  const m = state.poseUploads || {};
+  return m[Number(n)] || null;
+}
+async function loadPoseUploads(n) {
+  if (!state.live || !state.db) return [];
+  try {
+    const q = await state.db.collection('days').where('poseDay', '==', Number(n)).get({source:'server'});
+    const list = q.docs.map(x => Object.assign({ id: x.id }, x.data() || {}))
+      .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+    state.poseUploads = state.poseUploads || {};
+    state.poseUploads[Number(n)] = list;
+    if (location.hash === '#/day/' + Number(n)) { try { renderDay(Number(n)); } catch (e) {} }
+    return list;
+  } catch (e) {
+    logPush('fail', LANG === 'en' ? 'Pose images' : 'صور الوضعيات', errText(e));
+    return [];
+  }
+}
+function posesHtml(d, dis) {
+  const en = LANG === 'en';
+  const list = poseUploadsOf(d.day);
+  const rows = (list || []).map(p => {
+    const url = p.url ? safeUrl(p.url) : '';
+    const thumb = url || (p.data ? String(p.data) : '');
+    const when = p.at ? formatCairoClock(Date.parse(p.at)) : '';
+    const state2 = url
+      ? (en ? 'ready' : 'جاهزة')
+      : (en ? 'publishing…' : 'قيد النشر');
+    return `<div class="pose-up-item">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}
+      <span class="pose-up-state">${esc(state2)}${when ? ' · ' + esc(when) : ''}</span>
+      <button type="button" class="btn btn-ghost" data-pose-del="${esc(p.id)}" data-pose-day="${d.day}" aria-label="${en ? 'Delete this pose' : 'امسح الصورة دي'}">✕</button></div>`;
+  }).join('');
+  return `<div class="pose-up" style="margin-top:10px">
+    <h4>${en ? 'Your pose images' : 'صور الوضعيات'}</h4>
+    <p class="muted small">${en ? 'Upload the poses you want, in the outfit you want. Each image is published as a file first, then the video is built from it.' : 'ارفع الوضعيات اللي انت عايزها، باللبس اللي انت عايزه. كل صورة بتتنشر كملف الأول، وبعدها الفيديو بيتبني منها.'}</p>
+    <label class="btn btn-ghost" style="cursor:pointer;display:inline-flex">${en ? 'Upload pose images' : 'ارفع صور الوضعيات'}
+      <input type="file" accept="image/*" multiple data-pose-upload="${d.day}" style="display:none"${dis}></label>
+    <div class="pose-up-list" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${rows || `<p class="muted small">${en ? 'No pose images yet.' : 'مفيش صور وضعيات لسه.'}</p>`}</div>
+  </div>`;
+}
+async function uploadPoseImages(n, files) {
+  const en = LANG === 'en';
+  if (!files || !files.length) return;
+  const d = state.days.find(x => x.day === Number(n));
+  if (!d || !state.live) { toast(en ? 'Not connected' : 'الصفحة مش متصلة'); return; }
+  let ok = 0, bad = 0;
+  for (const file of files) {
+    if (!/^image\//.test(file.type || '')) { bad += 1; continue; }
+    try {
+      const im = await fileToImage(file);
+      const enc = posterEncode(im);
+      if (!enc) throw new Error('encode failed');
+      const id = 'day-' + String(n).padStart(2, '0') + '__pose-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      await state.db.collection('days').doc(id).set({
+        poseDay: Number(n), data: enc, bytes: enc.length,
+        w: im.naturalWidth || im.width || 0, h: im.naturalHeight || im.height || 0,
+        at: new Date().toISOString()
+      });
+      ok += 1;
+    } catch (e) {
+      bad += 1;
+      appLog('error', 'pose-upload', String((e && e.message) || e));
+    }
+  }
+  await loadPoseUploads(n);
+  logPush(ok ? 'ok' : 'fail', en ? 'Pose images' : 'صور الوضعيات',
+    (en ? ok + ' uploaded' : ok + ' صورة اترفعت') + (bad ? (en ? ', ' + bad + ' failed' : '، ' + bad + ' فشلت') : '') +
+    (ok ? (en ? ' — each one is published as a file before a render uses it' : ' — كل واحدة بتتنشر كملف قبل ما الرندر يستخدمها') : ''));
+  if (bad && !ok) toast(en ? 'Those files could not be read. Try other images.' : 'الملفات دي ما اتقريتش. جرّب صور تانية.', 8000);
+}
+async function deletePoseUpload(n, id) {
+  const en = LANG === 'en';
+  try {
+    await state.db.collection('days').doc(id).delete();
+    logPush('ok', en ? 'Pose images' : 'صور الوضعيات', en ? 'one pose removed' : 'صورة وضعية اتشالت');
+  } catch (e) { logPush('fail', en ? 'Pose images' : 'صور الوضعيات', errText(e)); }
+  await loadPoseUploads(n);
+}
 const POSTER_UP_MAX = 620000;      /* base64 characters kept in the document */
 function posterUploadHtml(d, dis) {
   const en = LANG === 'en';
@@ -3455,6 +3559,7 @@ async function clearPosterUpload(n) {
   if (location.hash === '#/day/' + n) renderDay(n);
 }
 function renderDay(n) {
+  if (state.live && poseUploadsOf(n) === null) { loadPoseUploads(n); }
   try {
   const d = state.days.find(x => x.day === n);
   $('#planMain').hidden = true;
@@ -3503,6 +3608,7 @@ function renderDay(n) {
           <div class="poster big${/^data:image\//.test(d.posterData || '') ? ' is-upload' : ''}"><canvas data-poster-canvas="${d.day}"${/^data:image\//.test(d.posterData || '') ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;display:block"></canvas></div>
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
           ${posterUploadHtml(d, DIS)}
+          ${posesHtml(d, DIS)}
         </div>
       </div>
     </div>
@@ -4741,6 +4847,13 @@ document.addEventListener('input', e => {
   paintLook(n);
 });
 document.addEventListener('change', e => {
+  const poseInp = e.target && e.target.closest ? e.target.closest('input[data-pose-upload]') : null;
+  if (poseInp) {
+    const files = [].slice.call(poseInp.files || []);
+    poseInp.value = '';
+    if (files.length) uploadPoseImages(Number(poseInp.dataset.poseUpload), files);
+    return;
+  }
   const upInp = e.target && e.target.closest ? e.target.closest('input[data-poster-upload]') : null;
   if (upInp) {
     const f = (upInp.files && upInp.files[0]) || null;
@@ -4836,6 +4949,8 @@ document.addEventListener('paste', e => {
   }
 });
 document.addEventListener('click', async e => {
+  const poseDel = e.target && e.target.closest ? e.target.closest('[data-pose-del]') : null;
+  if (poseDel) { deletePoseUpload(Number(poseDel.dataset.poseDay), poseDel.dataset.poseDel); return; }
   const del = e.target && e.target.closest ? e.target.closest('[data-hook-img-del]') : null;
   if (!del) return;
   e.preventDefault();
