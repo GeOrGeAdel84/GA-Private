@@ -420,9 +420,18 @@ function hookText(d) { return (d && d.choices || {}).hook || (d && d.hook) || ''
 /* a render records the script it was built from, so the panel can say whether the
    script has moved on since - by comparing that record with the page, not by
    guessing from timestamps. an edit that restores the same text is not a change. */
+/* a list field can come back as a list or, after a save from an older tab, as the
+   text the box held. reading it as a list either way is what stops one string from
+   taking the whole day page down: `(... || []).join` threw, renderDay caught it, and
+   the page drew nothing at all. */
+function asList(v) {
+  if (Array.isArray(v)) return v;
+  if (v === null || v === undefined || v === '') return [];
+  return String(v).split('\n').map(x => x.trim()).filter(Boolean);
+}
 function scriptSig(d) {
   const parts = [fieldVal(d, 'title', d.title), fieldVal(d, 'hook', hookText(d)), d.problem || '',
-    (fieldVal(d, 'steps', d.steps) || []).join('\n'), fieldVal(d, 'cta', d.cta || ''),
+    asList(fieldVal(d, 'steps', d.steps)).join('\n'), fieldVal(d, 'cta', d.cta || ''),
     fieldVal(d, 'narration', d.narration || '')];
   const s = parts.join('\u0001');
   let h = 5381;
@@ -4019,7 +4028,7 @@ function renderDay(n) {
       ${secHead(T('script') + ' ' + (lk.locked || !state.live ? '' : `<span class="hint">${T('scriptHint')}</span>`), d.day, 'script', { dis: DIS })}
       ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
       ${field(T('problem'), 'problem', fieldVal(d, 'problem', d.problem || ''), { area: true, rows: 2 })}
-      ${field(T('steps'), 'steps', (fieldVal(d, 'steps', d.steps) || []).join('\n'), { area: true, rows: 4 })}
+      ${field(T('steps'), 'steps', asList(fieldVal(d, 'steps', d.steps)).join('\n'), { area: true, rows: 4 })}
       ${field(T('narration'), 'narration', fieldVal(d, 'narration', d.narration || ''), { area: true, rows: 6 })}
       ${field(LANG === 'en' ? 'CTA line 1' : 'الـCTA — سطر 1', 'ctaLine1', fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''))}
       ${field(LANG === 'en' ? 'CTA line 2' : 'الـCTA — سطر 2', 'ctaLine2', fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''))}
