@@ -1668,7 +1668,21 @@ function rowPosterPath(d) {
 const POSTER_ASKED = {};
 async function loadPoster(n) {
   const id = dayDocId(n);
-  if (POSTER_ASKED[id] || !state.live || !state.db) return '';
+  /* a refreshed list rebuilds every day object without its picture bytes, and this
+     guard used to return before putting them back: the picture he had just uploaded
+     vanished from the page until a reload, and the day page then said there was no
+     hook picture. the cached bytes and link are re-attached here instead. */
+  const dayNow = state.days.find(x => x.day === Number(n));
+  const cachedBytes = (state.posters && state.posters[id]) || '';
+  const cachedLink = (state.posterFiles && state.posterFiles[id]) || '';
+  if (POSTER_ASKED[id]) {
+    if (dayNow && !hookPic(dayNow)) {
+      if (cachedBytes) dayNow.posterData = cachedBytes;
+      else if (cachedLink) dayNow.posterFile = cachedLink;
+    }
+    return dayNow ? hookPic(dayNow) : '';
+  }
+  if (!state.live || !state.db) return '';
   POSTER_ASKED[id] = 1;
   try {
     const held = state.posters && state.posters[id];
@@ -1720,12 +1734,24 @@ async function writePoster(n, data, label) {
   const pointer = data ? {doc: 'days/' + id + '__poster', bytes: data.length, at: at, url: ''} : null;
   if (data) await ref.set({day: Number(n), data: data, bytes: data.length, at: at});
   else await ref.delete();
+  /* the cached copy is what a refreshed list puts back on the day, so it has to move
+     with the upload: keeping the old bytes here would restore the previous picture. */
+  state.posters = state.posters || {};
+  state.posterFiles = state.posterFiles || {};
+  if (data) { state.posters[id] = data; delete state.posterFiles[id]; }
+  else { delete state.posters[id]; delete state.posterFiles[id]; }
   if (d) d.posterData = data || '';
   POSTER_ASKED[id] = 1;
   const row = {field: label, from: '', to: data ? 'صورة مرفوعة · ' + Math.round(data.length / 1024) + ' KB' : 'اتشالت', at: at};
   const history = [row].concat((d && d.history) || []).slice(0, 80);
   if (d) { d.history = history; d.hookImage = pointer; if (!data) d.posterFile = ''; }
-  try { await state.db.collection('days').doc(id).update({history: history, hookImage: pointer}); } catch (e) {}
+  try { await state.db.collection('days').doc(id).update({history: history, hookImage: pointer}); }
+  catch (e) {
+    /* the picture is saved but the day does not point at it: a page that reloads
+       then shows the day with no picture. say it instead of swallowing it. */
+    appLog('error', 'poster-pointer', String((e && e.message) || e));
+    logPush('fail', label, (LANG === 'en' ? 'the picture is saved but the day could not record it: ' : 'الصورة اتحفظت لكن اليوم ما سجلهاش: ') + String((e && e.message) || e));
+  }
 }
 /* a hook picture is one of two things: the bytes still inside the day's picture
    document, or - once those bytes are published as a file - its link. both mean
