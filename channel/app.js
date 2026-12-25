@@ -1804,7 +1804,19 @@ function lockBanner(d, lk) {
 
 /* ---------- فيديو اليوم ---------- */
 const dayDocId = n => 'day-' + String(n).padStart(2, '0');
-function currentRender(n) { return state.renders[dayDocId(n)] || null; }
+function currentRender(n) {
+  const id = dayDocId(n);
+  /* the two diagnostics below answer here, at the one place every paint asks what
+     the render is doing, so a refresh cannot wipe them. nothing is written. */
+  if (DIAG_STUB) {
+    const row = { dayId: id, day: Number(n), version: 900, status: 'done', durationSec: 5, videoUrl: 'media/day-06/v12-1700837a.mp4', posterUrl: '', renderedAt: new Date().toISOString() };
+    return Object.assign({}, row, { status: 'failed', error: renderStubReason(row), videoUrl: '', posterUrl: '', durationSec: null, requestedAt: { toMillis: () => Date.now() - 120000 } });
+  }
+  if (DIAG_RUNNING > 0) {
+    return Object.assign({}, state.renders[id] || {}, { dayId: id, day: Number(n), status: 'running', version: 901, progress: 30, requestedAt: { toMillis: () => Date.now() - DIAG_RUNNING * 1000 } });
+  }
+  return state.renders[id] || null;
+}
 async function loadLogos() {
   try {
     const res = await fetch('assets/logos/manifest.json?v=' + APP_VERSION, { cache: 'no-cache' });
