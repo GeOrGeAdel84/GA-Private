@@ -4671,6 +4671,25 @@ function renderDay(n) {
   state.lastDayShown = n;
   const box = $('#dayDetail'); box.hidden = false;
   if (!d) { box.innerHTML = '<div class="note">اليوم مش موجود</div>'; return; }
+  /* the page does not redraw itself under him. a data update that changes nothing
+     he can see - the render document ticking, a subscription firing, the same day
+     read again - now does nothing at all to this page. only a real change to what
+     is displayed, or his own edit, rebuilds it. this is what stopped the film
+     restarting every few seconds: there was nothing wrong with the player, the
+     page was being rebuilt around it. */
+  const daySig = (function () {
+    try {
+      const fr = (framesOf(n) || []).map(f => f.role + ':' + (f.url || '') + ':' + (f.at || '')).join('|');
+      const ps = (poseUploadsOf(n) || []).map(x => x.id + ':' + (x.url || '')).join('|');
+      return JSON.stringify([n, d.title, d.hook, d.narration, d.videoUrl, d.posterUrl, d.status, d.publishedAt || '',
+        draftCount(n), fr, ps, LANG, state.live, box.hidden]);
+    } catch (e) { return null; }
+  })();
+  if (daySig && state.daySig === daySig && !box.hidden && box.children.length) {
+    try { paintRender(n); paintDraftBar(n); } catch (e) {}
+    return;
+  }
+  state.daySig = daySig;
   setTimeout(() => { if (!freshDay) return; try { box.querySelectorAll('.logo-row,.swatches').forEach(el => { el.scrollLeft = 0; }); } catch (e) {} }, 0);
   if (freshDay) logPush('info', 'فتح يوم ' + n, 'اختياره: ' + status3(d) + ' · status=' + (d.status || '—') + ' · ' + renderStateText(n) + ' · لينك=' + (d.videoUrl ? 'أيوه' : 'لأ'));
   const st = STATUS3[status3(d)];
@@ -4728,8 +4747,6 @@ function renderDay(n) {
           ${videoBlock(d)}
           ${field(T('videoUrl'), 'videoUrl', dayVideoUrl(d))}
         </div>
-      </div>
-      <div class="day-cols day-mid" style="margin-top:8px">
         <div class="col" id="posterCol">
           <h4>${T('image')}</h4>
           <div class="poster big${hookPic(d) ? ' is-upload' : ''}" style="max-width:340px"><canvas data-poster-canvas="${d.day}"${hookPic(d) ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;max-width:340px;height:auto;display:block"></canvas></div>

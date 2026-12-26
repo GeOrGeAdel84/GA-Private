@@ -579,7 +579,12 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 
 /* the top row is the hook on one side and the film on the other; the poster and the
    frames keep their own row underneath. on a narrow screen the two halves stack. */
-.day-cols.day-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+/* one row carries the whole working area: the hook, the film, the frames and the
+   poses side by side, so the last frame is on the first screen instead of three
+   screens down. it folds to two columns and then to one on a narrow screen. */
+.day-cols.day-top{grid-template-columns:minmax(0,1fr) minmax(300px,380px) minmax(0,1.15fr) minmax(0,190px);align-items:start}
+@media (max-width:1400px){.day-cols.day-top{grid-template-columns:minmax(0,1fr) minmax(280px,340px) minmax(0,1fr)}}
+@media (max-width:1100px){.day-cols.day-top{grid-template-columns:minmax(0,1fr) minmax(280px,340px)}}
 .day-cols.day-mid{grid-template-columns:minmax(0,360px) minmax(0,1fr)}
 #videoCol .rvideo{width:100%;max-height:520px;display:block;background:#000;border-radius:10px}
 #videoCol .poster.big{max-height:520px;overflow:hidden}
