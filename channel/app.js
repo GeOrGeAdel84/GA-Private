@@ -746,6 +746,23 @@ async function loadFirestore(quiet = false) {
       else { const u = String((x.data() || {}).url || ''); if (u) { state.posterFiles = state.posterFiles || {}; state.posterFiles[base] = u; } }
       state.postersSawList = true;
     });
+    /* the light copy of the picture rides on the same document, and the card reads it
+       from the day: without this the board had a thumbnail stored and no way to see
+       it, which is why every card fell back to a box */
+    const posterMeta = {};
+    days.docs.forEach(x => {
+      const id = String(x.id);
+      if (id.indexOf('__poster') < 0) return;
+      const dd = x.data() || {};
+      const tu = String(dd.thumbUrl || ''), td = String(dd.thumbData || '');
+      if (tu || /^data:image\//.test(td)) posterMeta[id.replace(/__poster.*$/, '')] = { thumbUrl: tu, thumbData: /^data:image\//.test(td) ? td : '' };
+    });
+    state.days.forEach(d => {
+      const m = posterMeta['day-' + String(d.day).padStart(2, '0')];
+      if (!m) return;
+      if (m.thumbUrl) d.thumbUrl = m.thumbUrl;
+      if (m.thumbData) d.thumbData = m.thumbData;
+    });
     state.snaps = snaps.docs.map(x => x.data());
     /* the readings file and the period fit are extras. neither may decide whether
        the dashboard is writable: when one of them threw, the whole boot fell into
@@ -1329,6 +1346,9 @@ function renderPlan() {
     const data = String(d.thumbData || '');
     const src = thumb ? (safeUrl(thumb) || thumb) : (/^data:image\//.test(data) ? data : '');
     if (src) return `<img class="card-thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" style="height:363px;width:auto;max-width:100%;display:block">`;
+    /* a day that has a cover still draws it: the stored thumbnail is the light copy,
+       and this is the fallback for a day whose thumbnail has not been written yet */
+    if (posterFor(d)) return `<canvas data-poster-canvas="${d.day}" width="360" height="640" style="height:363px;width:auto;max-width:100%;display:block"></canvas>`;
     return `<div style="height:363px;width:100%;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px;text-align:center;background:#0d1526;border-radius:8px">
       <strong style="font-size:13px;color:#fff;line-height:1.35">${esc(String(d.title || ''))}</strong>
       <span class="muted small" style="font-size:11px">${esc(String(d.platform || ''))}${d.date ? ' · ' + esc(String(dateLabel(d.date))) : ''}</span>
