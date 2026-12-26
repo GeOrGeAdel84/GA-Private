@@ -554,3 +554,7 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 
 /* a picture that is not there yet shows the day's words instead of an empty box */
 .poster.picfail .card-fallback{display:flex!important}
+
+/* the bar under the button, in the same block as the press */
+.render-live{flex:1 0 100%;width:100%;margin-top:10px}
+.render-live .rprog{margin:0}

@@ -3135,6 +3135,11 @@ async function requestRender(n, auto) {
   }
   const id = dayDocId(n);
   const cur = state.renders[id] || {};
+  /* the press answers itself at once: nothing else on this page waits for a round
+     trip to tell him the button was taken */
+  state.pressAck = state.pressAck || {};
+  state.pressAck[n] = { at: Date.now(), txt: en ? 'Saving…' : 'جاري الحفظ…' };
+  paintRender(n);
   /* the version comes from the document on the server, not from whatever this
      tab last saw: two presses must never write the same version twice */
   let serverVersion = 0;
@@ -3307,12 +3312,14 @@ async function requestRender(n, auto) {
   try {
     await state.db.collection('renders').doc(id).set(payload);
     state.renders[id] = { ...payload, requestedAt: { toMillis: () => Date.now() } };
+    state.pressAck[n] = { at: Date.now(), txt: LANG === 'en' ? 'Saved — rendering' : 'تم الحفظ — جاري التجهيز' };
     paintRender(n);
     toast(LANG === 'en' ? 'Request saved with the current hook — the worker picks it up in its next cycle (up to 5 min)' : 'الطلب اتسجل بالهوك الحالي — العامل بياخده في أقرب دورة (٥ دقايق كتير)', 5000);
     logPush('ok', 'طلب رندر', 'v' + version + ' اتبعت', { dayId: id });
     refreshRenderState(true);
   } catch (e) {
     appLog('error', 'render-request', String((e && e.message) || e), { stack: e && e.stack });
+    if (state.pressAck) delete state.pressAck[n];
     logPush('fail', 'طلب رندر', 'ما اتبعتش: ' + String((e && e.message) || e), { dayId: id });
     toast(LANG === 'en' ? 'The request was not sent. Try again.' : 'الطلب مابعتش. جرّب تاني.');
   }
@@ -3630,7 +3637,6 @@ function paintRender(n) {
     : '';
   box.innerHTML = `<h4>${en ? 'Today\u2019s video' : 'فيديو اليوم'}</h4>
     ${(state.poseWait && state.poseWait[n]) ? `<p class="rneeds">${en ? 'Publishing your pose image… the render starts by itself when it is up (' : 'صورتك بتروح للنشر… الرندر بيبدأ لوحده أول ما تتنشر ('}${Math.round((Date.now() - state.poseWait[n].since) / 1000)}${en ? 's)' : ' ث)'}</p>` : ''}
-    ${progressBlock}
     ${held ? `<p class="rerr">${en ? 'This request is held' : 'الطلب موقوف'}${holdReason(r) ? ' — ' + esc(holdReason(r)) : ''}</p>` : ''}
     ${r.status === 'failed' ? (r.error
       ? `<p class="rerr">${en ? 'The render failed' : 'التجهيز فشل'} — ${esc(r.error)}</p>
@@ -3654,6 +3660,16 @@ function paintRender(n) {
     ${!String(fieldVal(d, 'narration', d.narration || '') || d.narration || '').trim() ? `<p class="rneeds">${en ? 'No narration recorded yet — write the narration before pressing, or there is nothing to speak.' : 'مفيش كلام متسجل لسه — اكتب الكلام قبل ما تدوس، وإلا مفيش حاجة هتتقال.'}</p>` : ''}
     <p class="muted small">${lookLine(d, en)}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
+  /* the bar and the press acknowledgement, under the button */
+  const live = document.getElementById('renderLive');
+  if (live) {
+    const ack = state.pressAck && state.pressAck[n];
+    const ackLine = (ack && (Date.now() - ack.at) < 20000)
+      ? `<div class="rrow"><strong>${esc(ack.txt || '')}</strong></div>`
+      : '';
+    live.innerHTML = ackLine + progressBlock;
+    live.style.display = (ackLine || progressBlock) ? '' : 'none';
+  }
   setTimeout(() => verifyPosterNodes(document), 0);
 }
 
@@ -4573,7 +4589,10 @@ function renderDay(n) {
         const rNow = currentRender(d.day) || {};
         const busy = rNow.status === 'queued' || rNow.status === 'running';
         const label = busy ? (LANG === 'en' ? 'Render again' : 'جهّز تاني') : ((rs.v || d.videoUrl) ? (LANG === 'en' ? 'Render again' : 'جهّز تاني') : (LANG === 'en' ? 'Render the video' : 'جهّز الفيديو'));
-        return `<button type="button" class="btn btn-gold" data-render="${d.day}">${label}</button>`;
+        /* the bar lives under the button, where his finger is: pressing and watching
+           happen in one place instead of the panel far above it */
+        return `<button type="button" class="btn btn-gold" data-render="${d.day}">${label}</button>
+          <div id="renderLive" class="render-live"></div>`;
       })()}
       <button type="button" class="btn btn-solid" data-review="${d.day}" data-save-all${draftCount(d.day) ? '' : ' disabled'}>${LANG === 'en' ? 'Review & save' : 'مراجعة وحفظ'}${draftCount(d.day) ? ' (' + perfNum(draftCount(d.day)) + ')' : ''}</button>
       <button type="button" class="btn btn-ghost" data-pub="${d.day}">${T('pub')}</button>
