@@ -3085,7 +3085,7 @@ function buildRenderSpec(d, payload) {
       const url = frameFileUrl(f);
       const sha = url ? (FRAME_SHA.get(url) || '') : '';
       const stale = sha && FRAME_STALE[sl.role] === sha;
-      return { role: sl.role, url: url, hold: Math.round((sl.to - sl.from) * 1000) / 1000,
+      return { role: sl.role, url: url, hold: sl.hold,
         sha256: sha, from: sl.from, to: sl.to, id: (f && f.id) || '', present: !!(url && sha && !stale) };
     }).filter(x => x.present),
     poses: poses,
@@ -4078,6 +4078,30 @@ const FRAME_SLOTS = [
   { role: '14-cta', ar: '١٤ · الختام', en: '14 · CTA', t: '74.11–79.58', from: 74.11, to: 79.58 },
   { role: '15-tease', ar: '١٥ · التشويق', en: '15 · Tease', t: '', from: 79.58, to: 80.738 }
 ];
+/* the holds are the manifest's, not a guess: the audio is cut to them, and a request
+   carrying anything else is held by the renderer, which names the delta in
+   milliseconds and renders nothing. the label under each card is drawn from the same
+   numbers, so what he reads and what the request sends cannot drift apart. */
+const FRAME_HOLDS = [
+  ['01-hook', 5.0], ['02-intro', 9.5], ['03-code1-typing', 4.86], ['04-code1-result', 4.64],
+  ['05-code2-typing', 7.96], ['06-code2-result', 5.29], ['07-code3-typing', 7.87],
+  ['08-code3-result', 3.13], ['09-code4-typing', 4.5], ['10-code4-result', 6.0],
+  ['11-code5-typing', 5.25], ['12-code5-result', 6.75], ['13-summary', 3.5],
+  ['14-cta', 3.35], ['15-tease', 3.138]
+];
+(function stampFrameHolds() {
+  let at = 0;
+  FRAME_SLOTS.forEach((sl, i) => {
+    const h = FRAME_HOLDS[i];
+    if (!h || h[0] !== sl.role) throw new Error('frame holds out of order at ' + sl.role);
+    sl.hold = h[1];
+    sl.from = Math.round(at * 1000) / 1000;
+    at = Math.round((at + h[1]) * 1000) / 1000;
+    sl.to = at;
+    sl.t = sl.from.toFixed(2) + '–' + sl.to.toFixed(2);
+  });
+})();
+
 /* the film was built from the frames that were on the page when it was requested.
    when a slot changes afterwards the film is older than the frames, and the page has
    to say so instead of showing them side by side as if they matched. */
@@ -4155,7 +4179,18 @@ function frameSrc(f) {
    its hash changes, the slot joins the list again with nothing else to edit. */
 const FRAME_STALE = {
   '02-intro': '9cd46ad9e427ac9f074b24315c3ed84ff2e5b974c760f08e720d27c2c23037aa',
-  '03-code1-typing': 'e0bacfd34fe34a51f334ed3e7b57b4a1cffb847cdfef3842735db71eaa5ff2d9'
+  '03-code1-typing': 'e0bacfd34fe34a51f334ed3e7b57b4a1cffb847cdfef3842735db71eaa5ff2d9',
+  '04-code1-result': 'd9e8d8c254131b9a0e3666d762950e151591d1d8515ca3cbfc1e41f815ff1b76',
+  '05-code2-typing': '00d0ca509b5fdbc10c0cbe56dc3bf3d9be3496c2e93d7d12352d6ef27ab818ab',
+  '06-code2-result': '7b9d0867a5d87b961f32896d8281989b65ff272bb3e1fc5961d0a55dbfe9ac8b',
+  '07-code3-typing': '5e0346b2af992af6446253857ef7718e4abb6d7c2e0b4266e24b6d7bd7051849',
+  '08-code3-result': '7898a5a09237c0fd42b89abf1dd376f92d68baecfa7a43bd32ae8d50452a20b1',
+  '09-code4-typing': 'abfe7bdc4cc50f5eff187134d0165b5b18a96b4d4ca036799415db9b3a4c65c8',
+  '10-code4-result': '4830f451ac9bfeb17367be3d956ece4429d2b93d8639e5e10508dfb2ab4fc543',
+  '11-code5-typing': '56153a480282c1cbd59c2c13c094a8e271b4f4438ca70a8f27f84030450b571e',
+  '12-code5-result': '1f0d2a532b714bdf4a05e416113def6387d503ab6bfbb3b682033c88c790dd8a',
+  '13-summary': 'dd2d16691c0dab50447df4568a33e918f2e055d502399656654b80adec1dd6cb',
+  '14-cta': '2eb481a2c8569ad86673e7fe609eea733b21dee65a80a5aeb3d25c3402212de7'
 };
 const FRAME_SHA = new Map();
 async function sha256OfUrl(url) {
