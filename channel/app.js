@@ -5562,6 +5562,34 @@ function syncDraftFromDom(n, sec) {
   });
   return touched;
 }
+/* a write the database refuses for quota is not a failed edit: it is the whole
+   project out of allowance until the daily reset. it must say that, and it must
+   stop the page retrying on every keystroke - every retry is another write. */
+function isQuotaError(e) {
+  try {
+    const code = Number((e && (e.code || (e.cause && e.cause.code))) || 0);
+    const msg = String((e && e.message) || '') + ' ' + String((e && e.status) || '');
+    return code === 429 || /RESOURCE_EXHAUSTED|Quota exceeded|quota/i.test(msg);
+  } catch (x) { return false; }
+}
+function quotaStopped() {
+  if (!state.quotaDead) {
+    state.quotaDead = Date.now();
+    toast(LANG === 'en'
+      ? 'The database is paused: the daily quota is used up. It comes back around 10:00 Cairo. Your edits stay on this device until then.'
+      : 'قاعدة البيانات واقفة مؤقتًا — الكوتة اليومية خلصت. بترجع حوالي ١٠:٠٠ الصبح بتوقيت القاهرة. تعديلاتك محفوظة على الجهاز لحد ما ترجع.', 12000);
+  }
+  logPush('error', 'قاعدة البيانات', 'الكتابة مرفوضة — الكوتة اليومية خلصت (429)');
+}
+function quotaDead() {
+  return !!state.quotaDead && (Date.now() - state.quotaDead) < 6 * 3600 * 1000;
+}
+function withTimeout(p, ms, why) {
+  return Promise.race([
+    p,
+    new Promise((_res, rej) => setTimeout(() => rej(new Error(why || 'timeout')), ms))
+  ]);
+}
 async function saveDraft(n, onlyFields) {
   const key = 'd' + n; const full = state.drafts[key];
   const d = state.days.find(x => x.day === n);
@@ -5577,7 +5605,13 @@ async function saveDraft(n, onlyFields) {
   if (!Object.keys(draft).length) { logPush('noop', 'حفظ', 'مفيش تعديلات في السكشن ده'); toast(LANG === 'en' ? 'Nothing to change in this block' : 'مفيش تغيير في البلوك ده — البيان محفوظ زي ما هو', 4000); return; }
   const en = LANG === 'en';
   try {
-    const next = await state.db.runTransaction(async tx => {
+    /* the save is written inside a transaction, and a project out of daily quota
+       refuses transactions while ordinary writes still land - which is exactly
+       what happened tonight: every save failed and nothing he typed could be
+       stored, while a plain update went through. the same body now runs against a
+       plain read-then-update when the transaction is refused, so his edit lands,
+       and he is told the quota is what is wrong rather than his edit. */
+    const saveBody = async tx => {
       const ref = dayRef(n);
       const snap = await tx.get(ref); const old = snap.data();
       if (!old || lockInfo(old).locked) throw new Error('locked');
@@ -5617,7 +5651,18 @@ async function saveDraft(n, onlyFields) {
       changes.history = [...history, ...(old.history || [])].slice(0, 80);
       tx.update(ref, changes);
       return { ...old, ...changes };
-    });
+    };
+    let next;
+    try {
+      next = await withTimeout(state.db.runTransaction(saveBody), 20000, 'quota-or-network');
+    } catch (eTx) {
+      const whyTx = String((eTx && eTx.message) || '');
+      if (!isQuotaError(eTx) && whyTx !== 'quota-or-network') throw eTx;
+      const plainTx = { get: r => r.get({ source: 'server' }), update: (r, ch) => r.update(ch) };
+      next = await saveBody(plainTx);
+      logPush('noop', 'حفظ', 'اتحفظ من غير المعاملة — قاعدة البيانات رافضة المعاملات');
+      quotaStopped();
+    }
     if (onlyFields) {
       const rest = state.drafts[key] || {};
       onlyFields.forEach(f => { delete rest[f]; });
@@ -5654,8 +5699,14 @@ async function saveDraft(n, onlyFields) {
     confirmSaved(n);
   } catch (e) {
     appLog('error', 'saveDraft', (e && e.code) || (e && e.message) || 'unknown', { stack: e && e.stack, dayId: 'day-' + String(n).padStart(2, '0') });
-    logPush('fail', 'حفظ', (e && e.message === 'locked') ? 'اليوم مقفول' : ('ما اتحفظش: ' + String((e && e.message) || e)), { dayId: 'day-' + String(n).padStart(2, '0') });
-    toast(e.message === 'locked' ? T('lockToast') : (en ? 'Not saved. Try again.' : 'التعديل ما اتحفظش. جرّب تاني.'));
+    const why = String((e && e.message) || (e && e.code) || 'unknown');
+    logPush('fail', 'حفظ', (why === 'locked') ? 'اليوم مقفول' : ('ما اتحفظش: ' + why), { dayId: 'day-' + String(n).padStart(2, '0') });
+    /* the old line said «جرّب تاني» for every failure, including a database that
+       is refusing every write until tomorrow - so he retried an edit that could
+       never land and blamed himself for it. the message now names the failure. */
+    if (isQuotaError(e) || why === 'quota-or-network') quotaStopped();
+    else if (why === 'locked') toast(T('lockToast'));
+    else toast(en ? ('Not saved: ' + why) : ('التعديل ما اتحفظش — ' + why), 8000);
   }
 }
 async function runSelfTest() {
@@ -6443,6 +6494,7 @@ document.addEventListener('input', e => {
          the wait lets a composition finish, so an emoji is stored whole. */
       const k = dn + '|' + fld;
       clearTimeout(AUTOSAVE_T[k]);
+      if (quotaDead()) return;
       AUTOSAVE_T[k] = setTimeout(() => {
         delete AUTOSAVE_T[k];
         if (!draftOf(dn)[fld]) return;
