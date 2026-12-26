@@ -3030,6 +3030,13 @@ function buildRenderSpec(d, payload) {
   const id = dayDocId(d.day);
   const ptr = d.hookImage || null;
   const poses = (payload.poses || []).map(p => ({ role: POSE_ROLE[p.id] || '', id: p.id, url: p.url }));
+  /* the tease line is the film's last segment and it has its own frame, so the
+     request has to carry it as the last line of the narration even when the box was
+     saved without it - otherwise the voice and the closing frame disagree */
+  const teaseLine = String(fieldVal(d, 'tease', d.tease || '') || '').trim();
+  const narrRaw = String(fieldVal(d, 'narration', d.narration || '') || '').trim();
+  const narrLast = narrRaw.split(/\n+/).map(x => x.trim()).filter(Boolean).slice(-1)[0] || '';
+  const narration = (teaseLine && narrLast !== teaseLine) ? (narrRaw ? narrRaw + '\n' + teaseLine : teaseLine) : narrRaw;
   return {
     dayId: id,
     /* 'current' renders the old design; the template the film is built on is 5, which
@@ -3045,7 +3052,7 @@ function buildRenderSpec(d, payload) {
     gaps: TEMPLATE_SCRIPT.gaps,
     segments: TEMPLATE_SCRIPT.segments,
     screens: TEMPLATE_SCRIPT.screens,
-    narration: String(d.narration || ''),
+    narration: narration,
     poster: { hookWords: [], posterUpload: 'days/' + id + '__poster', url: (ptr && ptr.url) || '', bytes: (ptr && ptr.bytes) || 0, frame: 0 },
     /* the frames he can see and change on the page are the frames the film is built
        from: each slot travels with whatever is in it now */
@@ -3258,6 +3265,8 @@ async function requestRender(n, auto) {
   }
   /* the spec travels inside the request: the worker runs render_day.py on it */
   try { payload.spec = buildRenderSpec(d, payload); } catch (e) { appLog('error', 'render-spec', String((e && e.message) || e)); }
+  /* the script block and the spec must not disagree about the last thing said */
+  if (payload.spec && payload.script) payload.script.narration = payload.spec.narration;
   /* the film is built from the spec, so the request's own outfit and logo fields and
      the day are brought to the spec before it is sent: two answers to "what is he
      wearing" is how a navy hoodie got rendered on a white t-shirt day. */
