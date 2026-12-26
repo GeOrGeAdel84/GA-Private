@@ -3154,12 +3154,31 @@ const POSE_ROLE = {
   'day-07__pose-my2gn0i9nuoc': 'arms-crossed',
   'day-07__pose-my2gn1gwe33b': 'hands-open',
   'day-07__pose-my2gmzyktduu': 'thumbs-up',
-  'day-07__pose-my2gn1xm2e03': 'hand-on-chest'
+  'day-07__pose-my2gn1xm2e03': 'hand-on-chest',
+  /* day 8 - the white hoodie set, in the order he uploaded them */
+  'day-08__pose-my4guaiejjgf': 'ok-sign',
+  'day-08__pose-my4gubt0rtoy': 'palms-up',
+  'day-08__pose-my4gudm8yc53': 'thumbs-up',
+  'day-08__pose-my4guea0l7vi': 'hands-open',
+  'day-08__pose-my4guewsmw0w': 'arms-crossed',
+  'day-08__pose-my4gufkvzcpg': 'hands-pocket',
+  /* day 9 - the blue shirt set */
+  'day-09__pose-my4jy2hm39bf': 'hands-open',
+  'day-09__pose-my4jy53p43iq': 'ok-sign',
+  'day-09__pose-my4jy6qvg9yc': 'finger-up',
+  'day-09__pose-my4jy7rrussj': 'palms-up',
+  'day-09__pose-my4jy8n8pfwn': 'arms-crossed'
 };
 function buildRenderSpec(d, payload) {
   const id = dayDocId(d.day);
   const ptr = d.hookImage || null;
-  const poses = (payload.poses || []).map(p => ({ role: POSE_ROLE[p.id] || '', id: p.id, url: p.url }));
+  /* a pose document can name its own role and order (poseRole/poseOrder, written on
+     the pose itself), so a new day's set does not need a code change to travel named;
+     the table stays as the fallback for the sets that predate the fields. */
+  const poses = (payload.poses || [])
+    .map(p => ({ role: p.role || p.poseRole || POSE_ROLE[p.id] || '', id: p.id, url: p.url, order: (typeof p.poseOrder === 'number' ? p.poseOrder : null) }))
+    .sort((a, b) => ((a.order == null ? 99 : a.order) - (b.order == null ? 99 : b.order)))
+    .map(p => ({ role: p.role, id: p.id, url: p.url }));
   /* the tease line is the film's last segment and it has its own frame, so the
      request has to carry it as the last line of the narration even when the box was
      saved without it - otherwise the voice and the closing frame disagree */
@@ -3406,7 +3425,11 @@ async function requestRender(n, auto) {
     logPush('fail', 'طلب رندر', (en ? 'the pose is still publishing — press again in a minute' : 'الصورة لسه بتتنشر — دوس تاني بعد دقيقة'), { dayId: id });
     return;
   }
-  payload.poses = poseList.filter(p => p.url).map(p => ({ id: p.id, url: p.url }));
+  /* the pose carries its own role and order when the document names them, so a day
+     whose set was never added to POSE_ROLE still travels with named roles. */
+  payload.poses = poseList.filter(p => p.url)
+    .map(p => ({ id: p.id, url: p.url, role: p.poseRole || p.role || '', order: (typeof p.poseOrder === 'number' ? p.poseOrder : null) }))
+    .sort((a, b) => ((a.order == null ? 99 : a.order) - (b.order == null ? 99 : b.order)));
   if (payload.poses.length) logPush('ok', 'طلب رندر', (en ? payload.poses.length + ' pose image(s) travel as links' : payload.poses.length + ' صورة وضعية رايحة كروابط'));
   if (POSTER_LINK) payload.posterUploadUrl = POSTER_LINK;
   if (upPoster) {
