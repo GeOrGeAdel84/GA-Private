@@ -626,3 +626,7 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 #videoCol{min-width:300px}
 #videoCol .film,#videoCol .film-empty{width:100%;aspect-ratio:9/16;min-height:0}
 #videoCol .film-video{height:100%;max-height:none}
+
+/* the play button is a picture of a button: the film itself takes the press, so a
+   tap can never be swallowed by a control sitting on top of it */
+.film-btn{pointer-events:none}

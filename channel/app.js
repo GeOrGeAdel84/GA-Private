@@ -5026,22 +5026,26 @@ function paintFilm(root) {
   root.classList.toggle('is-ended', !!v.ended);
 }
 function bindFilm(root) {
-  if (!root || root.dataset.filmBound) return;
-  root.dataset.filmBound = '1';
+  if (!root) return;
   const v = root.querySelector('video');
   if (!v) return;
+  /* property handlers, not addEventListener: the film element is kept alive across
+     re-renders (perf-268), and a listener bound once to an earlier video node kept
+     firing on an element that was no longer on the page - so the film looked
+     unclickable while it was reporting itself as bound. binding the current node
+     every time, and only ever once per node, is what makes a press play. */
   const toggle = () => {
-    /* after the end a press must start it again, not sit on the last frame */
     if (v.ended || (v.duration && v.currentTime >= v.duration - 0.05)) v.currentTime = 0;
     if (v.paused) v.play().catch(() => {}); else v.pause();
     paintFilm(root);
   };
-  root.addEventListener('click', e => { e.preventDefault(); toggle(); });
-  v.addEventListener('timeupdate', () => paintFilm(root));
-  v.addEventListener('play', () => paintFilm(root));
-  v.addEventListener('pause', () => paintFilm(root));
-  v.addEventListener('ended', () => { try { v.currentTime = 0; } catch (e) {} paintFilm(root); });
-  v.addEventListener('loadedmetadata', () => paintFilm(root));
+  root.onclick = e => { e.preventDefault(); toggle(); };
+  v.ontimeupdate = () => paintFilm(root);
+  v.onplay = () => paintFilm(root);
+  v.onpause = () => paintFilm(root);
+  v.onended = () => { try { v.currentTime = 0; } catch (e) {} paintFilm(root); };
+  v.onloadedmetadata = () => paintFilm(root);
+  root.dataset.filmBound = '1';
   paintFilm(root);
 }
 function bindFilms() {
