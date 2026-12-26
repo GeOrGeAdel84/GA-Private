@@ -4439,7 +4439,7 @@ function framesHtml(d, dis) {
         </button>`
       : `<div class="muted small frame-void" style="flex:1 1 auto;min-height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
       ${run ? `<div class="ks-run" data-ks-run="${esc(slot.role)}" style="display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;border-radius:6px">${run.map(st => `<img src="${esc(st.url)}" alt="" loading="lazy" decoding="async" style="height:26px;width:auto;flex:0 0 auto;border-radius:4px;background:#0b1220;display:block">`).join('')}</div>
-        <span class="muted small" style="font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${perfNum(run.length)} ${en ? 'keystroke stills' : 'لقطة كتابة'} · ${perfNum(run.reduce((a, x) => a + x.hold, 0).toFixed(3))} ${en ? 's' : 'ث'}</span>` : ''}
+        <span class="muted small" style="font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${perfNum(run.length)} ${en ? 'keystroke stills' : 'لقطة كتابة'} · ${perfNum(Math.round(run.reduce((a, x) => a + x.hold, 0) * 1000) / 1000)} ${en ? 's' : 'ث'}</span>` : ''}
       <div style="display:flex;gap:4px;flex-wrap:wrap;align-content:flex-start;min-height:44px">
         <label class="btn btn-ghost" style="cursor:pointer;display:inline-flex;font-size:12px">${f ? (en ? 'Replace' : 'استبدل') : (en ? 'Upload frame' : 'ارفع الفريم')}
           <input type="file" accept="image/*" data-frame-upload="${esc(slot.role)}" data-frame-day="${d.day}" style="display:none"${dis}></label>
