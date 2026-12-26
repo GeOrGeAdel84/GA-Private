@@ -623,6 +623,9 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 .fp-vol::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;border-radius:50%;background:#fff;margin-top:-4px;border:0}
 .fp-vol::-moz-range-track{height:3px;background:rgba(255,255,255,.45)}
 .fp-vol::-moz-range-thumb{width:10px;height:10px;border:0;border-radius:50%;background:#fff}
+/* on a narrow screen the bar drops the volume slider and tightens, so every control
+   still fits inside the picture instead of spilling off its edge */
+@media (max-width:520px){.fp-vol{display:none}.fp-bar{gap:6px;padding:18px 8px 6px}.fp-time{min-width:28px}}
 .film:fullscreen{max-width:none;border-radius:0;display:flex;align-items:center;justify-content:center;background:#000}
 .film:fullscreen .film-video{width:auto;height:100vh;max-height:100vh}
 
