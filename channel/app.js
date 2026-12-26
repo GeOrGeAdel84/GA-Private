@@ -213,6 +213,21 @@ const APP_VERSION = (function () {
     return v || 'perf-53';
   } catch (e) { return 'perf-53'; }
 })();
+/* ---------- the address he looks at ----------
+   the page used to move itself to ?b=<build> the moment it found a newer build.
+   that parameter stayed in his address bar and travelled into anything he copied
+   from it, and he does not want it. it is removed on the way in, before anything
+   else runs, and nothing writes it any more. the hash is kept, so the tab and the
+   day he was on are the same ones. */
+(function stripBuildParam() {
+  try {
+    const u = new URL(location.href);
+    if (!u.search || !u.searchParams.has('b')) return;
+    u.searchParams.delete('b');
+    const q = u.searchParams.toString();
+    history.replaceState(null, '', u.pathname + (q ? '?' + q : '') + u.hash);
+  } catch (e) { /* an old browser keeps the parameter; the page still works */ }
+})();
 /* ---------- سجل الضغطات والأخطاء (تاب «السجل») ---------- */
 const LOG_KEY = 'ga.log.v1';
 const LOG_MAX = 400;
