@@ -5014,7 +5014,10 @@ function renderDay(n) {
            happen in one place instead of the panel far above it */
         /* two steps, his order: save and confirm first, then the button lights up.
            the generate button is dark and unpressable until that save happened */
-        const ready = !!(state.savedOk && state.savedOk[d.day]);
+        /* the gate exists so he cannot render with edits that were never saved. with
+           nothing pending there is nothing to protect against, so the button is live -
+           including after a reload, which used to leave it dark with no way to light it. */
+        const ready = !!(state.savedOk && state.savedOk[d.day]) || draftCount(d.day) === 0;
         return `<button type="button" class="btn btn-gold${ready ? '' : ' is-locked'}" data-render="${d.day}"${ready ? '' : ' disabled'}>${label}</button>
           <div id="renderLive" class="render-live"></div>`;
       })()}
@@ -5153,6 +5156,20 @@ function colorName(hex) {
   const m = { '#ff5a5a': 'أحمر', '#f5c542': 'ذهبي', '#10b981': 'أخضر', '#38bdf8': 'سماوي', '#a78bfa': 'بنفسجي', '#fb923c': 'برتقالي', '#ffffff': 'أبيض', '': 'بدون' };
   return m[hex] === undefined ? (hex || 'بدون') : m[hex];
 }
+/* a value written into the edit history or the review rows is read by a person, so
+   an object is never printed as [object Object]: a hook image map says how many
+   pictures it holds, and anything else object-shaped is named by its keys. */
+function histText(v, en) {
+  if (v === null || v === undefined || v === '') return en ? 'Empty' : 'فاضي';
+  if (Array.isArray(v)) return v.map(x => histText(x, en)).join(' / ');
+  if (typeof v === 'object') {
+    const keys = Object.keys(v);
+    if (!keys.length) return en ? 'Empty' : 'فاضي';
+    if (keys.every(k => /^\{?img\d+\}?$/i.test(k))) return (en ? keys.length + ' hook image(s)' : perfNum(keys.length) + ' صورة في الهوك');
+    return (en ? 'set: ' : 'متغير: ') + keys.slice(0, 6).join(', ') + (keys.length > 6 ? '…' : '');
+  }
+  return String(v);
+}
 function describeChange(field, before, after, entry) {
   const en = LANG === 'en';
   if (field === 'hookWords') {
@@ -5169,7 +5186,7 @@ function describeChange(field, before, after, entry) {
   if (field === 'shirtType') return { label: en ? 'Outfit type' : 'نوع اللبس', from: clothLabel(before, en) || '—', to: clothLabel(after, en) || '—' };
   if (field === 'shirtColor') return { label: en ? 'Outfit colour' : 'لون اللبس', from: (SHIRT_COLORS.find(c => c.hex === before) || {}).name || before || '—', to: (SHIRT_COLORS.find(c => c.hex === after) || {}).name || after || '—' };
   const label = (entry && entry.label) || field;
-  const fmt = v => Array.isArray(v) ? v.join(' / ') : (v === null || v === undefined || v === '' ? (en ? 'Empty' : 'فاضي') : String(v));
+  const fmt = v => histText(v, en);
   const cut = t => t.length > 90 ? t.slice(0, 90) + '…' : t;
   return { label, from: cut(fmt(before)), to: cut(fmt(after)) };
 }
@@ -5520,7 +5537,14 @@ function syncDraftFromDom(n, sec) {
 async function saveDraft(n, onlyFields) {
   const key = 'd' + n; const full = state.drafts[key];
   const d = state.days.find(x => x.day === n);
-  if (!d || !full || !Object.keys(full).length) { logPush('noop', 'حفظ', 'مفيش تعديلات مستنية'); toast(LANG === 'en' ? 'Nothing to change — the record is as it is' : 'مفيش تغيير — البيان محفوظ زي ما هو', 4000); return; }
+  if (!d || !full || !Object.keys(full).length) {
+    logPush('noop', 'حفظ', 'مفيش تعديلات مستنية');
+    /* a press of save with nothing pending still confirms: the render button is
+       gated on that confirmation, and a save that quietly does nothing is what he
+       read as a broken page. */
+    confirmSaved(n);
+    return;
+  }
   const draft = onlyFields ? Object.fromEntries(Object.entries(full).filter(([k]) => onlyFields.indexOf(k) >= 0)) : full;
   if (!Object.keys(draft).length) { logPush('noop', 'حفظ', 'مفيش تعديلات في السكشن ده'); toast(LANG === 'en' ? 'Nothing to change in this block' : 'مفيش تغيير في البلوك ده — البيان محفوظ زي ما هو', 4000); return; }
   const en = LANG === 'en';
@@ -5532,7 +5556,7 @@ async function saveDraft(n, onlyFields) {
       const changes = {}; let choices = { ...(old.choices || {}) }; let choicesTouched = false; const history = [];
       for (const [field, e] of Object.entries(draft)) {
         const before = (e.choice || HOOK_CHOICE_FIELDS.indexOf(field) >= 0) ? (old.choices || {})[field] : old[field];
-        history.push({ field: e.label, from: String(before ?? '').slice(0, 400), to: String(e.value ?? '').slice(0, 400), at: new Date().toISOString() });
+        history.push({ field: e.label, from: histText(before, false).slice(0, 400), to: histText(e.value, false).slice(0, 400), at: new Date().toISOString() });
         if (field === 'hook') {
           /* the same text in both places: a day document that still carries the
              old top level hook is the value that was quoted back as "the record
@@ -6178,7 +6202,19 @@ document.addEventListener('click', async e => {
   if (t.dataset.templateBlock) { setTemplateBlock(Number(t.dataset.templateBlock), String(t.dataset.val || '')); return; }
   if (t.dataset.template) { setTemplate(Number(t.dataset.template), String(t.dataset.val || '')); return; }
   if (t.dataset.posterClear) { clearPosterUpload(Number(t.dataset.posterClear)); return; }
-  if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
+  if (t.dataset.review) {
+    const rn = Number(t.dataset.review);
+    /* nothing pending is not a reason to put up a save dialog that says both
+       "unsaved changes" and "nothing to save". it is a confirmation: the button he
+       presses next lights up, and the page says so. */
+    if (draftCount(rn) === 0) {
+      confirmSaved(rn);
+      logPush('noop', LANG === 'en' ? 'Save & review' : 'حفظ ومراجعة', LANG === 'en' ? 'Nothing was edited - the render button is live' : 'مفيش تعديلات مستنية — زر «جهّز» بقى شغال');
+      return;
+    }
+    openReview(rn);
+    return;
+  }
   if (t.dataset.draftSave) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; saveDraft(Number(t.dataset.draftSave)); return; }
   if (t.dataset.review && !draftCount(Number(t.dataset.review))) {
     /* nothing to save: the press is still the confirmation he wanted, and the
