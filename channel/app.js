@@ -1350,7 +1350,8 @@ function renderPlan() {
   const cardPic = (d, label, cls) => {
     const thumb = String(d.thumbUrl || '');
     const data = String(d.thumbData || '');
-    const src = thumb ? (safeUrl(thumb) || thumb) : (/^data:image\//.test(data) ? data : '');
+    const raw = thumb ? (safeUrl(thumb) || thumb) : '';
+    const src = raw ? raw + (raw.indexOf('?') >= 0 ? '&' : '?') + 'v=' + APP_VERSION : (/^data:image\//.test(data) ? data : '');
     const layer = (show) => `<div class="card-fallback" style="position:absolute;inset:0;display:${show ? 'flex' : 'none'};flex-direction:column;justify-content:center;gap:4px;padding:12px;text-align:center;background:#0d1526">${cardWords(d, label, cls)}</div>`;
     if (src) return layer(false) + `<img class="card-thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add('picfail');this.remove()" style="width:100%;height:100%;object-fit:cover;display:block">`;
     /* a day that has a cover still draws it: the stored thumbnail is the light copy,
@@ -3570,6 +3571,25 @@ function lookLine(d, en) {
     ? (en ? 'The look: your uploaded hook picture is the first frame.' : 'الشكل: صورة الهوك اللي رفعتها هي أول فريم.')
     : (en ? 'No hook picture yet. Upload one above and the video is made from it.' : 'مفيش صورة هوك مرفوعة. ارفع صورة فوق، والفيديو هيتعمل منها.');
 }
+/* the bar, the press acknowledgement and the done state, under the button */
+function paintLive(n, progressBlock) {
+  const live = document.getElementById('renderLive');
+  if (!live) return;
+  const ack = state.pressAck && state.pressAck[n];
+  const ackLine = (ack && (Date.now() - ack.at) < 20000)
+    ? `<div class="rrow"><strong>${esc(ack.txt || '')}</strong></div>`
+    : '';
+  const st = state.renders[dayDocId(n)] || {};
+  const done = progressBlock.indexOf('rprog-done') >= 0;
+  live.innerHTML = ackLine + progressBlock;
+  live.style.display = (ackLine || progressBlock) ? '' : 'none';
+  live.classList.toggle('is-done', done);
+  if (done && !live.dataset.greened) {
+    live.dataset.greened = '1';
+    try { toast(LANG === 'en' ? 'The film is on the page' : 'الفيلم على الصفحة', 6000); } catch (e) {}
+  }
+  if (!done) delete live.dataset.greened;
+}
 function paintRender(n) {
   const box = document.getElementById('renderPanel');
   if (!box) return;
@@ -3632,9 +3652,20 @@ function paintRender(n) {
         <div class="rrow"><strong>${en ? 'The video is ready — publishing' : 'الفيديو جاهز — جاري النشر'}</strong></div>
         <div class="rrow"><span class="muted small">${en ? 'Uploading to the page. It switches over by itself — nothing to press.' : 'بيترفع على الصفحة، والصفحة هتقلب عليه لوحدها — مفيش حاجة تدوسها.'}</span></div></div>`
     : phase === 'ready'
-    ? `<div class="rprog">${barBlock(100, false)}
-        <div class="rrow"><strong>${en ? 'The video is on the page' : 'الفيديو على الصفحة'}</strong></div></div>`
+    ? `<div class="rprog rprog-done">${barBlock(100, false)}
+        <div class="rrow rdone"><span class="rdone-tick">✓</span><strong>${en ? 'Finished — the film is on the page' : 'خلص — الفيلم على الصفحة'}</strong></div></div>`
     : '';
+  /* the live subscription repaints this panel on every document update, and a
+     rebuild of this markup throws away the <video> element - which is what stopped
+     his film two or three seconds in. nothing is replaced unless something it shows
+     has actually changed. */
+  const panelSig = [phase, wantV, onPage, video, poster, r.status, String(stale), String(framesStale), String(locked),
+    (state.pressAck && state.pressAck[n] && state.pressAck[n].txt) || '', (state.poseWait && state.poseWait[n]) ? 'w' : ''].join('|');
+  if (box.dataset.sig === panelSig && box.querySelector('video, a.vlink')) {
+    paintLive(n, progressBlock);
+    return;
+  }
+  box.dataset.sig = panelSig;
   box.innerHTML = `<h4>${en ? 'Today\u2019s video' : 'فيديو اليوم'}</h4>
     ${(state.poseWait && state.poseWait[n]) ? `<p class="rneeds">${en ? 'Publishing your pose image… the render starts by itself when it is up (' : 'صورتك بتروح للنشر… الرندر بيبدأ لوحده أول ما تتنشر ('}${Math.round((Date.now() - state.poseWait[n].since) / 1000)}${en ? 's)' : ' ث)'}</p>` : ''}
     ${held ? `<p class="rerr">${en ? 'This request is held' : 'الطلب موقوف'}${holdReason(r) ? ' — ' + esc(holdReason(r)) : ''}</p>` : ''}
@@ -3660,16 +3691,7 @@ function paintRender(n) {
     ${!String(fieldVal(d, 'narration', d.narration || '') || d.narration || '').trim() ? `<p class="rneeds">${en ? 'No narration recorded yet — write the narration before pressing, or there is nothing to speak.' : 'مفيش كلام متسجل لسه — اكتب الكلام قبل ما تدوس، وإلا مفيش حاجة هتتقال.'}</p>` : ''}
     <p class="muted small">${lookLine(d, en)}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
-  /* the bar and the press acknowledgement, under the button */
-  const live = document.getElementById('renderLive');
-  if (live) {
-    const ack = state.pressAck && state.pressAck[n];
-    const ackLine = (ack && (Date.now() - ack.at) < 20000)
-      ? `<div class="rrow"><strong>${esc(ack.txt || '')}</strong></div>`
-      : '';
-    live.innerHTML = ackLine + progressBlock;
-    live.style.display = (ackLine || progressBlock) ? '' : 'none';
-  }
+  paintLive(n, progressBlock);
   setTimeout(() => verifyPosterNodes(document), 0);
 }
 
@@ -4095,7 +4117,12 @@ function frameAt(n, role) {
 }
 function frameSrc(f) {
   if (!f) return '';
-  return f.url ? safeUrl(f.url) : String(f.data || '');
+  /* a frame file that was requested before it was published sits in the browser's
+     cache as a 404, and a broken-image mark is what he sees afterwards. the version
+     makes the browser ask again for the file this build knows about */
+  const u = f.url ? safeUrl(f.url) : '';
+  if (u) return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + APP_VERSION;
+  return String(f.data || '');
 }
 function framesHtml(d, dis) {
   const en = LANG === 'en';

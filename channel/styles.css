@@ -558,3 +558,11 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 /* the bar under the button, in the same block as the press */
 .render-live{flex:1 0 100%;width:100%;margin-top:10px}
 .render-live .rprog{margin:0}
+
+/* done is green, unmistakably: the bar, the block and the line all change colour */
+.render-live.is-done .rprog{border-color:rgba(52,211,153,.55);background:rgba(52,211,153,.10)}
+.render-live.is-done .rbar span{background:#34d399}
+.rprog-done{border-color:rgba(52,211,153,.55)!important;background:rgba(52,211,153,.12)!important}
+.rprog-done .rbar span{background:#34d399!important}
+.rrow.rdone{display:flex;align-items:center;gap:7px;color:#6ee7b7;font-weight:900}
+.rdone-tick{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#34d399;color:#06231a;font-size:12px;font-weight:900}
