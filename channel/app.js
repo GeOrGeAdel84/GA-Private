@@ -3440,9 +3440,9 @@ const RENDER_TIME_KEY = 'ga.render.times';
    frames and encode 48 s, mux 1.3 s, plus spec, upload and closing the row — about
    110 s from pickup to done, plus a poll wait of up to 60 s, typically 30 s. so a
    normal run is about 2:20 and anything under that is not an overrun. */
-const RENDER_TIME_DEFAULT = 140;
-const RENDER_TIME_MIN = 90;
-const RENDER_TIME_MAX = 300;
+const RENDER_TIME_DEFAULT = 30;
+const RENDER_TIME_MIN = 8;
+const RENDER_TIME_MAX = 600;
 function renderTimes() {
   try {
     const a = JSON.parse(localStorage.getItem(RENDER_TIME_KEY) || '[]');
@@ -3625,6 +3625,18 @@ function paintLive(n, progressBlock) {
   }
   if (!done) delete live.dataset.greened;
 }
+  /* the renderer cannot write Firestore, so its start line is carried into the render
+     document as text and read here: "started v21 at 16:30:26, render id v21-...".
+     the date is today's, because the line is written the moment it starts. */
+function parseStartLine(txt) {
+  const m = String(txt || '').match(/started\s+v?(\d+)\s+at\s+(\d{1,2}):(\d{2}):(\d{2})/i);
+  if (!m) return null;
+  const now = new Date();
+  let ms = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[2]), Number(m[3]), Number(m[4]), 0).getTime();
+  if (ms > Date.now() + 60000) ms -= 86400000;
+  return { version: Number(m[1]) || 0, ms: ms };
+}
+
 function paintRender(n) {
   const box = document.getElementById('renderPanel');
   if (!box) return;
@@ -3685,11 +3697,18 @@ function paintRender(n) {
      instead of inventing one. */
   const realPct = Number(r.progress);
   const hasReal = r.status === 'running' && Number.isFinite(realPct) && realPct > 0;
-  const startedMs = r.startedAt && r.startedAt.toMillis ? r.startedAt.toMillis() : (typeof r.startedAt === 'number' ? r.startedAt : 0);
+  const startLine = parseStartLine(r.startLine || r.start_line || '');
+  const startedMs = (r.startedAt && r.startedAt.toMillis ? r.startedAt.toMillis() : (typeof r.startedAt === 'number' ? r.startedAt : 0)) || (startLine ? startLine.ms : 0);
   const recMs = r.requestedAt && r.requestedAt.toMillis ? r.requestedAt.toMillis() : (typeof r.requestedAt === 'number' ? r.requestedAt : 0);
   const recClock = recMs ? formatCairoClock(recMs) : '';
   const elapsedSec = startedMs ? Math.max(0, (Date.now() - startedMs) / 1000) : 0;
-  const etaSec = (hasReal && startedMs && realPct < 100) ? Math.max(0, elapsedSec * (100 - realPct) / realPct) : null;
+  /* the estimate is his own measured render time - the median of the renders this
+     page has actually seen finish - never a number made up for the occasion */
+  const estSec = (function () { try { return renderEstimateSec(r); } catch (e) { return RENDER_TIME_DEFAULT; } })();
+  const livePct = hasReal ? realPct : (startedMs && estSec ? Math.min(99, Math.max(1, Math.round(elapsedSec / estSec * 100))) : 0);
+  const etaSec = hasReal && startedMs && realPct < 100
+    ? Math.max(0, elapsedSec * (100 - realPct) / realPct)
+    : (startedMs && estSec ? Math.max(0, estSec - elapsedSec) : null);
   const etaClock = etaSec != null ? formatCairoClock(Date.now() + etaSec * 1000) : '';
   const remainLine = etaSec != null
     ? (en ? 'About ' + Math.max(1, Math.round(etaSec / 60)) + ' min left' : 'فاضل حوالي ' + perfNum(Math.max(1, Math.round(etaSec / 60))) + ' دقيقة')
@@ -3697,10 +3716,11 @@ function paintRender(n) {
   const progressBlock = phase === 'waiting'
     ? `<div class="rprog">${barBlock(hasReal ? Math.round(realPct) : 0, false)}
         <div class="rrow"><strong>${recClock ? (en ? 'Request recorded at ' : 'الطلب اتسجل الساعة ') + esc(recClock) : (en ? 'Request recorded' : 'الطلب اتسجل')}</strong></div>
-        ${hasReal
-          ? `<div class="rrow"><span class="muted small">${en ? 'Rendering — ' : 'بيتجهز — '}${perfNum(Math.round(realPct))}%</span></div>
-             <div class="rrow"><span class="muted small">${esc(remainLine)}${etaClock ? (en ? ' · should finish around ' : ' · المفروض يخلص الساعة ') + esc(etaClock) : ''}</span></div>`
-          : `<div class="rrow"><span class="muted small">${en ? 'Waiting for the renderer to report a percentage — no honest finish time yet' : 'مستني الريندرر يبلّغ بنسبة — لسه مفيش وقت متوقع بجد'}</span></div>`}</div>`
+        ${startedMs
+          ? `<div class="rrow"><span class="muted small">${en ? 'Rendering — ' : 'بيتجهز — '}${perfNum(Math.round(livePct))}%${hasReal ? '' : (en ? ' (estimated from his own renders)' : ' (تقدير من أزمنة الريندر بتاعته)')}</span></div>
+             <div class="rrow"><span class="muted small">${en ? 'Started ' : 'بدأ '}${esc(formatCairoClock(startedMs))}${etaSec != null ? (en ? ' · ' : ' · ') + esc(remainLine) + (etaClock ? (en ? ', should finish around ' : ' · المفروض يخلص الساعة ') + esc(etaClock) : '') : ''}</span></div>`
+          : `<div class="rrow"><span class="muted small">${en ? 'Waiting for the renderer to start — no percentage before it starts' : 'مستني الريندرر يبدأ — مفيش نسبة قبل ما يبدأ'}</span></div>
+             <div class="rrow"><span class="muted small">${recMs ? (en ? 'In the queue for ' : 'فات في الطابور ') + perfNum(Math.max(0, Math.round((Date.now() - recMs) / 60000))) + (en ? ' min without starting' : ' دقيقة من غير ما يبدأ') : ''}</span></div>`}</div>`
     : phase === 'publishing'
     ? `<div class="rprog">${barBlock(90, false)}
         <div class="rrow"><strong>${en ? 'The video is ready — publishing' : 'الفيديو جاهز — جاري النشر'}</strong></div>
@@ -4755,10 +4775,13 @@ function renderDay(n) {
         const label = busy ? (LANG === 'en' ? 'Render again' : 'جهّز تاني') : ((rs.v || d.videoUrl) ? (LANG === 'en' ? 'Render again' : 'جهّز تاني') : (LANG === 'en' ? 'Render the video' : 'جهّز الفيديو'));
         /* the bar lives under the button, where his finger is: pressing and watching
            happen in one place instead of the panel far above it */
-        return `<button type="button" class="btn btn-gold" data-render="${d.day}">${label}</button>
+        /* two steps, his order: save and confirm first, then the button lights up.
+           the generate button is dark and unpressable until that save happened */
+        const ready = !!(state.savedOk && state.savedOk[d.day]);
+        return `<button type="button" class="btn btn-gold${ready ? '' : ' is-locked'}" data-render="${d.day}"${ready ? '' : ' disabled'}>${label}</button>
           <div id="renderLive" class="render-live"></div>`;
       })()}
-      <button type="button" class="btn btn-solid" data-review="${d.day}" data-save-all${draftCount(d.day) ? '' : ' disabled'}>${LANG === 'en' ? 'Review & save' : 'مراجعة وحفظ'}${draftCount(d.day) ? ' (' + perfNum(draftCount(d.day)) + ')' : ''}</button>
+      <button type="button" class="btn btn-solid" data-review="${d.day}" data-save-all>${LANG === 'en' ? 'Review & save' : 'مراجعة وحفظ'}${draftCount(d.day) ? ' (' + perfNum(draftCount(d.day)) + ')' : ''}</button>
       <button type="button" class="btn btn-ghost" data-pub="${d.day}">${T('pub')}</button>
     </div>` : ''}`;
   paintRender(n);
@@ -4898,6 +4921,18 @@ function describeChange(field, before, after, entry) {
   const cut = t => t.length > 90 ? t.slice(0, 90) + '…' : t;
   return { label, from: cut(fmt(before)), to: cut(fmt(after)) };
 }
+/* what he sees when the save is done, and the moment the generate button is
+   allowed to light up */
+function confirmSaved(n) {
+  state.savedOk = state.savedOk || {};
+  state.savedOk[n] = Date.now();
+  const en = LANG === 'en';
+  toast(en ? 'All data saved' : 'تم حفظ جميع البيانات', 6000);
+  logPush('ok', en ? 'Save & review' : 'حفظ ومراجعة', en ? 'All data saved - the generate button is now live' : 'تم حفظ جميع البيانات — زر «جهّز» بقى شغال', { dayId: 'day-' + String(n).padStart(2, '0') });
+  paintDraftBar(n);
+  try { renderDay(n); } catch (e) {}
+}
+
 function paintDraftBar(n) {
   paintPoster(n);
   /* the block's own Save button is drawn with `disabled` when it renders, and a
@@ -4922,7 +4957,13 @@ function paintDraftBar(n) {
   const btn = bar.querySelector('[data-review]');
   if (btn) btn.disabled = !c;
   const saveBtn = document.querySelector('[data-save-all]');
-  if (saveBtn) saveBtn.disabled = !c;
+  if (saveBtn) saveBtn.disabled = false;
+  const gen = document.querySelector('#dayDetail [data-render]');
+  if (gen) {
+    const ok = !!(state.savedOk && state.savedOk[n]) && state.live;
+    gen.disabled = !ok;
+    gen.classList.toggle('is-locked', !ok);
+  }
 }
 /* the hook lives inside choices, with the word colours. staging it as a plain
    field made the save compare it with a top level copy and read it back from
@@ -4950,6 +4991,9 @@ function stage(d, field, value, label, choice = false, light = false) {
   if (sameVal) { delete draft[field]; logPush('noop', 'تعديل:' + field, 'نفس القيمة المحفوظة — التعديل اتشال'); }
   else { draft[field] = { value, label: label || field, choice }; logPush('ok', 'تعديل:' + field, 'مستني حفظ: ' + String(value === null ? 'بدون' : value).slice(0, 140) + (lockInfo(d).published ? ' (اليوم منشور)' : '')); }
   if (!Object.keys(draft).length) delete state.drafts[key];
+  /* an edit after a save means the film he would press for is no longer the film
+     he confirmed: the generate button goes dark until he saves and confirms again */
+  if (state.savedOk && state.savedOk[d.day]) { delete state.savedOk[d.day]; }
   if (light) { paintDraftBar(d.day); return; }
   renderDay(d.day); renderPlan();
 }
@@ -5194,6 +5238,9 @@ async function saveDraft(n, onlyFields) {
       }
     } catch (e3) {}
     await syncOutfitDoc(n, d, touchedOutfit);
+    /* his order: the save comes first, the confirmation second, and only then does
+       the generate button light up */
+    confirmSaved(n);
   } catch (e) {
     appLog('error', 'saveDraft', (e && e.code) || (e && e.message) || 'unknown', { stack: e && e.stack, dayId: 'day-' + String(n).padStart(2, '0') });
     logPush('fail', 'حفظ', (e && e.message === 'locked') ? 'اليوم مقفول' : ('ما اتحفظش: ' + String((e && e.message) || e)), { dayId: 'day-' + String(n).padStart(2, '0') });
@@ -5774,6 +5821,12 @@ document.addEventListener('click', async e => {
   if (t.dataset.posterClear) { clearPosterUpload(Number(t.dataset.posterClear)); return; }
   if (t.dataset.review) { openReview(Number(t.dataset.review)); return; }
   if (t.dataset.draftSave) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; saveDraft(Number(t.dataset.draftSave)); return; }
+  if (t.dataset.review && !draftCount(Number(t.dataset.review))) {
+    /* nothing to save: the press is still the confirmation he wanted, and the
+       generate button lights up from it */
+    confirmSaved(Number(t.dataset.review));
+    return;
+  }
   if (t.dataset.draftCancel) { const box = document.getElementById('draftModal'); if (box) box.hidden = true; return; }
   if (t.dataset.drop) { dropDraftField(Number(t.dataset.drop), t.dataset.dropField); openReview(Number(t.dataset.drop)); return; }
   if (t.dataset.schedQuick) {
