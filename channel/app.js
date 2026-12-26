@@ -1894,7 +1894,18 @@ function videoBlock(d) {
   const isImg = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u);
   if (/drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(u)) return '<div class="poster big"><span class="poster-ph">' + (LANG === 'en' ? 'The video is not on the page yet' : 'الفيديو لسه مش على الصفحة') + '</span></div>';
   if (isImg) return '<div class="poster big"><img src="' + esc(u) + '" alt="فيديو اليوم ' + d.day + '" data-poster-day="' + d.day + '" onerror="posterFallback(this)"></div>';
-  if (/\.(mp4|webm)(\?|$)/i.test(u)) { const po = posterFor(d); return '<video class="rvideo" controls playsinline preload="metadata"' + (po ? ' poster="' + esc(po) + '"' : '') + ' src="' + esc(u) + '"></video>'; }
+  if (/\.(mp4|webm)(\?|$)/i.test(u)) {
+    const po = posterFor(d);
+    /* his own controls, not the browser's: the browser draws a download button and a
+       media pager over the film, and neither belongs on the day page. one press plays,
+       a press while it plays pauses, and a press after the end starts it again. */
+    return '<div class="film" data-film>' +
+      '<video class="film-video" playsinline preload="metadata"' + (po ? ' poster="' + esc(po) + '"' : '') + ' src="' + esc(u) + '"></video>' +
+      '<button type="button" class="film-btn" data-film-btn aria-label="تشغيل">▶</button>' +
+      '<div class="film-track"><span data-film-fill></span></div>' +
+      '<div class="film-time" data-film-time>0:00 / 0:00</div>' +
+      '</div>';
+  }
   return '<a class="vlink" href="' + esc(u) + '" target="_blank" rel="noopener"><span class="vplay">▶</span><span>' + (isYt ? 'شاهد على يوتيوب' : 'شاهد الفيديو') + '</span></a>';
 }
 const LOCK_MINUTES = 60;
@@ -3757,7 +3768,7 @@ function paintRender(n) {
          preview, and the video. */}
     ${video ? (/^https?:\/\//i.test(video) && !/\.(mp4|webm|m4v|mov)(\?|$)/i.test(video)
         ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
-        : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` + (!onPage && (running || finished)
+        : `<p class="muted small" style="margin:6px 0 0">${en ? 'The film is beside the hook at the top of the page.' : 'الفيلم فوق جنب الهوك في أول الصفحة.'}</p>` + (!onPage && (running || finished)
           ? `<p style="margin:6px 0 0"><span class="btn btn-ghost" style="display:inline-flex;opacity:.45;cursor:default" aria-disabled="true">⬇ ${en ? 'Download (publishing)' : 'نزّل الفيلم (بيتنشر)'}</span></p>`
           : `<p style="margin:6px 0 0"><a class="btn btn-ghost" style="display:inline-flex" href="${esc(video)}" download="${esc('day-' + String(n).padStart(2, '0') + '-v' + (Number(v) || 0) + '.mp4')}" rel="noopener">⬇ ${en ? 'Download the film' : 'نزّل الفيلم'}</a></p>`)) : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
@@ -4681,6 +4692,18 @@ function renderDay(n) {
         : (opts.area ? `<textarea data-edit="${d.day}" data-field="${name}" data-label="${label}" rows="${opts.rows || 3}"${DIS}>${esc(value)}</textarea>`
         : `<input data-edit="${d.day}" data-field="${name}" data-label="${label}" value="${esc(value)}"${DIS}>`)}</label>`;
 
+  /* the film must survive the page being rebuilt. the day page is re-rendered on
+     every data update, and rebuilding it used to throw the <video> element away -
+     which is the film stopping a few seconds in, every time he pressed play. the
+     element is lifted out before the markup is replaced and put back into the new
+     film box with its position and play state intact. */
+  const keptFilm = (function () {
+    const v = document.querySelector('#dayDetail [data-film] video');
+    if (!v) return null;
+    const st = { src: v.currentSrc || v.src, t: Number(v.currentTime) || 0, playing: !v.paused && !v.ended, node: v };
+    try { v.parentNode.removeChild(v); } catch (e) {}
+    return st;
+  })();
   box.innerHTML = `
     <button class="btn btn-ghost" data-back="plan">${T('backPlan')}</button>
     ${lockBanner(d, lk)}
@@ -4693,9 +4716,6 @@ function renderDay(n) {
       <span class="status3 ${st.cls}">${d.status==='script_only' && !isPublished(d) ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
     <div class="glass col" style="margin-top:12px" id="firstScreenBlock">
       ${secHead(LANG === 'en' ? 'First screen' : 'أول سكرين', d.day, 'first', { view: true, dis: DIS })}
-      /* the film sits beside the hook, not in a band of its own at the bottom: he
-         writes the hook and watches the film in one look, without scrolling past a
-         full-width block to find out what the day's video is */
       <div class="day-cols day-top" style="margin-top:8px">
         <div class="col">
           ${field(T('title'), 'title', fieldVal(d, 'title', d.title))}
@@ -4785,6 +4805,21 @@ function renderDay(n) {
       <button type="button" class="btn btn-ghost" data-pub="${d.day}">${T('pub')}</button>
     </div>` : ''}`;
   paintRender(n);
+  bindFilms();
+  if (keptFilm) {
+    const holder = document.querySelector('#dayDetail [data-film]');
+    const fresh = holder && holder.querySelector('video');
+    if (holder && fresh) {
+      /* only when it is the same film: a new version is a new file and must load */
+      const same = String(fresh.src || '') === String(keptFilm.src || '');
+      if (same) {
+        fresh.replaceWith(keptFilm.node);
+        try { keptFilm.node.currentTime = keptFilm.t; } catch (e) {}
+        if (keptFilm.playing) { try { keptFilm.node.play().catch(() => {}); } catch (e) {} }
+        bindFilm(holder);
+      }
+    }
+  }
   state.previewDay = n;
   paintPreview();
   paintPoster(n);
@@ -4931,6 +4966,52 @@ function confirmSaved(n) {
   logPush('ok', en ? 'Save & review' : 'حفظ ومراجعة', en ? 'All data saved - the generate button is now live' : 'تم حفظ جميع البيانات — زر «جهّز» بقى شغال', { dayId: 'day-' + String(n).padStart(2, '0') });
   paintDraftBar(n);
   try { renderDay(n); } catch (e) {}
+}
+
+/* one player, one set of controls, and it can always start again: a press on the
+   film, on its button, or on the poster after the end takes it back to the start
+   and plays. the bar and the clock are ours so the browser cannot put a download
+   button or a pager over his film. */
+function paintFilm(root) {
+  if (!root) return;
+  const v = root.querySelector('video');
+  const btn = root.querySelector('[data-film-btn]');
+  const fill = root.querySelector('[data-film-fill]');
+  const time = root.querySelector('[data-film-time]');
+  if (!v) return;
+  const dur = Number(v.duration) || 0;
+  const cur = Number(v.currentTime) || 0;
+  const playing = !v.paused && !v.ended;
+  if (btn) { btn.textContent = playing ? '❚❚' : '▶'; btn.style.opacity = playing ? '0' : '1'; }
+  if (fill) fill.style.width = dur ? Math.min(100, cur / dur * 100) + '%' : '0%';
+  if (time) {
+    const f = t => Math.floor(t / 60) + ':' + ('0' + Math.floor(t % 60)).slice(-2);
+    time.textContent = f(cur) + ' / ' + f(dur);
+  }
+  root.classList.toggle('is-playing', playing);
+  root.classList.toggle('is-ended', !!v.ended);
+}
+function bindFilm(root) {
+  if (!root || root.dataset.filmBound) return;
+  root.dataset.filmBound = '1';
+  const v = root.querySelector('video');
+  if (!v) return;
+  const toggle = () => {
+    /* after the end a press must start it again, not sit on the last frame */
+    if (v.ended || (v.duration && v.currentTime >= v.duration - 0.05)) v.currentTime = 0;
+    if (v.paused) v.play().catch(() => {}); else v.pause();
+    paintFilm(root);
+  };
+  root.addEventListener('click', e => { e.preventDefault(); toggle(); });
+  v.addEventListener('timeupdate', () => paintFilm(root));
+  v.addEventListener('play', () => paintFilm(root));
+  v.addEventListener('pause', () => paintFilm(root));
+  v.addEventListener('ended', () => { try { v.currentTime = 0; } catch (e) {} paintFilm(root); });
+  v.addEventListener('loadedmetadata', () => paintFilm(root));
+  paintFilm(root);
+}
+function bindFilms() {
+  document.querySelectorAll('[data-film]').forEach(bindFilm);
 }
 
 function paintDraftBar(n) {

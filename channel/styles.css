@@ -597,3 +597,13 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 
 /* the generate button before the save: visibly dark and unpressable */
 .btn.is-locked,.btn[disabled].is-locked{opacity:.45;filter:grayscale(1);cursor:not-allowed;box-shadow:none}
+
+/* the day's film: our own controls, nothing of the browser's over it */
+.film{position:relative;width:100%;max-width:420px;margin:0 auto;background:#000;border-radius:12px;overflow:hidden;cursor:pointer}
+.film-video{width:100%;display:block;aspect-ratio:9/16;max-height:520px;object-fit:contain;background:#000}
+.film-btn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;transition:opacity .15s;cursor:pointer}
+.film.is-playing .film-btn{opacity:0}
+.film:hover .film-btn{opacity:.9}
+.film-track{position:absolute;left:0;right:0;bottom:22px;height:4px;background:rgba(255,255,255,.22)}
+.film-track span{display:block;height:100%;width:0;background:#f5c542}
+.film-time{position:absolute;left:8px;bottom:4px;font-size:11px;color:rgba(255,255,255,.8);direction:ltr}
