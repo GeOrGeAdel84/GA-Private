@@ -4245,21 +4245,21 @@ const FRAME_SLOTS = [
    milliseconds and renders nothing. the label under each card is drawn from the same
    numbers, so what he reads and what the request sends cannot drift apart. */
 const FRAME_HOLDS = [
-  ['01-hook', 4.839],
-  ['02-intro', 9.48],
-  ['03-code1-typing', 4.425],
-  ['04-code1-result', 3.755],
-  ['05-code2-typing', 6.535],
-  ['06-code2-result', 4.315],
-  ['07-code3-typing', 7.675],
-  ['08-code3-result', 1.885],
-  ['09-code4-typing', 4.83],
-  ['10-code4-result', 5.89],
-  ['11-code5-typing', 4.675],
-  ['12-code5-result', 4.395],
-  ['13-summary', 3.42],
-  ['14-cta', 1.97],
-  ['15-tease', 3.298]
+  ['01-hook', 5.537],
+  ['02-intro', 8.732],
+  ['03-code1-typing', 4.939],
+  ['04-code1-result', 5.581],
+  ['05-code2-typing', 9.332],
+  ['06-code2-result', 2.884],
+  ['07-code3-typing', 7.052],
+  ['08-code3-result', 3.318],
+  ['09-code4-typing', 3.963],
+  ['10-code4-result', 7.123],
+  ['11-code5-typing', 4.511],
+  ['12-code5-result', 6.262],
+  ['13-summary', 3.636],
+  ['14-cta', 2.121],
+  ['15-tease', 3.418]
 ];
 (function stampFrameHolds() {
   let at = 0;
