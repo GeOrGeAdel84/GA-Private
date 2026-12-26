@@ -5030,6 +5030,7 @@ function renderDay(n) {
       <button type="button" class="btn btn-ghost" data-pub="${d.day}">${T('pub')}</button>
     </div>` : ''}`;
   paintRender(n);
+  syncRenderButton(n);
   bindFilms();
   if (keptFilm) {
     const holder = document.querySelector('#dayDetail [data-film]');
@@ -5197,6 +5198,19 @@ function describeChange(field, before, after, entry) {
 }
 /* what he sees when the save is done, and the moment the generate button is
    allowed to light up */
+/* the render button's enabled state is read from the state every time it is about
+   to matter, instead of only when the page happens to redraw: the page deliberately
+   does not redraw itself under him, so a button painted while a draft was pending
+   stayed dark long after the draft was gone. */
+function syncRenderButton(n) {
+  try {
+    const btn = document.querySelector('#dayDetail [data-render="' + n + '"]');
+    if (!btn) return;
+    const ready = !!(state.savedOk && state.savedOk[n]) || draftCount(n) === 0;
+    btn.disabled = !ready;
+    btn.classList.toggle('is-locked', !ready);
+  } catch (e) {}
+}
 function confirmSaved(n) {
   state.savedOk = state.savedOk || {};
   state.savedOk[n] = Date.now();
@@ -5205,6 +5219,7 @@ function confirmSaved(n) {
   logPush('ok', en ? 'Save & review' : 'حفظ ومراجعة', en ? 'All data saved - the generate button is now live' : 'تم حفظ جميع البيانات — زر «جهّز» بقى شغال', { dayId: 'day-' + String(n).padStart(2, '0') });
   paintDraftBar(n);
   try { renderDay(n); } catch (e) {}
+  syncRenderButton(n);
 }
 
 /* the film and its controls. the picture is the button: a press on it plays and a
@@ -5316,6 +5331,7 @@ function bindFilms() {
 
 function paintDraftBar(n) {
   paintPoster(n);
+  syncRenderButton(n);
   /* the block's own Save button is drawn with `disabled` when it renders, and a
      text edit only repaints this bar - so the button stayed disabled after he
      typed and pressing it did nothing at all. every section button is
@@ -5375,7 +5391,7 @@ function stage(d, field, value, label, choice = false, light = false) {
   /* an edit after a save means the film he would press for is no longer the film
      he confirmed: the generate button goes dark until he saves and confirms again */
   if (state.savedOk && state.savedOk[d.day]) { delete state.savedOk[d.day]; }
-  if (light) { paintDraftBar(d.day); return; }
+  if (light) { paintDraftBar(d.day); syncRenderButton(d.day); return; }
   renderDay(d.day); renderPlan();
 }
 function dropDraftField(n, field) {
