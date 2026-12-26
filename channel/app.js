@@ -3142,11 +3142,17 @@ function buildRenderSpec(d, payload) {
        film is always whole. */
     frames: FRAME_SLOTS.map(sl => {
       const f = frameAt(d.day, sl.role);
-      const url = frameFileUrl(f);
-      const sha = url ? (FRAME_SHA.get(url) || '') : '';
+      /* a typing segment travels as its run: the segment's url is the first still,
+         its hash is that still's hash, and the stills ride beside it with their own
+         holds. every other segment travels as one picture, exactly as before. */
+      const run = stillRunFor(sl);
+      const url = run ? run[0].url : frameFileUrl(f);
+      const sha = run ? run[0].sha256 : (url ? (FRAME_SHA.get(url) || '') : '');
       const stale = sha && FRAME_STALE[sl.role] === sha;
-      return { role: sl.role, url: url, hold: sl.hold,
+      const entry = { role: sl.role, url: url, hold: sl.hold,
         sha256: sha, from: sl.from, to: sl.to, id: (f && f.id) || '', present: !!(url && sha && !stale) };
+      if (run) entry.stills = run.map(st => ({ url: st.url, sha256: st.sha256, hold: st.hold }));
+      return entry;
     }).filter(x => x.present),
     poses: poses,
     notes: {
@@ -3363,6 +3369,10 @@ async function requestRender(n, auto) {
      are fetched once here and the spec is built from them */
   try { await primeFrameHashes(n); } catch (e) { appLog('error', 'frame-hash', String((e && e.message) || e)); }
   /* the spec travels inside the request: the worker runs render_day.py on it */
+  /* the stills have to be in the request, not only on the page: one read of the
+     renderer's own manifest before the spec is built, so a typing segment never
+     travels without its run */
+  try { await loadStillManifest(); } catch (e) { appLog('error', 'still-manifest', String((e && e.message) || e)); }
   try { payload.spec = buildRenderSpec(d, payload); } catch (e) { appLog('error', 'render-spec', String((e && e.message) || e)); }
   /* the script block and the spec must not disagree about the last thing said */
   if (payload.spec && payload.script) payload.script.narration = payload.spec.narration;
@@ -4211,6 +4221,87 @@ const FRAME_HOLDS = [
   });
 })();
 
+/* the keystroke runs. a typing segment is not one picture: it is a run of stills,
+   one per keystroke, and the film is built from that run. the run's urls, hashes and
+   per-still holds come from the manifest the renderer publishes beside the stills -
+   one source, so a hold or a hash cannot drift between the page and the film. the
+   page never computes a still's hold and never guesses a hash. */
+const KS_MANIFEST_PATH = 'uploads/day-07/ks/manifest.json';
+const KS_RANGES = [
+  ['03-code1-typing', 1, 11],
+  ['05-code2-typing', 12, 36],
+  ['07-code3-typing', 37, 63],
+  ['09-code4-typing', 64, 74],
+  ['11-code5-typing', 75, 85]
+];
+let KS_BY_INDEX = null, KS_PROMISE = null, KS_ERR = '';
+function ksBase() {
+  try { return new URL('.', location.href).href; } catch (e) { return location.href; }
+}
+function ksAbs(u) {
+  const t = String(u || '').trim();
+  if (!t) return '';
+  if (/^https?:/i.test(t)) return t;
+  try { return new URL(t, ksBase()).href; } catch (e) { return t; }
+}
+function loadStillManifest() {
+  if (KS_BY_INDEX) return Promise.resolve(KS_BY_INDEX);
+  if (KS_PROMISE) return KS_PROMISE;
+  const url = ksAbs(KS_MANIFEST_PATH) + '?t=' + Date.now();
+  KS_PROMISE = fetch(url, { cache: 'no-store', credentials: 'omit' })
+    .then(r => { if (!r.ok) { const e = new Error('manifest HTTP ' + r.status); e.httpStatus = r.status; throw e; } return r.json(); })
+    .then(j => {
+      const arr = Array.isArray(j) ? j : (j.stills || j.frames || j.entries || []);
+      const map = new Map();
+      arr.forEach(x => {
+        const i = Number(x && x.index);
+        if (!i) return;
+        map.set(i, { index: i, url: ksAbs(x.url), sha256: String(x.sha256 || '').trim().toLowerCase(), hold: Number(x.hold) || 0 });
+      });
+      if (!map.size) throw new Error('manifest carries no stills');
+      KS_BY_INDEX = map;
+      KS_ERR = '';
+      return map;
+    })
+    .catch(e => { KS_ERR = String((e && e.message) || e); KS_PROMISE = null; throw e; });
+  return KS_PROMISE;
+}
+function stillRun(role) {
+  if (!KS_BY_INDEX) return null;
+  const r = KS_RANGES.find(x => x[0] === role);
+  if (!r) return null;
+  const out = [];
+  for (let i = r[1]; i <= r[2]; i++) {
+    const st = KS_BY_INDEX.get(i);
+    if (!st || !st.url || !st.sha256 || !(st.hold > 0)) return null;
+    out.push(st);
+  }
+  return out;
+}
+/* a segment whose stills do not add up to its own hold is not sent: the renderer
+   holds the press on exactly that difference, and a film that quietly loses its
+   keystrokes is worse than a page that says the numbers disagree. */
+function stillRunFor(slot) {
+  const run = stillRun(slot.role);
+  if (!run) return null;
+  const sum = Math.round(run.reduce((a, x) => a + x.hold, 0) * 1000) / 1000;
+  if (Math.abs(sum - slot.hold) > 0.005) {
+    appLog('error', 'still-run', slot.role + ': stills add to ' + sum + ' s, the segment holds ' + slot.hold + ' s');
+    return null;
+  }
+  return run;
+}
+let KS_AT = 0;
+function ensureStills() {
+  if (KS_BY_INDEX || KS_PROMISE) return;
+  /* one attempt a minute while the manifest is missing, not one per render */
+  if (KS_ERR && Date.now() - KS_AT < 60000) return;
+  KS_AT = Date.now();
+  loadStillManifest().then(() => {
+    try { if (state.dayView) paintRender(state.dayView); } catch (e) {}
+  }).catch(() => {});
+}
+
 /* the film was built from the frames that were on the page when it was requested.
    when a slot changes afterwards the film is older than the frames, and the page has
    to say so instead of showing them side by side as if they matched. */
@@ -4326,9 +4417,11 @@ async function primeFrameHashes(n) {
 function framesHtml(d, dis) {
   const en = LANG === 'en';
   const list = framesOf(d.day);
+  ensureStills();
   const rows = FRAME_SLOTS.map((slot, i) => {
     const f = frameAt(d.day, slot.role);
-    const src = frameSrc(f);
+    const run = stillRunFor(slot);
+    const src = run ? run[0].url : frameSrc(f);
     const when = f && f.at ? formatCairoClock(Date.parse(f.at)) : '';
     const stateTxt = f ? (f.url ? (en ? 'ready' : 'جاهز') : (en ? 'saved in the day' : 'محفوظ في اليوم')) : (en ? 'empty' : 'فاضي');
     /* every card is the same height and every picture starts on the same line:
@@ -4339,9 +4432,11 @@ function framesHtml(d, dis) {
       <strong style="font-size:12.5px;line-height:1.3;height:34px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(en ? slot.en : slot.ar)}</strong>
       <span class="muted small" style="font-size:11px;line-height:1.2;height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(slot.t)} · ${esc(stateTxt)}</span>
       ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in;flex:0 0 auto;aspect-ratio:9/16;min-height:0;display:block">
-          <img src="${esc(f && f.thumbUrl ? safeUrl(f.thumbUrl) : src)}" alt="" loading="eager" decoding="async" style="width:100%;height:100%;max-height:240px;object-fit:contain;border-radius:8px;background:transparent;display:block">
+          <img src="${esc(run ? run[0].url : (f && f.thumbUrl ? safeUrl(f.thumbUrl) : src))}" alt="" loading="eager" decoding="async" style="width:100%;height:100%;max-height:240px;object-fit:contain;border-radius:8px;background:transparent;display:block">
         </button>`
       : `<div class="muted small frame-void" style="flex:1 1 auto;min-height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
+      ${run ? `<div class="ks-run" data-ks-run="${esc(slot.role)}" style="display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;border-radius:6px">${run.map(st => `<img src="${esc(st.url)}" alt="" loading="lazy" decoding="async" style="height:26px;width:auto;flex:0 0 auto;border-radius:4px;background:#0b1220;display:block">`).join('')}</div>
+        <span class="muted small" style="font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${perfNum(run.length)} ${en ? 'keystroke stills' : 'لقطة كتابة'} · ${perfNum(run.reduce((a, x) => a + x.hold, 0).toFixed(3))} ${en ? 's' : 'ث'}</span>` : ''}
       <div style="display:flex;gap:4px;flex-wrap:wrap;align-content:flex-start;min-height:44px">
         <label class="btn btn-ghost" style="cursor:pointer;display:inline-flex;font-size:12px">${f ? (en ? 'Replace' : 'استبدل') : (en ? 'Upload frame' : 'ارفع الفريم')}
           <input type="file" accept="image/*" data-frame-upload="${esc(slot.role)}" data-frame-day="${d.day}" style="display:none"${dis}></label>
