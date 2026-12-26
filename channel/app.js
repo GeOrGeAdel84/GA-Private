@@ -4020,7 +4020,7 @@ function framesHtml(d, dis) {
         <span class="muted small" style="font-size:11px">${esc(slot.t)} · ${esc(stateTxt)}</span>
       </div>
       ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in">
-          <img src="${esc(src)}" alt="" style="width:100%;aspect-ratio:9/16;max-height:360px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
+          <img src="${esc(src)}" alt="" loading="eager" decoding="async" style="width:100%;aspect-ratio:9/16;max-height:360px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
         </button>`
       : `<div class="muted small" style="height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
       <div style="display:flex;gap:6px;flex-wrap:wrap">
