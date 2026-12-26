@@ -1889,6 +1889,11 @@ function dayVideoUrl(d) {
   if (repo && (hosted || !stored || !/^https?:/i.test(stored))) return repo;
   return stored || repo;
 }
+const ICON_PLAY = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+const ICON_VOL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M16.5 12a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>';
+const ICON_MUTE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M15.5 8.5l1.4-1.4 4.6 4.6-1.4 1.4z"/><path d="M20.1 8.5l1.4 1.4-4.6 4.6-1.4-1.4z"/></svg>';
+const ICON_FS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zM4 15h2v3h3v2H4v-5zm14 0h2v5h-5v-2h3v-3z"/></svg>';
 function videoBlock(d) {
   const links = platformLinks(d.links);
   if (links) return links;
@@ -1913,14 +1918,20 @@ function videoBlock(d) {
   if (isImg) return '<div class="poster big"><img src="' + esc(u) + '" alt="فيديو اليوم ' + d.day + '" data-poster-day="' + d.day + '" onerror="posterFallback(this)"></div>';
   if (/\.(mp4|webm)(\?|$)/i.test(u)) {
     const po = posterFor(d);
-    /* his own controls, not the browser's: the browser draws a download button and a
-       media pager over the film, and neither belongs on the day page. one press plays,
-       a press while it plays pauses, and a press after the end starts it again. */
+    /* the player he pointed at: the film's own picture, and along its bottom edge a
+       play control, the time, a scrub line, the volume and fullscreen - on the film,
+       not in a strip below it, and nothing of the browser's over it. */
     return '<div class="film" data-film>' +
       '<video class="film-video" playsinline preload="metadata"' + (po ? ' poster="' + esc(po) + '"' : '') + ' src="' + esc(u) + '"></video>' +
-      '<button type="button" class="film-btn" data-film-btn aria-label="تشغيل">▶</button>' +
-      '<div class="film-track"><span data-film-fill></span></div>' +
-      '<div class="film-time" data-film-time>0:00 / 0:00</div>' +
+      '<div class="fp-bar" data-fp-bar>' +
+        '<button type="button" class="fp-btn" data-fp-play aria-label="تشغيل">' + ICON_PLAY + '</button>' +
+        '<span class="fp-time" data-fp-cur>0:00</span>' +
+        '<input type="range" class="fp-seek" data-fp-seek min="0" max="1000" step="1" value="0" aria-label="الشريط">' +
+        '<span class="fp-time" data-fp-dur>0:00</span>' +
+        '<button type="button" class="fp-btn" data-fp-mute aria-label="الصوت">' + ICON_VOL + '</button>' +
+        '<input type="range" class="fp-vol" data-fp-vol min="0" max="1" step="0.05" value="1" aria-label="مستوى الصوت">' +
+        '<button type="button" class="fp-btn" data-fp-fs aria-label="شاشة كاملة">' + ICON_FS + '</button>' +
+      '</div>' +
       '</div>';
   }
   return '<a class="vlink" href="' + esc(u) + '" target="_blank" rel="noopener"><span class="vplay">▶</span><span>' + (isYt ? 'شاهد على يوتيوب' : 'شاهد الفيديو') + '</span></a>';
@@ -4764,6 +4775,8 @@ function renderDay(n) {
           ${videoBlock(d)}
           ${field(T('videoUrl'), 'videoUrl', dayVideoUrl(d))}
         </div>
+      </div>
+      <div class="day-cols day-mid" style="margin-top:8px">
         <div class="col" id="posterCol">
           <h4>${T('image')}</h4>
           <div class="poster big${hookPic(d) ? ' is-upload' : ''}" style="max-width:340px"><canvas data-poster-canvas="${d.day}"${hookPic(d) ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;max-width:340px;height:auto;display:block"></canvas></div>
@@ -5002,26 +5015,35 @@ function confirmSaved(n) {
   try { renderDay(n); } catch (e) {}
 }
 
-/* one player, one set of controls, and it can always start again: a press on the
-   film, on its button, or on the poster after the end takes it back to the start
-   and plays. the bar and the clock are ours so the browser cannot put a download
-   button or a pager over his film. */
+/* the film and its controls. the picture is the button: a press on it plays and a
+   press again pauses, as on the player he pointed at. the bar along the bottom
+   carries play, the time, the scrub line, the volume and fullscreen, and it hides
+   itself while the film runs so nothing sits over the picture. */
+function filmClock(t) {
+  const s = Math.max(0, Math.floor(Number(t) || 0));
+  return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+}
 function paintFilm(root) {
   if (!root) return;
   const v = root.querySelector('video');
-  const btn = root.querySelector('[data-film-btn]');
-  const fill = root.querySelector('[data-film-fill]');
-  const time = root.querySelector('[data-film-time]');
   if (!v) return;
   const dur = Number(v.duration) || 0;
   const cur = Number(v.currentTime) || 0;
   const playing = !v.paused && !v.ended;
-  if (btn) { btn.textContent = playing ? '❚❚' : '▶'; btn.style.opacity = playing ? '0' : '1'; }
-  if (fill) fill.style.width = dur ? Math.min(100, cur / dur * 100) + '%' : '0%';
-  if (time) {
-    const f = t => Math.floor(t / 60) + ':' + ('0' + Math.floor(t % 60)).slice(-2);
-    time.textContent = f(cur) + ' / ' + f(dur);
+  const play = root.querySelector('[data-fp-play]');
+  if (play) play.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  const curEl = root.querySelector('[data-fp-cur]');
+  const durEl = root.querySelector('[data-fp-dur]');
+  if (curEl) curEl.textContent = filmClock(cur);
+  if (durEl) durEl.textContent = dur ? filmClock(dur) : '0:00';
+  const seek = root.querySelector('[data-fp-seek]');
+  if (seek) {
+    const pct = dur ? Math.min(100, cur / dur * 100) : 0;
+    if (document.activeElement !== seek) seek.value = String(Math.round(pct * 10));
+    seek.style.setProperty('--p', pct.toFixed(2) + '%');
   }
+  const mute = root.querySelector('[data-fp-mute]');
+  if (mute) mute.innerHTML = (v.muted || v.volume === 0) ? ICON_MUTE : ICON_VOL;
   root.classList.toggle('is-playing', playing);
   root.classList.toggle('is-ended', !!v.ended);
 }
@@ -5031,20 +5053,68 @@ function bindFilm(root) {
   if (!v) return;
   /* property handlers, not addEventListener: the film element is kept alive across
      re-renders (perf-268), and a listener bound once to an earlier video node kept
-     firing on an element that was no longer on the page - so the film looked
-     unclickable while it was reporting itself as bound. binding the current node
-     every time, and only ever once per node, is what makes a press play. */
+     firing on an element that was no longer on the page. binding the current node
+     every time is what makes a press play the film that is on the screen. */
+  const play = root.querySelector('[data-fp-play]');
+  const seek = root.querySelector('[data-fp-seek]');
+  const vol = root.querySelector('[data-fp-vol]');
+  const mute = root.querySelector('[data-fp-mute]');
+  const fs = root.querySelector('[data-fp-fs]');
   const toggle = () => {
-    if (v.ended || (v.duration && v.currentTime >= v.duration - 0.05)) v.currentTime = 0;
-    if (v.paused) v.play().catch(() => {}); else v.pause();
+    if (v.ended) { try { v.currentTime = 0; } catch (e) {} }
+    if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause();
     paintFilm(root);
   };
-  root.onclick = e => { e.preventDefault(); toggle(); };
+  const stop = e => { e.stopPropagation(); };
+  if (play) { play.onclick = e => { stop(e); e.preventDefault(); toggle(); }; play.onpointerdown = stop; }
+  if (seek) {
+    seek.onpointerdown = stop;
+    seek.onclick = stop;
+    seek.oninput = e => {
+      stop(e);
+      const d = Number(v.duration) || 0;
+      if (d) { try { v.currentTime = Number(seek.value) / 1000 * d; } catch (err) {} }
+      paintFilm(root);
+    };
+  }
+  if (vol) {
+    vol.onpointerdown = stop;
+    vol.onclick = stop;
+    vol.oninput = e => {
+      stop(e);
+      v.volume = Math.max(0, Math.min(1, Number(vol.value)));
+      v.muted = v.volume === 0;
+      paintFilm(root);
+    };
+  }
+  if (mute) { mute.onclick = e => {
+    stop(e); e.preventDefault();
+    v.muted = !v.muted;
+    if (!v.muted && v.volume === 0) v.volume = 1;
+    if (vol) vol.value = String(v.muted ? 0 : v.volume);
+    paintFilm(root);
+  }; mute.onpointerdown = stop; }
+  if (fs) { fs.onclick = e => {
+    stop(e); e.preventDefault();
+    try {
+      if (document.fullscreenElement) { document.exitFullscreen(); }
+      else if (root.requestFullscreen) { root.requestFullscreen(); }
+      else if (v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); }
+    } catch (err) {}
+  }; fs.onpointerdown = stop; }
+  /* the picture itself takes the press; the bar does not toggle the film */
+  root.onclick = e => {
+    if (e.target.closest && e.target.closest('.fp-bar')) return;
+    e.preventDefault();
+    toggle();
+  };
   v.ontimeupdate = () => paintFilm(root);
   v.onplay = () => paintFilm(root);
   v.onpause = () => paintFilm(root);
-  v.onended = () => { try { v.currentTime = 0; } catch (e) {} paintFilm(root); };
+  v.onended = () => paintFilm(root);
   v.onloadedmetadata = () => paintFilm(root);
+  v.ondurationchange = () => paintFilm(root);
+  v.onvolumechange = () => paintFilm(root);
   root.dataset.filmBound = '1';
   paintFilm(root);
 }
