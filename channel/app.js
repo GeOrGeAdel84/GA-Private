@@ -777,7 +777,28 @@ async function loadFirestore(quiet = false) {
     loadLogos().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
     loadPoses().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
     loadFrames(Number((location.hash || '').match(/^#\/day\/(\d+)/)?.[1]) || 0).catch(() => {});
-    refreshRenderState(); setInterval(refreshRenderState, 15000);
+    refreshRenderState();
+    /* no request storm: nothing is polled while nothing is rendering. while a
+       request for the open day is queued or running, one document is read every
+       twenty seconds - the render's own document, which carries status and
+       percentage together - and the reads stop by themselves the moment it
+       finishes or fails. an idle page makes no reads from here at all. */
+    setInterval(() => {
+      const mm = (location.hash || '').match(/^#\/day\/(\d+)/);
+      if (!mm || !state.live || !state.db) return;
+      const did = dayDocId(Number(mm[1]));
+      const rr = state.renders[did] || {};
+      if (rr.status !== 'queued' && rr.status !== 'running') return;
+      state.db.collection('renders').doc(did).get({ source: 'server' }).then(sn => {
+        if (!sn || !sn.exists) return;
+        const data = sn.data() || {};
+        const prev = state.renders[did] || {};
+        if (prev.status === data.status && prev.progress === data.progress) return;
+        state.renders[did] = Object.assign({}, data);
+        if (data.status === 'done' && data.videoUrl) { try { applyRender(data); } catch (e) {} }
+        try { paintRender(Number(mm[1])); } catch (e) {}
+      }).catch(() => {});
+    }, 20000);
     setInterval(() => {
       const eta = document.getElementById('rEta');
       const el = document.getElementById('rElapsed');
@@ -3657,10 +3678,29 @@ function paintRender(n) {
   const phase = onPage ? 'ready' : finished ? 'publishing' : (running ? 'waiting' : 'idle');
   const sentTxt = st ? (en ? 'Sent ' : 'اتبعث ') + formatCairoClock(st) : '';
   const barBlock = (w, anim) => `<div class="rbar"><span style="width:${w}%${anim ? ';animation:rwait 6s ease-out both' : ''}"></span></div>`;
+  /* the four things he reads are all the render's own state: when the request was
+     recorded, what is left, what time it should be done, and the percentage done.
+     none of them comes from a timer. while the renderer has not reported a
+     percentage there is no honest finish time, so the panel says that in words
+     instead of inventing one. */
+  const realPct = Number(r.progress);
+  const hasReal = r.status === 'running' && Number.isFinite(realPct) && realPct > 0;
+  const startedMs = r.startedAt && r.startedAt.toMillis ? r.startedAt.toMillis() : (typeof r.startedAt === 'number' ? r.startedAt : 0);
+  const recMs = r.requestedAt && r.requestedAt.toMillis ? r.requestedAt.toMillis() : (typeof r.requestedAt === 'number' ? r.requestedAt : 0);
+  const recClock = recMs ? formatCairoClock(recMs) : '';
+  const elapsedSec = startedMs ? Math.max(0, (Date.now() - startedMs) / 1000) : 0;
+  const etaSec = (hasReal && startedMs && realPct < 100) ? Math.max(0, elapsedSec * (100 - realPct) / realPct) : null;
+  const etaClock = etaSec != null ? formatCairoClock(Date.now() + etaSec * 1000) : '';
+  const remainLine = etaSec != null
+    ? (en ? 'About ' + Math.max(1, Math.round(etaSec / 60)) + ' min left' : 'فاضل حوالي ' + perfNum(Math.max(1, Math.round(etaSec / 60))) + ' دقيقة')
+    : '';
   const progressBlock = phase === 'waiting'
-    ? `<div class="rprog">${barBlock(20, true)}
-        <div class="rrow"><strong>${en ? 'Request recorded — rendering starts within minutes' : 'الطلب اتسجل — التجهيز بيبدأ خلال دقايق'}</strong></div>
-        <div class="rrow"><span class="muted small">${esc(sentTxt || (en ? 'Waiting for the renderer' : 'مستني الريندرر'))}</span></div></div>`
+    ? `<div class="rprog">${barBlock(hasReal ? Math.round(realPct) : 0, false)}
+        <div class="rrow"><strong>${recClock ? (en ? 'Request recorded at ' : 'الطلب اتسجل الساعة ') + esc(recClock) : (en ? 'Request recorded' : 'الطلب اتسجل')}</strong></div>
+        ${hasReal
+          ? `<div class="rrow"><span class="muted small">${en ? 'Rendering — ' : 'بيتجهز — '}${perfNum(Math.round(realPct))}%</span></div>
+             <div class="rrow"><span class="muted small">${esc(remainLine)}${etaClock ? (en ? ' · should finish around ' : ' · المفروض يخلص الساعة ') + esc(etaClock) : ''}</span></div>`
+          : `<div class="rrow"><span class="muted small">${en ? 'Waiting for the renderer to report a percentage — no honest finish time yet' : 'مستني الريندرر يبلّغ بنسبة — لسه مفيش وقت متوقع بجد'}</span></div>`}</div>`
     : phase === 'publishing'
     ? `<div class="rprog">${barBlock(90, false)}
         <div class="rrow"><strong>${en ? 'The video is ready — publishing' : 'الفيديو جاهز — جاري النشر'}</strong></div>
