@@ -566,3 +566,13 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 .rprog-done .rbar span{background:#34d399!important}
 .rrow.rdone{display:flex;align-items:center;gap:7px;color:#6ee7b7;font-weight:900}
 .rdone-tick{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#34d399;color:#06231a;font-size:12px;font-weight:900}
+
+/* a frame picture that has not arrived yet is a frame, not a hole: the box behind it
+   carries the shape and a faint grid, so the section never shows a black rectangle
+   while fifteen pictures are still on their way */
+.frame-open{position:relative;background:linear-gradient(180deg,#141d31,#0d1526)!important;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
+.frame-open::before{content:"";position:absolute;inset:0;border-radius:8px;background:
+  repeating-linear-gradient(45deg,rgba(255,255,255,.045) 0 10px,rgba(255,255,255,0) 10px 20px);
+  background-size:28px 28px;opacity:.9;pointer-events:none}
+.frame-open img{position:relative;z-index:1;background:transparent}
+.frame-void{background:repeating-linear-gradient(45deg,rgba(255,255,255,.045) 0 10px,rgba(255,255,255,0) 10px 20px),#0d1526}
