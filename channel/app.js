@@ -1350,11 +1350,11 @@ function renderPlan() {
     const thumb = String(d.thumbUrl || '');
     const data = String(d.thumbData || '');
     const src = thumb ? (safeUrl(thumb) || thumb) : (/^data:image\//.test(data) ? data : '');
-    const layer = (show) => `<div class="card-fallback" style="position:${show ? 'relative' : 'absolute'};inset:0;height:363px;width:${show ? '100%' : 'auto'};display:${show ? 'flex' : 'none'};flex-direction:column;justify-content:center;gap:4px;padding:10px;text-align:center;background:#0d1526">${cardWords(d)}</div>`;
-    if (src) return layer(false) + `<img class="card-thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add('picfail');this.remove()" style="height:363px;width:auto;max-width:100%;display:block">`;
+    const layer = (show) => `<div class="card-fallback" style="position:absolute;inset:0;display:${show ? 'flex' : 'none'};flex-direction:column;justify-content:center;gap:4px;padding:12px;text-align:center;background:#0d1526">${cardWords(d)}</div>`;
+    if (src) return layer(false) + `<img class="card-thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add('picfail');this.remove()" style="width:100%;height:100%;object-fit:cover;display:block">`;
     /* a day that has a cover still draws it: the stored thumbnail is the light copy,
        and this is the fallback for a day whose thumbnail has not been written yet */
-    if (posterFor(d)) return layer(false) + `<canvas data-poster-canvas="${d.day}" width="360" height="640" onerror="this.parentNode.classList.add('picfail')" style="height:363px;width:auto;max-width:100%;display:block"></canvas>`;
+    if (posterFor(d)) return layer(false) + `<canvas data-poster-canvas="${d.day}" width="360" height="640" style="width:100%;height:100%;object-fit:cover;display:block"></canvas>`;
     return layer(true);
   };
   const cardInner = d => {
@@ -1377,17 +1377,12 @@ function renderPlan() {
       <div class="poster" style="display:flex;justify-content:center;align-items:flex-start">${cardPic(d)}
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
+        <div class="card-cap">
+          <strong>${esc(d.title)}</strong>
+          <div class="cap-line"><span class="cap-meta">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</span><span class="status3 ${rsCard.v && !isPublished(d) ? 'st-app' : st.cls}">${stLabel}</span></div>
+        </div>
       </div>
-      <div class="day-meta">
-        <h4>${esc(d.title)}</h4>
-        <div class="day-sub">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</div>
-      </div>
-      <div class="day-state-chips"><span class="status3 ${rsCard.v && !isPublished(d) ? 'st-app' : st.cls}">${stLabel}</span><span class="state-note">${(LANG === 'en' ? 'template: ' : 'تمبلت: ') + templateName(templateKeyOf(d))}</span>${editChip}${isPublished(d) && !Object.keys(d.links || {}).length ? `<span class="state-note">${LANG==='en'?'no post link yet':'اللينك مش متسجل'}</span>` : ''}${!posterFor(d) && !isPublished(d) ? `<span class="state-note">${LANG==='en'?'upload the hook picture inside the day':'ارفع صورة الهوك من جوه اليوم'}</span>` : ''}</div>
       </button>
-      <button type="button" class="dv-toggle${openVideos.has(d.day) ? ' on' : ''}" data-vid="${d.day}" aria-expanded="${openVideos.has(d.day) ? 'true' : 'false'}">
-        <span class="dv-caret">${openVideos.has(d.day) ? '▾' : '▸'}</span>${LANG==='en'?'Video':'فيديو اليوم'}
-      </button>
-      ${cardVideo(d)}
     </div>`;
   };
 
