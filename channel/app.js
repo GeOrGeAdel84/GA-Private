@@ -4021,7 +4021,7 @@ function framesHtml(d, dis) {
         <span class="muted small" style="font-size:11px">${esc(slot.t)} · ${esc(stateTxt)}</span>
       </div>
       ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in">
-          <img src="${esc(src)}" alt="" loading="eager" decoding="async" style="width:100%;aspect-ratio:9/16;max-height:360px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
+          <img src="${esc(src)}" alt="" loading="eager" decoding="async" style="width:100%;aspect-ratio:9/16;max-height:240px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
         </button>`
       : `<div class="muted small" style="height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -4035,7 +4035,7 @@ function framesHtml(d, dis) {
   return `<div class="frames" style="margin-top:14px">
     <h4>${en ? 'Film frames' : 'فريمات الفيلم'}</h4>
     <p class="muted small">${en ? 'The frames the film is built from, in order. Open any one at full size, replace it, or remove it — the next render uses what is here.' : 'الفريمات اللي الفيلم بيتبني منها بالترتيب. افتح أي واحد بالحجم الكامل، استبدله، أو شيله — الرندر الجاي بياخد اللي موجود هنا.'}</p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px">${rows}</div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px">${rows}</div>
   </div>`;
 }
 async function frameEncodeFile(file) {
@@ -4376,7 +4376,7 @@ function renderDay(n) {
         </div>
         <div class="col" id="posterCol">
           <h4>${T('image')}</h4>
-          <div class="poster big${hookPic(d) ? ' is-upload' : ''}"><canvas data-poster-canvas="${d.day}"${hookPic(d) ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;height:auto;display:block"></canvas></div>
+          <div class="poster big${hookPic(d) ? ' is-upload' : ''}" style="max-width:340px"><canvas data-poster-canvas="${d.day}"${hookPic(d) ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;max-width:340px;height:auto;display:block"></canvas></div>
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
           ${posterUploadHtml(d, DIS)}
           ${posesHtml(d, DIS)}
@@ -4396,7 +4396,8 @@ function renderDay(n) {
       ${field(T('problem'), 'problem', fieldVal(d, 'problem', d.problem || ''), { area: true, rows: 2 })}
       ${field(T('steps'), 'steps', asList(fieldVal(d, 'steps', d.steps)).join('\n'), { area: true, rows: 4 })}
       ${field(T('narration'), 'narration', fieldVal(d, 'narration', d.narration || ''), { area: true, rows: autoRows(fieldVal(d, 'narration', d.narration || ''), 8, 28) })}
-      ${field(LANG === 'en' ? 'Caption' : 'الكابشن', 'caption', fieldVal(d, 'caption', d.caption || ''), { area: true, rows: autoRows(fieldVal(d, 'caption', d.caption || ''), 4, 20) })}
+      ${field(LANG === 'en' ? 'Opening line (on screen)' : 'أول سطر في الفيديو (اللي بيظهر على الشاشة)', 'openLine', fieldVal(d, 'openLine', d.openLine || ''), { area: true, rows: 2 })}
+      ${field(LANG === 'en' ? 'Post text (caption)' : 'نص البوست (الكابشن)', 'caption', fieldVal(d, 'caption', d.caption || ''), { area: true, rows: autoRows(fieldVal(d, 'caption', d.caption || ''), 4, 20) })}
       ${field(LANG === 'en' ? 'CTA line 1' : 'الـCTA — سطر 1', 'ctaLine1', fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''))}
       ${field(LANG === 'en' ? 'CTA line 2' : 'الـCTA — سطر 2', 'ctaLine2', fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''))}
       ${field(T('cta'), 'cta', fieldVal(d, 'cta', d.cta || ''))}
@@ -4668,7 +4669,7 @@ document.addEventListener('click', e => {
 const SECTION_FIELDS = {
   first: ['title', 'hook', 'hookWords', 'imageUrl'],
   outfit: ['shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk', 'beard'],
-  script: ['problem', 'steps', 'narration', 'caption', 'cta', 'ctaLine1', 'ctaLine2', 'tease'],
+  script: ['problem', 'steps', 'openLine', 'narration', 'caption', 'cta', 'ctaLine1', 'ctaLine2', 'tease'],
   video: ['videoUrl', 'scheduledAt', 'publishTime']
 };
 function sectionDrafts(n, sec) {
