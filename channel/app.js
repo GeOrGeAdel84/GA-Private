@@ -3573,7 +3573,7 @@ function paintRender(n) {
          preview, and the video. */}
     ${video ? (/^https?:\/\//i.test(video) && !/\.(mp4|webm|m4v|mov)(\?|$)/i.test(video)
         ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
-        : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>`) : ''}
+        : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` + `<p style="margin:6px 0 0"><a class="btn btn-ghost" style="display:inline-flex" href="${esc(video)}" download="${esc('day-' + String(n).padStart(2, '0') + '-v' + (Number(v) || 0) + '.mp4')}" rel="noopener">⬇ ${en ? 'Download the film' : 'نزّل الفيلم'}</a></p>`) : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
     ${framesStale ? `<p class="rneeds">${en ? 'This film was built before the frames changed (' + framesStale + ') — press render again to build it from the frames above.' : 'الفيلم ده اتبنى قبل ما الفريمات تتغير (' + framesStale + ') — اضغط «جهّز» تاني عشان يتبنى من الفريمات اللي فوق.'}</p>` : ''}
     ${!String(fieldVal(d, 'narration', d.narration || '') || d.narration || '').trim() ? `<p class="rneeds">${en ? 'No narration recorded yet — write the narration before pressing, or there is nothing to speak.' : 'مفيش كلام متسجل لسه — اكتب الكلام قبل ما تدوس، وإلا مفيش حاجة هتتقال.'}</p>` : ''}
@@ -3949,7 +3949,8 @@ const FRAME_SLOTS = [
   { role: '11-code5-typing', ar: '١١ · الكود الخامس — كتابة', en: '11 · Code 5 — typing', t: '58.82–63.93' },
   { role: '12-code5-result', ar: '١٢ · الكود الخامس — نتيجة', en: '12 · Code 5 — result', t: '63.93–70.67' },
   { role: '13-summary', ar: '١٣ · الخلاصة', en: '13 · Summary', t: '70.67–74.11' },
-  { role: '14-cta', ar: '١٤ · الختام', en: '14 · CTA', t: '74.11–79.58' }
+  { role: '14-cta', ar: '١٤ · الختام', en: '14 · CTA', t: '74.11–79.58' },
+  { role: '15-tease', ar: '١٥ · التشويق', en: '15 · Tease', t: '' }
 ];
 /* the film was built from the frames that were on the page when it was requested.
    when a slot changes afterwards the film is older than the frames, and the page has
