@@ -1373,17 +1373,14 @@ function renderPlan() {
     const closed = lk.locked || !state.live;
     /* «جاري التعديل» is off every card: it made a finished plan read like a page of drafts */
     const editChip = '';
+    const pubTab = `<span class="pub-tab ${isPublished(d) ? 'ok' : 'no'}">${esc(stLabel)}</span>`;
     return `<div class="day-cell">
-      <button class="day-card glass" data-day="${d.day}">
-      <div class="poster" style="display:flex;justify-content:center;align-items:center">${cardPic(d, stLabel, rsCard.v && !isPublished(d) ? 'st-app' : st.cls)}
-        <span class="day-num">${d.day}</span>
-        ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
-        ${(d.thumbUrl || d.thumbData || posterFor(d)) ? `<div class="card-cap">
-          <strong>${esc(d.title)}</strong>
-          <div class="cap-line"><span class="cap-meta">${p ? pIcon(p) + ' ' + pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</span><span class="status3 ${rsCard.v && !isPublished(d) ? 'st-app' : st.cls}">${stLabel}</span></div>
-        </div>` : ''}
+      <div class="day-wrap">
+        <button class="day-card glass" data-day="${d.day}">
+          <div class="poster">${cardPic(d, stLabel, rsCard.v && !isPublished(d) ? 'st-app' : st.cls)}${pubTab}</div>
+        </button>
+        <div class="day-line"><b>${perfNum(d.day)}</b> ${esc(d.title)} <span class="muted">· ${p ? pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</span></div>
       </div>
-      </button>
     </div>`;
   };
 

@@ -126,7 +126,7 @@ main{max-width:1180px;margin:0 auto;padding:18px 16px 0}
 .week-head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .week-head h3{font-size:15px;font-weight:900;color:var(--gold)}
 .day-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:11px}
-.day-card{padding:0;overflow:hidden;cursor:pointer;text-align:right;color:var(--text);display:flex;flex-direction:column}
+.day-card{padding:0;overflow:visible;cursor:pointer;text-align:right;color:var(--text);display:flex;flex-direction:column;background:none;border:0}
 .day-card:hover{border-color:rgba(245,197,66,.45);transform:translateY(-2px);transition:.15s}
 .poster{position:relative;aspect-ratio:16/10;background:linear-gradient(135deg,#102042,#060d1f);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .poster.big{aspect-ratio:9/14;max-height:340px;border-radius:12px;margin:6px 0 10px}
@@ -298,13 +298,18 @@ body.light .ios-notify-hint{background:#fff;color:#0f172a;border-color:rgba(15,2
 /* day card: taller poster + hook */
 .day-card .poster{aspect-ratio:9/16}
 .day-card .poster img,.day-card .poster canvas{width:100%;height:100%;object-fit:cover;display:block}
-/* the day's words sit on its picture, so the card is the poster and nothing else:
-   no band under it, no fixed height, no dead space */
-.card-cap{position:absolute;inset-inline:0;bottom:0;padding:26px 9px 9px;display:flex;flex-direction:column;gap:4px;text-align:right;background:linear-gradient(to top,rgba(6,13,31,.97) 38%,rgba(6,13,31,.74) 72%,transparent);pointer-events:none}
-.card-cap strong{font-size:12px;font-weight:800;line-height:1.35;color:#fff;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.card-cap .cap-line{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;color:#cbd5e1;min-width:0}
-.card-cap .cap-line .cap-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.card-cap .status3{margin:0;font-size:9.5px;padding:2px 7px;white-space:nowrap}
+/* the card is its poster and nothing else. the state is a tab on the card's edge,
+   half outside it, so the picture keeps its whole face and the height stays the
+   picture's height */
+.day-cell{display:flex;flex-direction:column;gap:6px}
+.day-wrap{position:relative;display:block}
+.day-card .poster{aspect-ratio:9/16;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(135deg,#102042,#060d1f)}
+.pub-tab{position:absolute;top:11px;inset-inline-start:-7px;padding:3px 10px;border-radius:7px;font-size:10px;font-weight:800;color:#08131f;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.45);z-index:4}
+.pub-tab.ok{background:#34d399}
+.pub-tab.no{background:#f87171}
+.day-line{font-size:11.5px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e2e8f0;padding:0 2px;direction:rtl;text-align:right}
+.day-line b{color:#f5c542;font-weight:900}
+.day-line .muted{color:#94a3b8}
 .poster-hook{position:absolute;inset-inline:0;bottom:0;padding:10px 10px 12px;font-size:11px;font-weight:700;line-height:1.5;color:#f1f5f9;
   background:linear-gradient(to top,rgba(6,13,31,.96),rgba(6,13,31,.75) 60%,transparent);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .day-card .status3{margin:0 12px 12px;align-self:flex-start}
