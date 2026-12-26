@@ -538,3 +538,6 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 }
 
 @keyframes rwait{from{width:5%}to{width:20%}}
+
+/* a picture that is not there yet shows the day's words instead of an empty box */
+.poster.picfail .card-fallback{display:flex!important}

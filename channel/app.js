@@ -1341,18 +1341,21 @@ function renderPlan() {
       </button></div>`;
     }
   };
+  /* the words that stand in for a picture. they are drawn under the picture and shown
+     when there is none - or when the file is not there yet, which is the same thing
+     to the person looking at the board */
+  const cardWords = d => `<strong style="font-size:13px;color:#fff;line-height:1.35">${esc(String(d.title || ''))}</strong>
+      <span class="muted small" style="font-size:11px">${esc(String(d.platform || ''))}${d.date ? ' · ' + esc(String(dateLabel(d.date))) : ''}</span>`;
   const cardPic = d => {
     const thumb = String(d.thumbUrl || '');
     const data = String(d.thumbData || '');
     const src = thumb ? (safeUrl(thumb) || thumb) : (/^data:image\//.test(data) ? data : '');
-    if (src) return `<img class="card-thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" style="height:363px;width:auto;max-width:100%;display:block">`;
+    const layer = (show) => `<div class="card-fallback" style="position:${show ? 'relative' : 'absolute'};inset:0;height:363px;width:${show ? '100%' : 'auto'};display:${show ? 'flex' : 'none'};flex-direction:column;justify-content:center;gap:4px;padding:10px;text-align:center;background:#0d1526">${cardWords(d)}</div>`;
+    if (src) return layer(false) + `<img class="card-thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add('picfail');this.remove()" style="height:363px;width:auto;max-width:100%;display:block">`;
     /* a day that has a cover still draws it: the stored thumbnail is the light copy,
        and this is the fallback for a day whose thumbnail has not been written yet */
-    if (posterFor(d)) return `<canvas data-poster-canvas="${d.day}" width="360" height="640" style="height:363px;width:auto;max-width:100%;display:block"></canvas>`;
-    return `<div style="height:363px;width:100%;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px;text-align:center;background:#0d1526;border-radius:8px">
-      <strong style="font-size:13px;color:#fff;line-height:1.35">${esc(String(d.title || ''))}</strong>
-      <span class="muted small" style="font-size:11px">${esc(String(d.platform || ''))}${d.date ? ' · ' + esc(String(dateLabel(d.date))) : ''}</span>
-    </div>`;
+    if (posterFor(d)) return layer(false) + `<canvas data-poster-canvas="${d.day}" width="360" height="640" onerror="this.parentNode.classList.add('picfail')" style="height:363px;width:auto;max-width:100%;display:block"></canvas>`;
+    return layer(true);
   };
   const cardInner = d => {
     const st = STATUS3[status3(d)];
