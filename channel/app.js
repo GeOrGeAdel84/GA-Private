@@ -560,22 +560,11 @@ async function checkBuild() {
     BUILD_LATEST = m[1];
     const stale = BUILD_LATEST && BUILD_LATEST !== APP_VERSION;
     if (stale) {
-      /* GitHub Pages caches the HTML for ten minutes, so a plain reload can hand
-         back the same old file and every fix after that looks broken. The page
-         now moves itself to a URL that carries the build it just found - a new
-         query string is a new cache entry - and does it once per build, so it can
-         never loop. The bar stays for the case where that is blocked. */
-      try {
-        const key = 'ga.autobuild.' + BUILD_LATEST;
-        if (!sessionStorage.getItem(key)) {
-          sessionStorage.setItem(key, '1');
-          logPush('ok', 'إصدار الصفحة', 'الصفحة على ' + APP_VERSION + ' والسيرفر بيقدم ' + BUILD_LATEST + ' — بتحدّث نفسها');
-          const u = new URL(location.href);
-          u.searchParams.set('b', BUILD_LATEST);
-          location.replace(u.toString());
-          return;
-        }
-      } catch (e) { /* storage blocked: fall through to the bar */ }
+      /* the page used to move itself to a new URL the moment it found a newer
+         build, which is a full document reload: it emptied his Network tab and
+         pulled every frame, every still and the film again. it never reloads
+         itself now. the bar says a newer build exists and he presses it when he
+         wants to; until then the page he is working in keeps working. */
     }
     buildBar(stale);
     if (stale) logPush('noop', 'إصدار الصفحة', 'الصفحة شغالة على ' + APP_VERSION + ' والسيرفر بيقدم ' + BUILD_LATEST + ' — محتاجة تحديث');
@@ -2683,7 +2672,7 @@ async function loadRepoMedia(dayId) {
        path instead of the page having to work it out */
     const cur = state.renders[dayId] || {};
     const vDone = Number(cur.version) || 0;
-    if (cur.status === 'done' && vDone && out.video[vDone] && !cur.mediaPublishedAt && state.db && state.user) {
+    if (cur.status === 'done' && vDone && out.video[vDone] && !cur.mediaPublishedAt && !cur.videoUrl && state.db && state.user) {
       const vid = out.video[vDone];
       const pos = out.poster[vDone] || '';
       state.db.collection('renders').doc(dayId).update({ videoUrl: vid, posterUrl: pos, mediaPublishedAt: new Date().toISOString() })
@@ -2814,16 +2803,20 @@ async function syncRenderDoc(id, row) {
     const st = ms(row.startedAt);
     if (st) fields.startedAt = ts(st);
   }
-  try {
-    await state.db.collection('renders').doc(id).update(fields);
-    state.renders[id] = Object.assign({}, cur, fields, { dayId: id, day: Number(id.replace(/\D+/g, '')) || 0 });
-    const m = (location.hash || '').match(/^#\/day\/(\d+)/);
-    if (m && Number(m[1]) === Number(state.renders[id].day)) paintRender(Number(m[1]));
-    if (status === 'done' || status === 'failed') logPush('ok', 'قفل الريندر', id + ' — ' + status + ' v' + v + ' اتكتب في قاعدة البيانات من صف الشيت');
-  } catch (e) {
-    RENDER_SYNCED.delete(id);
-    logPush('fail', 'قفل الريندر', id + ' — ' + errText(e));
-  }
+  /* THIS FUNCTION USED TO WRITE. it mirrored the sheet row straight into
+     renders/<day> - status, version, progress, message, outfit, logoId, logoSize,
+     and on a done row also videoUrl, posterUrl, durationSec, renderedAt and a
+     finishedAt stamped from the page's own clock. that write is what walked day 7
+     back from version 22 to 21 and pointed it at the old film: the sheet's row for
+     21 was "done", the page had not yet seen the 22 request, so the guard compared
+     21 against the day's own renderMeta (also 21) and let it through.
+     a page load is not a source of truth about a render. the renderer and the
+     backend own this document; the page only reads it. the row is still read, and
+     what it says is still shown, but nothing here is written back. */
+  state.renders[id] = Object.assign({}, cur, fields, { dayId: id, day: Number(id.replace(/\D+/g, '')) || 0 });
+  const m = (location.hash || '').match(/^#\/day\/(\d+)/);
+  if (m && Number(m[1]) === Number(state.renders[id].day)) { try { paintRender(Number(m[1])); } catch (e) {} }
+  logPush('noop', 'قفل الريندر', id + ' — صف الشيت v' + v + ' ' + status + ' — قراءة بس، الوثيقة ملك الريندر');
 }
 /* a finished render has to be a real video. the renderer once reported a 5 s
    stub as done and the page played it as the day's video, so a duration below
@@ -4497,7 +4490,7 @@ function framesHtml(d, dis) {
       <strong style="font-size:12.5px;line-height:1.3;height:34px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(en ? slot.en : slot.ar)}</strong>
       <span class="muted small" style="font-size:11px;line-height:1.2;height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(slot.t)} · ${esc(stateTxt)}</span>
       ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in;flex:0 0 auto;aspect-ratio:9/16;min-height:0;display:block">
-          <img src="${esc(src)}" alt="" loading="eager" decoding="async" style="width:100%;height:100%;max-height:240px;object-fit:contain;border-radius:8px;background:transparent;display:block">
+          <img src="${esc(src)}" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;max-height:240px;object-fit:contain;border-radius:8px;background:transparent;display:block">
         </button>`
       : `<div class="muted small frame-void" style="flex:1 1 auto;min-height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
       ${run ? `<div class="ks-run" data-ks-run="${esc(slot.role)}" style="display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;border-radius:6px">${run.map(st => `<img src="${esc(st.url)}" alt="" loading="lazy" decoding="async" style="height:26px;width:auto;flex:0 0 auto;border-radius:4px;background:#0b1220;display:block">`).join('')}</div>
@@ -5534,7 +5527,7 @@ async function syncOutfitDoc(n, day, loud) {
    miss an edit (a value typed back to the same text, an input that never fired),
    and a save that then did nothing and said nothing is the thing he read as a
    broken page. this reads the section's fields out of the DOM first. */
-const CHOICE_FIELDS = ['hook', 'hookWords', 'templateId', 'shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk', 'beard'];
+const CHOICE_FIELDS = ['hook', 'hookWords', 'templateId', 'shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk', 'beard', 'ctaLine1', 'ctaLine2'];
 function syncDraftFromDom(n, sec) {
   const root = document.querySelector('#dayDetail');
   if (!root) return 0;
@@ -6408,6 +6401,24 @@ document.addEventListener('input', e => {
       let val = e.target.value;
       if (fld === 'steps') val = String(val).split('\n').map(x => x.trim()).filter(Boolean);
       const key = 'd' + dn;
+      /* a box typed in and then put back exactly as it was is not an edit. this
+         handler used to stage every keystroke without comparing, so an undo left a
+         draft that never cleared: the page said there were unsaved changes, the
+         generate button stayed dark, and the autosave below wrote a history row
+         for a change that did not happen. */
+      const isChoice = HOOK_CHOICE_FIELDS.indexOf(fld) >= 0;
+      const savedVal = isChoice ? ((dd.choices || {})[fld]) : dd[fld];
+      if (JSON.stringify(val == null ? null : val) === JSON.stringify(savedVal == null ? null : savedVal)) {
+        const pending = state.drafts[key];
+        if (pending && Object.prototype.hasOwnProperty.call(pending, fld)) {
+          delete pending[fld];
+          if (!Object.keys(pending).length) delete state.drafts[key];
+        }
+        clearTimeout(AUTOSAVE_T[dn + '|' + fld]);
+        delete AUTOSAVE_T[dn + '|' + fld];
+        paintDraftBar(dn);
+        return;
+      }
       const draft = state.drafts[key] || (state.drafts[key] = {});
       draft[fld] = { value: val, label: ds.label || fld, choice: HOOK_CHOICE_FIELDS.indexOf(fld) >= 0 };
       paintDraftBar(dn);
