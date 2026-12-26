@@ -4340,8 +4340,8 @@ function renderDay(n) {
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
           ${posterUploadHtml(d, DIS)}
           ${posesHtml(d, DIS)}
-          ${framesHtml(d, DIS)}
         </div>
+        <div class="col" id="framesCol">${framesHtml(d, DIS)}</div>
       </div>
     </div>
     <div class="glass col" style="margin-top:12px" id="lookNote">
