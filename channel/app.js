@@ -2963,7 +2963,15 @@ function checkRenderNotifications() {
 }
 function refreshRenderState(force) {
   const m = (location.hash || '').match(/^#\/day\/(\d+)/);
-  return Promise.all([loadRenderBus(), loadRenderSheet(force)]).then(() => {
+  const id = m ? dayDocId(Number(m[1])) : '';
+  const cur = (id && state.renders[id]) || {};
+  const row = id ? REPO_MEDIA[id] : null;
+  /* a finished render whose file the listing does not have yet: the listing is the
+     only thing that knows the push landed, so it is what gets re-read - otherwise
+     the page waits for a reload to see a film that is already on the site */
+  const recheck = !!(row && Number(cur.version) > 0 && (cur.status === 'done' || cur.status === 'publishing')
+    && !((row.video || {})[Number(cur.version)]));
+  return Promise.all([loadRenderBus(), loadRenderSheet(force), recheck ? loadRepoMedia(id) : null]).then(() => {
     if (m) paintRender(Number(m[1]));
     checkRenderNotifications();
   });
@@ -3566,26 +3574,32 @@ function paintRender(n) {
   const stalled = isRunning && seen.at && (Date.now() - seen.at) > 6 * 60000;
   const remain = st ? Math.max(0, RENDER_TOTAL - Math.max((Date.now() - st) / 1000, stage.estSec)) : null;
   const stageName = en ? stage.en : stage.ar;
+  /* ---------- the press, as four states ----------
+     recorded -> waiting for the renderer -> publishing -> on the page.
+     100 is tied to the published file, never to a clock: a bar that fills on a
+     timer ends up sitting full over the old film, which is the failure this
+     whole panel exists to avoid. */
+  const wantV = Number(r.version) || 0;
+  const onPage = wantV > 0 && !!(repoMediaFile(id, wantV, 'video'));
+  const finished = r.status === 'done' || r.status === 'publishing' || !!settled;
+  const phase = onPage ? 'ready' : finished ? 'publishing' : (running ? 'waiting' : 'idle');
+  const sentTxt = st ? (en ? 'Sent ' : 'اتبعث ') + formatCairoClock(st) : '';
+  const barBlock = (w, anim) => `<div class="rbar"><span style="width:${w}%${anim ? ';animation:rwait 6s ease-out both' : ''}"></span></div>`;
+  const progressBlock = phase === 'waiting'
+    ? `<div class="rprog">${barBlock(20, true)}
+        <div class="rrow"><strong>${en ? 'Request recorded — rendering starts within minutes' : 'الطلب اتسجل — التجهيز بيبدأ خلال دقايق'}</strong></div>
+        <div class="rrow"><span class="muted small">${esc(sentTxt || (en ? 'Waiting for the renderer' : 'مستني الريندرر'))}</span></div></div>`
+    : phase === 'publishing'
+    ? `<div class="rprog">${barBlock(90, false)}
+        <div class="rrow"><strong>${en ? 'The video is ready — publishing' : 'الفيديو جاهز — جاري النشر'}</strong></div>
+        <div class="rrow"><span class="muted small">${en ? 'Uploading to the page. It switches over by itself — nothing to press.' : 'بيترفع على الصفحة، والصفحة هتقلب عليه لوحدها — مفيش حاجة تدوسها.'}</span></div></div>`
+    : phase === 'ready'
+    ? `<div class="rprog">${barBlock(100, false)}
+        <div class="rrow"><strong>${en ? 'The video is on the page' : 'الفيديو على الصفحة'}</strong></div></div>`
+    : '';
   box.innerHTML = `<h4>${en ? 'Today\u2019s video' : 'فيديو اليوم'}</h4>
     ${(state.poseWait && state.poseWait[n]) ? `<p class="rneeds">${en ? 'Publishing your pose image… the render starts by itself when it is up (' : 'صورتك بتروح للنشر… الرندر بيبدأ لوحده أول ما تتنشر ('}${Math.round((Date.now() - state.poseWait[n].since) / 1000)}${en ? 's)' : ' ث)'}</p>` : ''}
-    ${running ? (() => {
-      const c = renderClock(r, id);
-      /* a bar that fills on elapsed time reads as real progress: while the sheet has
-         no row for this version the renderer has not taken the request yet, so the bar
-         stays indeterminate and the line says so instead of counting down. */
-      const noRow = SHEET_OK && c.version > 0 && c.sheetV < c.version;
-      const barPct = (c.elapsed === null || noRow) ? 10 : Math.max(6, Math.min(100, Math.round((c.elapsed / c.est) * 100)));
-      /* with no row in the sheet there is no progress to draw: a bar sitting full
-         reads as finished, so the bar is not drawn at all until the renderer has the
-         request. */
-      return `<div class="rprog">
-        ${noRow ? '' : `<div class="rbar${c.elapsed === null ? ' indet' : ''}"><span style="width:${barPct}%"></span></div>`}
-        <div class="rrow"><strong id="rLeft"${noRow ? '' : ` data-sent="${c.sent || ''}" data-est="${c.est}"`} data-id="${esc(id)}">${esc(noRow ? (en ? 'Waiting for the renderer — it has not picked this request up yet' : 'مستني الريندرر — لسه ماخدش الطلب ده') : renderLeftText(c))}</strong></div>
-        <div class="rrow"><span class="muted small">${c.sent ? (en ? 'Sent ' : 'اتبعث ') + formatCairoClock(c.sent) : (en ? 'Waiting for the renderer' : 'مستني الريندرر')}</span>${isRunning && !c.over ? `<span class="rstage">${esc(stageName)}</span>` : ''}</div>
-        ${c.ignored ? `<div class="rrow"><span class="rerr" style="margin:0">${esc(holdReason(r) || (en ? 'The renderer has no row for this request yet' : 'الريندرر لسه مفيش عنده صف للطلب ده'))}</span></div>
-          <div class="rrow"><span class="muted small">${c.sheetV ? (en ? 'The last version it recorded is ' : 'آخر نسخة سجلها ') + perfNum(c.sheetV) + (en ? ', this request is ' : '، وطلبك ') + perfNum(c.version) : (en ? 'No row for this version in the render sheet' : 'مفيش صف للنسخة دي في شيت الريندر')} — ${en ? 'press “Render again” to send it again.' : 'اضغط «جهّز تاني» لتبعته تاني.'}</span></div>` : ''}
-      </div>`;
-    })() : ''}
+    ${progressBlock}
     ${held ? `<p class="rerr">${en ? 'This request is held' : 'الطلب موقوف'}${holdReason(r) ? ' — ' + esc(holdReason(r)) : ''}</p>` : ''}
     ${r.status === 'failed' ? (r.error
       ? `<p class="rerr">${en ? 'The render failed' : 'التجهيز فشل'} — ${esc(r.error)}</p>
@@ -3601,11 +3615,12 @@ function paintRender(n) {
          preview, and the video. */}
     ${video ? (/^https?:\/\//i.test(video) && !/\.(mp4|webm|m4v|mov)(\?|$)/i.test(video)
         ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
-        : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` + `<p style="margin:6px 0 0"><a class="btn btn-ghost" style="display:inline-flex" href="${esc(video)}" download="${esc('day-' + String(n).padStart(2, '0') + '-v' + (Number(v) || 0) + '.mp4')}" rel="noopener">⬇ ${en ? 'Download the film' : 'نزّل الفيلم'}</a></p>`) : ''}
+        : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>` + (!onPage && (running || finished)
+          ? `<p style="margin:6px 0 0"><span class="btn btn-ghost" style="display:inline-flex;opacity:.45;cursor:default" aria-disabled="true">⬇ ${en ? 'Download (publishing)' : 'نزّل الفيلم (بيتنشر)'}</span></p>`
+          : `<p style="margin:6px 0 0"><a class="btn btn-ghost" style="display:inline-flex" href="${esc(video)}" download="${esc('day-' + String(n).padStart(2, '0') + '-v' + (Number(v) || 0) + '.mp4')}" rel="noopener">⬇ ${en ? 'Download the film' : 'نزّل الفيلم'}</a></p>`)) : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
     ${framesStale ? `<p class="rneeds">${en ? 'This film was built before the frames changed (' + framesStale + ') — press render again to build it from the frames above.' : 'الفيلم ده اتبنى قبل ما الفريمات تتغير (' + framesStale + ') — اضغط «جهّز» تاني عشان يتبنى من الفريمات اللي فوق.'}</p>` : ''}
     ${!String(fieldVal(d, 'narration', d.narration || '') || d.narration || '').trim() ? `<p class="rneeds">${en ? 'No narration recorded yet — write the narration before pressing, or there is nothing to speak.' : 'مفيش كلام متسجل لسه — اكتب الكلام قبل ما تدوس، وإلا مفيش حاجة هتتقال.'}</p>` : ''}
-    ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
     <p class="muted small">${lookLine(d, en)}</p>
     ${(video || v) ? `<p class="muted small">${v ? (en ? 'Version ' : 'نسخة ') + perfNum(v) : ''}${dur ? ' · ' + perfNum(Math.round(dur * 10) / 10) + (en ? ' sec' : ' ثانية') : ''}${whenMs ? ' · ' + timeLabel(new Date(whenMs).toISOString()) : ''}</p>` : ''}`;
   setTimeout(() => verifyPosterNodes(document), 0);

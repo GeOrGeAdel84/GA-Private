@@ -536,3 +536,5 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
   .top-inner,.tabs,main{max-width:1720px}
   .day-cols{grid-template-columns:minmax(0,1fr) 514px minmax(0,1fr)}
 }
+
+@keyframes rwait{from{width:5%}to{width:20%}}
