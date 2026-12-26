@@ -4346,6 +4346,9 @@ function renderDay(n) {
      stay invisible on the page */
   const logoId = fieldVal(d, 'logoId', ch.logoId || d.logoId) || '';
   const logoSize = fieldVal(d, 'logoSize', ch.logoSize) || 'small';
+  /* a box that shows four lines of a twenty line narration is how a paragraph
+     turns into a blob he has to hunt through: the box grows with the text */
+  const autoRows = (text, min, max) => Math.min(max, Math.max(min, String(text || '').split('\n').length + 1));
   const field = (label, name, value, opts = {}) => `<label class="efield"><span>${label}</span>
       ${(name === 'hook' && !opts.plain)
         ? hookFieldHtml(d, value, DIS)
@@ -4391,10 +4394,12 @@ function renderDay(n) {
       ${d.status === 'published' && d.published_title ? `<div class="efield"><span>${LANG === 'en' ? 'Published title' : 'عنوان النشر'}</span><strong>${esc(d.published_title)}</strong></div>` : ''}
       ${field(T('problem'), 'problem', fieldVal(d, 'problem', d.problem || ''), { area: true, rows: 2 })}
       ${field(T('steps'), 'steps', asList(fieldVal(d, 'steps', d.steps)).join('\n'), { area: true, rows: 4 })}
-      ${field(T('narration'), 'narration', fieldVal(d, 'narration', d.narration || ''), { area: true, rows: 6 })}
+      ${field(T('narration'), 'narration', fieldVal(d, 'narration', d.narration || ''), { area: true, rows: autoRows(fieldVal(d, 'narration', d.narration || ''), 8, 28) })}
+      ${field(LANG === 'en' ? 'Caption' : 'الكابشن', 'caption', fieldVal(d, 'caption', d.caption || ''), { area: true, rows: autoRows(fieldVal(d, 'caption', d.caption || ''), 4, 20) })}
       ${field(LANG === 'en' ? 'CTA line 1' : 'الـCTA — سطر 1', 'ctaLine1', fieldVal(d, 'ctaLine1', ch.ctaLine1 || ''))}
       ${field(LANG === 'en' ? 'CTA line 2' : 'الـCTA — سطر 2', 'ctaLine2', fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''))}
       ${field(T('cta'), 'cta', fieldVal(d, 'cta', d.cta || ''))}
+      ${field(LANG === 'en' ? 'Tomorrow\u2019s tease' : 'تشويق بكرة', 'tease', fieldVal(d, 'tease', d.tease || ''), { area: true, rows: 2 })}
     </div>
     <div class="glass col" style="margin-top:12px" id="videoBlock">
       ${secHead(T('video'), d.day, 'video', { publish: true, dis: DIS })}
@@ -4662,7 +4667,7 @@ document.addEventListener('click', e => {
 const SECTION_FIELDS = {
   first: ['title', 'hook', 'hookWords', 'imageUrl'],
   outfit: ['shirtType', 'shirtColor', 'logoId', 'logoSize', 'logoInk', 'beard'],
-  script: ['problem', 'steps', 'narration', 'cta', 'ctaLine1', 'ctaLine2'],
+  script: ['problem', 'steps', 'narration', 'caption', 'cta', 'ctaLine1', 'ctaLine2', 'tease'],
   video: ['videoUrl', 'scheduledAt', 'publishTime']
 };
 function sectionDrafts(n, sec) {
