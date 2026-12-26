@@ -3084,8 +3084,9 @@ function buildRenderSpec(d, payload) {
       const f = frameAt(d.day, sl.role);
       const url = frameFileUrl(f);
       const sha = url ? (FRAME_SHA.get(url) || '') : '';
+      const stale = sha && FRAME_STALE[sl.role] === sha;
       return { role: sl.role, url: url, hold: Math.round((sl.to - sl.from) * 1000) / 1000,
-        sha256: sha, from: sl.from, to: sl.to, id: (f && f.id) || '', present: !!(url && sha) };
+        sha256: sha, from: sl.from, to: sl.to, id: (f && f.id) || '', present: !!(url && sha && !stale) };
     }).filter(x => x.present),
     poses: poses,
     notes: {
@@ -4148,6 +4149,14 @@ function frameSrc(f) {
    as a link the renderer can fetch with no session, the hold the audio is locked to,
    and the sha256 of the bytes it will get. the hash is read from the published file
    itself, not from the copy in the document: the file is what the renderer fetches. */
+/* a frame the page is still showing the old picture of must not travel: the
+   renderer would rebuild the film from art that was already replaced. the hash of
+   the known-old file is what marks it, so the moment the real file is published and
+   its hash changes, the slot joins the list again with nothing else to edit. */
+const FRAME_STALE = {
+  '02-intro': '9cd46ad9e427ac9f074b24315c3ed84ff2e5b974c760f08e720d27c2c23037aa',
+  '03-code1-typing': 'e0bacfd34fe34a51f334ed3e7b57b4a1cffb847cdfef3842735db71eaa5ff2d9'
+};
 const FRAME_SHA = new Map();
 async function sha256OfUrl(url) {
   if (!url) return '';
