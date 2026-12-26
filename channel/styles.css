@@ -580,7 +580,10 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 /* the top row is the hook on one side and the film on the other; the poster and the
    frames keep their own row underneath. on a narrow screen the two halves stack.
    this is the shape he was working with and asked for back. */
-.day-cols.day-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+/* the film's column is the film's own width and nothing more: 420 px of film plus
+   the column's 14 px padding on each side, so no dead dark area sits beside it.
+   the writing column takes everything else. */
+.day-cols.day-top{grid-template-columns:minmax(0,1fr) 448px;align-items:start}
 .day-cols.day-mid{grid-template-columns:minmax(0,360px) minmax(0,1fr)}
 #videoCol .rvideo{width:100%;max-height:520px;display:block;background:#000;border-radius:10px}
 #videoCol .poster.big{max-height:520px;overflow:hidden}
@@ -604,7 +607,7 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
    strip below the film and never the browser's own bar */
 .film{position:relative;width:100%;max-width:420px;margin:0 auto;background:#000;border-radius:12px;overflow:hidden;cursor:pointer;line-height:0}
 .film-video{display:block;width:100%;height:auto;aspect-ratio:9/16;object-fit:contain;background:#000}
-.fp-bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;padding:22px 10px 8px;line-height:1;
+.fp-bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;padding:22px 10px 8px;line-height:1;direction:ltr;
   background:linear-gradient(to top,rgba(0,0,0,.8),rgba(0,0,0,.38) 55%,rgba(0,0,0,0));transition:opacity .18s}
 .film.is-playing .fp-bar{opacity:0;pointer-events:none}
 .film.is-playing:hover .fp-bar,.film.is-playing:focus-within .fp-bar{opacity:1;pointer-events:auto}
@@ -642,6 +645,6 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
    percentage height that resolves to nothing is a film that plays sound with no
    picture. */
 #videoCol{min-width:0}
-#videoCol .film,#videoCol .film-empty{width:100%;max-width:100%}
+#videoCol .film,#videoCol .film-empty{width:100%;max-width:420px;margin:0 auto}
 .film-empty{aspect-ratio:9/16;width:100%}
 .film-empty .film-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.35;filter:saturate(.6)}
