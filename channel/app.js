@@ -4181,7 +4181,14 @@ function posterEncode(im) {
      that ceiling, so the ladder keeps going down until the picture fits, and when it
      cannot fit at all it says that instead of handing the write a value it will
      refuse. */
-  const scales = [Math.min(1, 1600 / Math.max(natW, natH)), 0.75, 0.55, 0.4, 0.3, 0.22, 0.16, 0.12];
+  /* the film's frame is 1080x1920. a hook picture under that is upscaled by the
+     renderer and comes out soft, so the ladder must not shrink a picture below the
+     frame size: the cap was 1600 on the long side, which turned a 1080x1920 upload
+     into 900x1600 before it ever reached the document. */
+  const frameMin = 1920;
+  const scales = [Math.min(1, Math.max(1600, frameMin) / Math.max(natW, natH)), 1, 0.85, 0.7, 0.55, 0.4, 0.3, 0.22, 0.16, 0.12]
+    .filter((v, i, a) => v > 0 && v <= 1 && a.indexOf(v) === i)
+    .sort((x, y) => y - x);
   let out = '';
   for (const sc of scales) {
     out = encodeAt(sc);
