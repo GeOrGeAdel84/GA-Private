@@ -4095,22 +4095,78 @@ async function deleteFrame(n, id) {
     await loadFrames(n);
   } catch (e) { logPush('fail', en ? 'Film frame' : 'فريم الفيلم', errText(e)); }
 }
+function frameViewerItems(n) {
+  const en = LANG === 'en';
+  const out = [];
+  const d = state.days.find(x => x.day === Number(n));
+  const hookRaw = d ? String(posterFor(d) || '') : '';
+  if (hookRaw) out.push({ key: 'hook', title: (en ? 'Hook picture' : 'صورة الهوك'), src: /^data:image\//.test(hookRaw) ? hookRaw : (safeUrl(hookRaw) || hookRaw) });
+  FRAME_SLOTS.forEach(slot => {
+    const f = frameAt(n, slot.role);
+    const src = frameSrc(f);
+    if (src) out.push({ key: slot.role, title: (en ? slot.en : slot.ar), src: src });
+  });
+  return out;
+}
+/* one viewer for the whole day: the hook picture first, then the frames in film
+   order, wrapping at both ends, so browsing is a flip instead of close-and-open.
+   the arrows sit in the header row, never on top of the picture. */
 function openFrameViewer(n, role) {
-  const f = frameAt(n, role);
-  const src = frameSrc(f);
-  if (!src) return;
-  const slot = FRAME_SLOTS.find(x => x.role === role) || { ar: role, en: role };
+  const items = frameViewerItems(n);
+  if (!items.length) return;
+  let idx = items.findIndex(x => x.key === role);
+  if (idx < 0) idx = 0;
+  const en = LANG === 'en';
   let box = document.getElementById('frameViewer');
   if (!box) {
     box = document.createElement('div');
     box.id = 'frameViewer';
-    box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(4,8,16,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px';
-    box.innerHTML = '<div style="display:flex;gap:10px;align-items:center"><strong id="frameViewerTitle" style="color:#fff"></strong><button type="button" id="frameViewerClose" class="btn btn-ghost">✕</button></div><img id="frameViewerImg" alt="" style="max-width:96vw;max-height:86vh;object-fit:contain;border-radius:10px;background:#0b1220">';
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(4,8,16,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;gap:8px';
+    box.innerHTML = '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;width:min(96vw,900px)">'
+      + '<button type="button" id="frameViewerPrev" class="btn btn-ghost" style="font-size:20px;line-height:1;padding:6px 14px">\u2039</button>'
+      + '<strong id="frameViewerTitle" style="color:#fff;text-align:center;flex:1"></strong>'
+      + '<button type="button" id="frameViewerNext" class="btn btn-ghost" style="font-size:20px;line-height:1;padding:6px 14px">\u203A</button>'
+      + '<button type="button" id="frameViewerClose" class="btn btn-ghost">\u2715</button>'
+      + '</div><img id="frameViewerImg" alt="" style="max-width:96vw;max-height:80vh;object-fit:contain;border-radius:10px;background:#0b1220">';
     document.body.appendChild(box);
-    box.addEventListener('click', ev => { if (ev.target === box || ev.target.id === 'frameViewerClose') box.remove(); });
+    box.addEventListener('click', ev => {
+      if (ev.target === box || ev.target.id === 'frameViewerClose') { box.remove(); document.removeEventListener('keydown', frameViewerKey); return; }
+      if (ev.target.id === 'frameViewerPrev') frameViewerStep(-1);
+      if (ev.target.id === 'frameViewerNext') frameViewerStep(1);
+    });
+    let tx = 0, ty = 0;
+    box.addEventListener('touchstart', ev => { const t = ev.touches[0]; if (t) { tx = t.clientX; ty = t.clientY; } }, { passive: true });
+    box.addEventListener('touchend', ev => {
+      const t = (ev.changedTouches && ev.changedTouches[0]) || null; if (!t) return;
+      const dx = t.clientX - tx, dy = t.clientY - ty;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) frameViewerStep(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    document.addEventListener('keydown', frameViewerKey);
   }
-  document.getElementById('frameViewerTitle').textContent = LANG === 'en' ? slot.en : slot.ar;
-  document.getElementById('frameViewerImg').src = src;
+  frameViewerState.items = items;
+  frameViewerState.idx = idx;
+  frameViewerPaint();
+}
+const frameViewerState = { items: [], idx: 0 };
+function frameViewerPaint() {
+  const it = frameViewerState.items[frameViewerState.idx];
+  if (!it) return;
+  const t = document.getElementById('frameViewerTitle');
+  const img = document.getElementById('frameViewerImg');
+  if (t) t.textContent = it.title + '  \u00b7  ' + (frameViewerState.idx + 1) + ' / ' + frameViewerState.items.length;
+  if (img) img.src = it.src;
+}
+function frameViewerStep(dir) {
+  const n = frameViewerState.items.length;
+  if (!n) return;
+  frameViewerState.idx = (frameViewerState.idx + dir + n) % n;
+  frameViewerPaint();
+}
+function frameViewerKey(ev) {
+  if (!document.getElementById('frameViewer')) return;
+  if (ev.key === 'ArrowRight') { frameViewerStep(1); ev.preventDefault(); }
+  else if (ev.key === 'ArrowLeft') { frameViewerStep(-1); ev.preventDefault(); }
+  else if (ev.key === 'Escape') { const b = document.getElementById('frameViewer'); if (b) b.remove(); }
 }
 
 function posesHtml(d, dis) {
