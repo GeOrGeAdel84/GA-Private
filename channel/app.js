@@ -1341,9 +1341,9 @@ function renderPlan() {
     const editChip = '';
     return `<div class="day-cell">
       <button class="day-card glass" data-day="${d.day}">
-      <div class="poster">${d.thumbUrl
-        ? `<img class="card-thumb" src="${esc(safeUrl(d.thumbUrl))}" alt="" loading="lazy" decoding="async" style="width:100%;height:auto;display:block">`
-        : `<canvas data-poster-canvas="${d.day}" width="360" height="640" style="width:100%;height:auto;display:block"></canvas>`}
+      <div class="poster" style="display:flex;justify-content:center;align-items:flex-start">${d.thumbUrl
+        ? `<img class="card-thumb" src="${esc(safeUrl(d.thumbUrl))}" alt="" loading="lazy" decoding="async" style="height:220px;width:auto;max-width:100%;display:block">`
+        : `<canvas data-poster-canvas="${d.day}" width="360" height="640" style="height:220px;width:auto;max-width:100%;display:block"></canvas>`}
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
       </div>
