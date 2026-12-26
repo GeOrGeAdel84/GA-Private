@@ -4879,8 +4879,13 @@ function renderDay(n) {
     try {
       const fr = (framesOf(n) || []).map(f => f.role + ':' + (f.url || '') + ':' + (f.at || '')).join('|');
       const ps = (poseUploadsOf(n) || []).map(x => x.id + ':' + (x.url || '')).join('|');
+      /* the save confirmation is part of what he sees: it is what lights the render
+         button. it was left out of this signature, so a save that confirmed nothing
+         new left the page exactly as it was and the button stayed dark - the page
+         refusing to redraw itself under him, which is right, hiding the one thing
+         that had just changed. */
       return JSON.stringify([n, d.title, d.hook, d.narration, d.videoUrl, d.posterUrl, d.status, d.publishedAt || '',
-        draftCount(n), fr, ps, LANG, state.live, box.hidden]);
+        draftCount(n), !!(state.savedOk && state.savedOk[n]), fr, ps, LANG, state.live, box.hidden]);
     } catch (e) { return null; }
   })();
   if (daySig && state.daySig === daySig && !box.hidden && box.children.length) {
