@@ -581,7 +581,42 @@ async function checkBuild() {
     if (stale) logPush('noop', 'إصدار الصفحة', 'الصفحة شغالة على ' + APP_VERSION + ' والسيرفر بيقدم ' + BUILD_LATEST + ' — محتاجة تحديث');
   } catch (e) { /* offline: nothing to compare */ }
 }
-function boot() {
+function firebaseReady() {
+  try {
+    return !!(window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey && window.firebase
+      && window.firebase.initializeApp && window.firebase.auth && window.firebase.firestore);
+  } catch (e) { return false; }
+}
+/* a first visit while the host is slow can reach this file before the vendor scripts
+   have arrived. the page used to give up there and sit on a login screen reading
+   «الدخول مش متاح», which reads like a wrong password and is not one. it now fetches
+   whatever is missing and boots again by itself, and only says there is a problem
+   when it truly cannot start. */
+function loadScriptAgain(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now();
+    s.onload = () => res(true);
+    s.onerror = () => rej(new Error('script failed: ' + src));
+    document.head.appendChild(s);
+  });
+}
+async function refetchPageScripts() {
+  const want = [
+    ['firebase-config.js?v=perf-3', () => !!(window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey)],
+    ['vendor/firebase-app-compat.js?v=10.12.2', () => !!(window.firebase && window.firebase.initializeApp)],
+    ['vendor/firebase-auth-compat.js?v=10.12.2', () => { try { return !!(window.firebase && window.firebase.auth); } catch (e) { return false; } }],
+    ['vendor/firebase-firestore-compat.js?v=10.12.2', () => { try { return !!(window.firebase && window.firebase.firestore); } catch (e) { return false; } }]
+  ];
+  for (const pair of want) {
+    let have = false;
+    try { have = !!pair[1](); } catch (e) { have = false; }
+    if (have) continue;
+    try { await loadScriptAgain(pair[0]); } catch (e) { try { appLog('error', 'boot', String((e && e.message) || e)); } catch (e2) {} }
+  }
+}
+function boot(attempt) {
+  attempt = Number(attempt) || 0;
   try {
     const cfg = window.FIREBASE_CONFIG;
     if (!cfg?.apiKey || !window.firebase) throw new Error('Firebase not loaded');
@@ -607,7 +642,14 @@ function boot() {
       }
     });
     $('#loginBtn').disabled = false;
-  } catch (e) { loginError('الدخول مش متاح دلوقتي. حدّث الصفحة وجرب تاني.'); }
+  } catch (e) {
+    if (!firebaseReady() && attempt < 2) {
+      loginError('الصفحة بتجهّز نفسها… استنى لحظة.');
+      refetchPageScripts().then(() => setTimeout(() => boot(attempt + 1), 400));
+      return;
+    }
+    loginError('الصفحة محتاجة تحديث: ملفاتها مش كاملة. حدّث الصفحة وجرب تاني.');
+  }
 }
 
 function loginError(msg) {
@@ -3706,7 +3748,10 @@ function paintRender(n) {
   const held = !running && !!(holdReason(r) && String(r.status || '').toLowerCase() !== 'done');
   const pct = Math.max(0, Math.min(100, Math.round(Number(r.progress) || 0)));
   const video = rDone.videoUrl ? playableUrl(id, 'video', rDone.videoUrl, rDone.version) : (d.videoUrl || repoMedia(n).video || '');
-  const poster = rDone.posterUrl ? playableUrl(id, 'poster', rDone.posterUrl, rDone.version) : (meta.posterUrl || posterFor(d) || '');
+  /* the day's own poster outranks a path kept on the day's renderMeta: that field is
+     written when a render finishes and is not rewritten when a newer film is put on
+     the page, so a stale one pointed the panel at v20's cover under a v21 film. */
+  const poster = rDone.posterUrl ? playableUrl(id, 'poster', rDone.posterUrl, rDone.version) : (posterFor(d) || meta.posterUrl || '');
   const locked = !state.live || lockInfo(d).locked;
   const label = video ? (en ? 'Render again' : 'جهّز تاني') : (en ? 'Render the video' : 'جهّز الفيديو');
   const v = Number(Math.max(Number(rDone.version) || 0, Number(meta.version) || 0)) || 0;
