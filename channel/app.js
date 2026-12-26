@@ -4175,7 +4175,7 @@ const FRAME_HOLDS = [
   ['05-code2-typing', 7.96], ['06-code2-result', 5.29], ['07-code3-typing', 7.87],
   ['08-code3-result', 3.13], ['09-code4-typing', 4.5], ['10-code4-result', 6.0],
   ['11-code5-typing', 5.25], ['12-code5-result', 6.75], ['13-summary', 3.5],
-  ['14-cta', 3.35], ['15-tease', 3.138]
+  ['14-cta', 1.85], ['15-tease', 3.298]
 ];
 (function stampFrameHolds() {
   let at = 0;
