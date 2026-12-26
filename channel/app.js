@@ -4356,9 +4356,26 @@ function frameAt(n, role) {
   const list = framesOf(n) || [];
   return list.find(f => String(f.role || '') === role) || null;
 }
+/* the fifteen pictures the film is built from, published by the renderer beside the
+   page as uploads/day-07/frames/<role>.png. a day with a published set uses it role
+   for role, so the page and the film are the same fifteen pictures and cannot drift.
+   a frame he uploads on the page after the set was published still wins: the upload
+   carries its own time and that time is later than the set's. */
+const PUBLISHED_FRAMES = {
+  7: { base: 'uploads/day-07/frames/', at: Date.parse('2026-12-26T17:10:00+02:00') }
+};
+function publishedFramePath(f) {
+  if (!f) return '';
+  const p = PUBLISHED_FRAMES[Number(f.frameDay)];
+  if (!p) return '';
+  const ownAt = f.at ? Date.parse(f.at) : 0;
+  if (Number.isFinite(ownAt) && ownAt > p.at) return '';
+  return p.base + String(f.role || '') + '.png';
+}
 function frameFileUrl(f) {
-  if (!f || !f.url) return '';
-  const u = safeUrl(f.url) || '';
+  if (!f) return '';
+  const pub = publishedFramePath(f);
+  const u = pub ? ksAbs(pub) : (safeUrl(f.url) || '');
   if (!u) return '';
   return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + APP_VERSION;
 }
@@ -4424,7 +4441,7 @@ function framesHtml(d, dis) {
   const rows = FRAME_SLOTS.map((slot, i) => {
     const f = frameAt(d.day, slot.role);
     const run = stillRunFor(slot);
-    const src = run ? run[0].url : frameSrc(f);
+    const src = frameSrc(f);
     const when = f && f.at ? formatCairoClock(Date.parse(f.at)) : '';
     const stateTxt = f ? (f.url ? (en ? 'ready' : 'جاهز') : (en ? 'saved in the day' : 'محفوظ في اليوم')) : (en ? 'empty' : 'فاضي');
     /* every card is the same height and every picture starts on the same line:
@@ -4435,7 +4452,7 @@ function framesHtml(d, dis) {
       <strong style="font-size:12.5px;line-height:1.3;height:34px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(en ? slot.en : slot.ar)}</strong>
       <span class="muted small" style="font-size:11px;line-height:1.2;height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(slot.t)} · ${esc(stateTxt)}</span>
       ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in;flex:0 0 auto;aspect-ratio:9/16;min-height:0;display:block">
-          <img src="${esc(run ? run[0].url : (f && f.thumbUrl ? safeUrl(f.thumbUrl) : src))}" alt="" loading="eager" decoding="async" style="width:100%;height:100%;max-height:240px;object-fit:contain;border-radius:8px;background:transparent;display:block">
+          <img src="${esc(src)}" alt="" loading="eager" decoding="async" style="width:100%;height:100%;max-height:240px;object-fit:contain;border-radius:8px;background:transparent;display:block">
         </button>`
       : `<div class="muted small frame-void" style="flex:1 1 auto;min-height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
       ${run ? `<div class="ks-run" data-ks-run="${esc(slot.role)}" style="display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;border-radius:6px">${run.map(st => `<img src="${esc(st.url)}" alt="" loading="lazy" decoding="async" style="height:26px;width:auto;flex:0 0 auto;border-radius:4px;background:#0b1220;display:block">`).join('')}</div>
