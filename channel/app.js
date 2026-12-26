@@ -3075,8 +3075,18 @@ function buildRenderSpec(d, payload) {
     narration: narration,
     poster: { hookWords: [], posterUpload: 'days/' + id + '__poster', url: (ptr && ptr.url) || '', bytes: (ptr && ptr.bytes) || 0, frame: 0 },
     /* the frames he can see and change on the page are the frames the film is built
-       from: each slot travels with whatever is in it now */
-    frames: FRAME_SLOTS.map(sl => { const f = frameAt(d.day, sl.role); return { role: sl.role, id: (f && f.id) || '', url: (f && f.url) || '', present: !!(f && (f.url || f.data)) }; }),
+       from: each slot travels as a fetchable link, its hold, and the hash of the
+       bytes. a slot with no published file yet, or one whose bytes could not be
+       hashed, is left out rather than sent as a link that will not resolve - the
+       renderer falls back to its approved edit for a slot it is not given, so the
+       film is always whole. */
+    frames: FRAME_SLOTS.map(sl => {
+      const f = frameAt(d.day, sl.role);
+      const url = frameFileUrl(f);
+      const sha = url ? (FRAME_SHA.get(url) || '') : '';
+      return { role: sl.role, url: url, hold: Math.round((sl.to - sl.from) * 1000) / 1000,
+        sha256: sha, from: sl.from, to: sl.to, id: (f && f.id) || '', present: !!(url && sha) };
+    }).filter(x => x.present),
     poses: poses,
     notes: {
       wavs: 'ten 48 kHz mono wavs, seg0..seg9, spoken from narration and the segment phrases',
@@ -3288,6 +3298,9 @@ async function requestRender(n, auto) {
     payload.posterUploadPath = 'days/' + id + '__poster';
     logPush('ok', LANG === 'en' ? 'Render request' : 'طلب رندر', (LANG === 'en' ? 'his uploaded poster travels with it, ' : 'صورته المرفوعة رايحة مع الطلب، ') + Math.round(upPoster.length / 1024) + ' KB', { dayId: id });
   }
+  /* the hashes the request will carry are read from the published files, so they
+     are fetched once here and the spec is built from them */
+  try { await primeFrameHashes(n); } catch (e) { appLog('error', 'frame-hash', String((e && e.message) || e)); }
   /* the spec travels inside the request: the worker runs render_day.py on it */
   try { payload.spec = buildRenderSpec(d, payload); } catch (e) { appLog('error', 'render-spec', String((e && e.message) || e)); }
   /* the script block and the spec must not disagree about the last thing said */
@@ -4048,21 +4061,21 @@ async function loadPoseUploads(n) {
    كل فريم بيتحفظ في مستنده هو، days/<day>__frame-<role>، زي صور الوضعيات بالظبط:
    الفريم بيتفتح لوحده بالحجم الكامل، ويتستبدل، ويتشال، والرندر بياخد اللي موجود. */
 const FRAME_SLOTS = [
-  { role: '01-hook', ar: '١ · الهوك', en: '1 · Hook', t: '0.00–4.97' },
-  { role: '02-intro', ar: '٢ · الافتتاحية', en: '2 · Intro', t: '4.97–14.46' },
-  { role: '03-code1-typing', ar: '٣ · الكود الأول — كتابة', en: '3 · Code 1 — typing', t: '14.46–18.54' },
-  { role: '04-code1-result', ar: '٤ · الكود الأول — نتيجة', en: '4 · Code 1 — result', t: '18.54–24.02' },
-  { role: '05-code2-typing', ar: '٥ · الكود التاني — كتابة', en: '5 · Code 2 — typing', t: '24.02–29.69' },
-  { role: '06-code2-result', ar: '٦ · الكود التاني — نتيجة', en: '6 · Code 2 — result', t: '29.69–37.12' },
-  { role: '07-code3-typing', ar: '٧ · الكود التالت — كتابة', en: '7 · Code 3 — typing', t: '37.12–41.95' },
-  { role: '08-code3-result', ar: '٨ · الكود التالت — نتيجة', en: '8 · Code 3 — result', t: '41.95–48.36' },
-  { role: '09-code4-typing', ar: '٩ · الكود الرابع — كتابة', en: '9 · Code 4 — typing', t: '48.36–52.84' },
-  { role: '10-code4-result', ar: '١٠ · الكود الرابع — نتيجة', en: '10 · Code 4 — result', t: '52.84–58.82' },
-  { role: '11-code5-typing', ar: '١١ · الكود الخامس — كتابة', en: '11 · Code 5 — typing', t: '58.82–63.93' },
-  { role: '12-code5-result', ar: '١٢ · الكود الخامس — نتيجة', en: '12 · Code 5 — result', t: '63.93–70.67' },
-  { role: '13-summary', ar: '١٣ · الخلاصة', en: '13 · Summary', t: '70.67–74.11' },
-  { role: '14-cta', ar: '١٤ · الختام', en: '14 · CTA', t: '74.11–79.58' },
-  { role: '15-tease', ar: '١٥ · التشويق', en: '15 · Tease', t: '' }
+  { role: '01-hook', ar: '١ · الهوك', en: '1 · Hook', t: '0.00–4.97', from: 0, to: 4.97 },
+  { role: '02-intro', ar: '٢ · الافتتاحية', en: '2 · Intro', t: '4.97–14.46', from: 4.97, to: 14.46 },
+  { role: '03-code1-typing', ar: '٣ · الكود الأول — كتابة', en: '3 · Code 1 — typing', t: '14.46–18.54', from: 14.46, to: 18.54 },
+  { role: '04-code1-result', ar: '٤ · الكود الأول — نتيجة', en: '4 · Code 1 — result', t: '18.54–24.02', from: 18.54, to: 24.02 },
+  { role: '05-code2-typing', ar: '٥ · الكود التاني — كتابة', en: '5 · Code 2 — typing', t: '24.02–29.69', from: 24.02, to: 29.69 },
+  { role: '06-code2-result', ar: '٦ · الكود التاني — نتيجة', en: '6 · Code 2 — result', t: '29.69–37.12', from: 29.69, to: 37.12 },
+  { role: '07-code3-typing', ar: '٧ · الكود التالت — كتابة', en: '7 · Code 3 — typing', t: '37.12–41.95', from: 37.12, to: 41.95 },
+  { role: '08-code3-result', ar: '٨ · الكود التالت — نتيجة', en: '8 · Code 3 — result', t: '41.95–48.36', from: 41.95, to: 48.36 },
+  { role: '09-code4-typing', ar: '٩ · الكود الرابع — كتابة', en: '9 · Code 4 — typing', t: '48.36–52.84', from: 48.36, to: 52.84 },
+  { role: '10-code4-result', ar: '١٠ · الكود الرابع — نتيجة', en: '10 · Code 4 — result', t: '52.84–58.82', from: 52.84, to: 58.82 },
+  { role: '11-code5-typing', ar: '١١ · الكود الخامس — كتابة', en: '11 · Code 5 — typing', t: '58.82–63.93', from: 58.82, to: 63.93 },
+  { role: '12-code5-result', ar: '١٢ · الكود الخامس — نتيجة', en: '12 · Code 5 — result', t: '63.93–70.67', from: 63.93, to: 70.67 },
+  { role: '13-summary', ar: '١٣ · الخلاصة', en: '13 · Summary', t: '70.67–74.11', from: 70.67, to: 74.11 },
+  { role: '14-cta', ar: '١٤ · الختام', en: '14 · CTA', t: '74.11–79.58', from: 74.11, to: 79.58 },
+  { role: '15-tease', ar: '١٥ · التشويق', en: '15 · Tease', t: '', from: 79.58, to: 80.738 }
 ];
 /* the film was built from the frames that were on the page when it was requested.
    when a slot changes afterwards the film is older than the frames, and the page has
@@ -4115,14 +4128,47 @@ function frameAt(n, role) {
   const list = framesOf(n) || [];
   return list.find(f => String(f.role || '') === role) || null;
 }
+function frameFileUrl(f) {
+  if (!f || !f.url) return '';
+  const u = safeUrl(f.url) || '';
+  if (!u) return '';
+  return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + APP_VERSION;
+}
 function frameSrc(f) {
   if (!f) return '';
   /* a frame file that was requested before it was published sits in the browser's
      cache as a 404, and a broken-image mark is what he sees afterwards. the version
      makes the browser ask again for the file this build knows about */
-  const u = f.url ? safeUrl(f.url) : '';
-  if (u) return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + APP_VERSION;
+  const u = frameFileUrl(f);
+  if (u) return u;
   return String(f.data || '');
+}
+/* ---------- what a press says about each frame ----------
+   the film is built from the frames on the page, so each one travels in the request
+   as a link the renderer can fetch with no session, the hold the audio is locked to,
+   and the sha256 of the bytes it will get. the hash is read from the published file
+   itself, not from the copy in the document: the file is what the renderer fetches. */
+const FRAME_SHA = new Map();
+async function sha256OfUrl(url) {
+  if (!url) return '';
+  if (FRAME_SHA.has(url)) return FRAME_SHA.get(url);
+  FRAME_SHA.set(url, '');
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = await res.arrayBuffer();
+    const dig = await crypto.subtle.digest('SHA-256', buf);
+    const hex = Array.prototype.map.call(new Uint8Array(dig), b => ('0' + b.toString(16)).slice(-2)).join('');
+    FRAME_SHA.set(url, hex);
+    return hex;
+  } catch (e) {
+    appLog('error', 'frame-hash', url.split('/').pop() + ': ' + String((e && e.message) || e));
+    return '';
+  }
+}
+async function primeFrameHashes(n) {
+  const list = framesOf(n) || [];
+  await Promise.all(list.map(f => sha256OfUrl(frameFileUrl(f))));
 }
 function framesHtml(d, dis) {
   const en = LANG === 'en';
@@ -4185,7 +4231,7 @@ async function uploadFrame(n, role, file) {
   try {
     const r = await frameEncodeFile(file);
     if (!r.out) throw new Error('encode failed');
-    await frameDoc(n, role).set({ frameDay: Number(n), role: role, data: r.out, bytes: r.out.length, w: r.w, h: r.h, at: new Date().toISOString() });
+    await frameDoc(n, role).set({ frameDay: Number(n), role: role, data: r.out, bytes: r.out.length, w: r.w, h: r.h, at: new Date().toISOString(), publishRequested: new Date().toISOString() });
     logPush('ok', en ? 'Film frame' : 'فريم الفيلم', (en ? 'saved: ' : 'اتحفظ: ') + role + ' · ' + Math.round(r.out.length / 1024) + ' KB');
     await loadFrames(n);
   } catch (e) {
