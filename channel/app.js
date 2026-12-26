@@ -4198,6 +4198,34 @@ function posterEncode(im) {
   err.tooLarge = out ? out.length : 0;
   throw err;
 }
+/* the film's first frame is 1080x1920. a smaller picture is upscaled by the renderer
+   and the opening comes out soft, which is exactly what he saw on day 7. he is told
+   before it is stored, in his own words, and can still go ahead with what he has. */
+function askSmallHook(w, h) {
+  const en = LANG === 'en';
+  return new Promise(resolve => {
+    const box = document.createElement('div');
+    box.id = 'smallHookAsk';
+    box.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(4,8,16,.9);display:flex;align-items:center;justify-content:center;padding:18px';
+    box.innerHTML = `<div style="max-width:440px;background:#101a2b;border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;text-align:right">
+      <strong style="color:#ffd76a;font-size:15px">${en ? 'This picture is smaller than the film frame' : 'الصورة دي أصغر من فريم الفيلم'}</strong>
+      <div style="color:#e8eefc;font-size:13px;line-height:1.7">${en
+        ? 'The picture is ' + w + '×' + h + ' and the film frame is 1080×1920, so the opening of the video will be stretched and will look soft.'
+        : 'الصورة مقاسها ' + w + '×' + h + ' وفريم الفيلم 1080×1920، فبداية الفيديو هتتمدّد وهتطلع مش واضحة.'}
+        <br>${en ? 'Upload the original, bigger picture if you have it.' : 'ارفع الأصل لو موجود، وبكده البداية تطلع واضحة.'}</div>
+      <div style="display:flex;gap:8px;justify-content:flex-start;flex-wrap:wrap">
+        <button type="button" class="btn" data-small-hook="keep">${en ? 'Use it anyway' : 'كمّل بالصورة دي'}</button>
+        <button type="button" class="btn btn-ghost" data-small-hook="cancel">${en ? 'Pick another' : 'ارفع الأصل'}</button>
+      </div></div>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', ev => {
+      const b = ev.target.closest ? ev.target.closest('[data-small-hook]') : null;
+      if (!b) return;
+      box.remove();
+      resolve(b.dataset.smallHook === 'keep');
+    });
+  });
+}
 async function readPosterFile(n, file) {
   const d = state.days.find(x => x.day === n);
   const en = LANG === 'en';
@@ -4206,6 +4234,11 @@ async function readPosterFile(n, file) {
   toast(en ? 'Reading the image…' : 'بيقرا الصورة…', 3000);
   try {
     const im = await fileToImage(file);
+    const iw = im.naturalWidth || im.width || 0, ih = im.naturalHeight || im.height || 0;
+    if ((iw && ih) && (iw < 1080 || ih < 1920)) {
+      const keep = await askSmallHook(iw, ih);
+      if (!keep) { toast(en ? 'Nothing was saved. Pick the original picture.' : 'مفيش حاجة اتحفظت. ارفع الصورة الأصلية.', 6000); return; }
+    }
     const enc = posterEncode(im);
     if (!enc) throw new Error('encode failed');
     await writePoster(n, enc, en ? 'Uploaded hook poster' : 'صورة الهوك المرفوعة');
