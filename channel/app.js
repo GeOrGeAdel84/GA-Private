@@ -759,6 +759,7 @@ async function loadFirestore(quiet = false) {
     loadPublishRequests();
     loadLogos().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
     loadPoses().then(ok => { if (ok && /^#\/day\//.test(location.hash || '')) route(); });
+    loadFrames(Number((location.hash || '').match(/^#\/day\/(\d+)/)?.[1]) || 0).catch(() => {});
     refreshRenderState(); setInterval(refreshRenderState, 15000);
     setInterval(() => {
       const eta = document.getElementById('rEta');
@@ -3007,6 +3008,9 @@ function buildRenderSpec(d, payload) {
     screens: TEMPLATE_SCRIPT.screens,
     narration: String(d.narration || ''),
     poster: { hookWords: [], posterUpload: 'days/' + id + '__poster', url: (ptr && ptr.url) || '', bytes: (ptr && ptr.bytes) || 0, frame: 0 },
+    /* the frames he can see and change on the page are the frames the film is built
+       from: each slot travels with whatever is in it now */
+    frames: FRAME_SLOTS.map(sl => { const f = frameAt(d.day, sl.role); return { role: sl.role, id: (f && f.id) || '', url: (f && f.url) || '', present: !!(f && (f.url || f.data)) }; }),
     poses: poses,
     notes: {
       wavs: 'ten 48 kHz mono wavs, seg0..seg9, spoken from narration and the segment phrases',
@@ -3179,6 +3183,7 @@ async function requestRender(n, auto) {
      reason to send a request the renderer cannot use: the press is refused with
      what is missing and how long ago it was uploaded. */
   if (state.live && poseUploadsOf(n) === null) await loadPoseUploads(n);
+  if (state.live && framesOf(n) === null) await loadFrames(n);
   const poseList = poseUploadsOf(n) || [];
   const posePending = poseList.filter(p => !p.url);
   if (posePending.length && !auto) {
@@ -3924,6 +3929,140 @@ async function loadPoseUploads(n) {
     return [];
   }
 }
+/* ---------- فيلم اليوم: الفريمات اللي الفيلم بيتبني منها ----------
+   كل فريم بيتحفظ في مستنده هو، days/<day>__frame-<role>، زي صور الوضعيات بالظبط:
+   الفريم بيتفتح لوحده بالحجم الكامل، ويتستبدل، ويتشال، والرندر بياخد اللي موجود. */
+const FRAME_SLOTS = [
+  { role: 'screen-1', ar: 'الشاشة ١ · سامسونج', en: 'Screen 1 · Samsung' },
+  { role: 'screen-2', ar: 'الشاشة ٢ · أندرويد', en: 'Screen 2 · Android' },
+  { role: 'screen-3', ar: 'الشاشة ٣ · آيفون', en: 'Screen 3 · iPhone' },
+  { role: 'screen-4', ar: 'الشاشة ٤ · IMEI', en: 'Screen 4 · IMEI' },
+  { role: 'screen-5', ar: 'الشاشة ٥ · تحويل المكالمات', en: 'Screen 5 · Call forwarding' },
+  { role: 'signature', ar: 'فريم التوقيع', en: 'Signature frame' },
+  { role: 'cta', ar: 'فريم الخلاصة', en: 'Summary frame' }
+];
+function framesOf(n) {
+  const m = state.frames || {};
+  return m[Number(n)] || null;
+}
+async function loadFrames(n) {
+  if (!state.live || !state.db) return [];
+  try {
+    const q = await state.db.collection('days').where('frameDay', '==', Number(n)).get({source: 'server'});
+    const list = q.docs.map(x => Object.assign({ id: x.id }, x.data() || {}));
+    state.frames = state.frames || {};
+    state.frames[Number(n)] = list;
+    if (location.hash === '#/day/' + Number(n)) { try { renderDay(Number(n)); } catch (e) {} }
+    return list;
+  } catch (e) {
+    logPush('fail', LANG === 'en' ? 'Film frames' : 'فريمات الفيلم', errText(e));
+    return [];
+  }
+}
+function frameDoc(n, role) {
+  return state.db.collection('days').doc('day-' + String(n).padStart(2, '0') + '__frame-' + role);
+}
+function frameAt(n, role) {
+  const list = framesOf(n) || [];
+  return list.find(f => String(f.role || '') === role) || null;
+}
+function frameSrc(f) {
+  if (!f) return '';
+  return f.url ? safeUrl(f.url) : String(f.data || '');
+}
+function framesHtml(d, dis) {
+  const en = LANG === 'en';
+  const list = framesOf(d.day);
+  const rows = FRAME_SLOTS.map((slot, i) => {
+    const f = frameAt(d.day, slot.role);
+    const src = frameSrc(f);
+    const when = f && f.at ? formatCairoClock(Date.parse(f.at)) : '';
+    const stateTxt = f ? (f.url ? (en ? 'ready' : 'جاهز') : (en ? 'saved in the day' : 'محفوظ في اليوم')) : (en ? 'empty' : 'فاضي');
+    return `<div class="frame-slot" data-frame-slot="${esc(slot.role)}" style="border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px">
+        <strong style="font-size:13px">${esc(String(i + 1) + '. ' + (en ? slot.en : slot.ar))}</strong>
+        <span class="muted small" style="font-size:11px">${esc(stateTxt)}${when ? ' · ' + esc(when) : ''}</span>
+      </div>
+      ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in">
+          <img src="${esc(src)}" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
+        </button>`
+      : `<div class="muted small" style="height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <label class="btn btn-ghost" style="cursor:pointer;display:inline-flex;font-size:12px">${f ? (en ? 'Replace' : 'استبدل') : (en ? 'Upload frame' : 'ارفع الفريم')}
+          <input type="file" accept="image/*" data-frame-upload="${esc(slot.role)}" data-frame-day="${d.day}" style="display:none"${dis}></label>
+        ${src ? `<button type="button" class="btn btn-ghost" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="font-size:12px">${en ? 'Open full size' : 'افتح بالحجم الكامل'}</button>` : ''}
+        ${f ? `<button type="button" class="btn btn-ghost" data-frame-del="${esc(f.id)}" data-frame-day="${d.day}" style="font-size:12px" aria-label="${en ? 'Delete this frame' : 'امسح الفريم ده'}">✕</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="frames" style="margin-top:14px">
+    <h4>${en ? 'Film frames' : 'فريمات الفيلم'}</h4>
+    <p class="muted small">${en ? 'The frames the film is built from, in order. Open any one at full size, replace it, or remove it — the next render uses what is here.' : 'الفريمات اللي الفيلم بيتبني منها بالترتيب. افتح أي واحد بالحجم الكامل، استبدله، أو شيله — الرندر الجاي بياخد اللي موجود هنا.'}</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:8px">${rows}</div>
+  </div>`;
+}
+async function frameEncodeFile(file) {
+  const im = await new Promise((res, rej) => { const i = new Image(); const u = URL.createObjectURL(file); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = rej; i.src = u; });
+  const natW = im.naturalWidth || im.width, natH = im.naturalHeight || im.height;
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d');
+  const enc = sc => {
+    const w = Math.max(1, Math.round(natW * sc)), h = Math.max(1, Math.round(natH * sc));
+    cv.width = w; cv.height = h;
+    cx.clearRect(0, 0, w, h);
+    cx.drawImage(im, 0, 0, w, h);
+    for (const q of [0.92, 0.85, 0.75]) {
+      let out = '';
+      try { out = cv.toDataURL('image/webp', q); } catch (e) { out = ''; }
+      if (out && out.indexOf('data:image/') === 0) return { out: out, w: w, h: h };
+    }
+    return { out: '', w: w, h: h };
+  };
+  for (const sc of [1, 0.8, 0.6, 0.45, 0.3]) {
+    const r = enc(sc);
+    if (r.out && r.out.length <= 620000) return r;
+  }
+  throw new Error('too-large');
+}
+async function uploadFrame(n, role, file) {
+  const en = LANG === 'en';
+  if (!file || !/^image\//.test(file.type || '')) { toast(en ? 'Pick an image file' : 'اختار ملف صورة'); return; }
+  try {
+    const r = await frameEncodeFile(file);
+    if (!r.out) throw new Error('encode failed');
+    await frameDoc(n, role).set({ frameDay: Number(n), role: role, data: r.out, bytes: r.out.length, w: r.w, h: r.h, at: new Date().toISOString() });
+    logPush('ok', en ? 'Film frame' : 'فريم الفيلم', (en ? 'saved: ' : 'اتحفظ: ') + role + ' · ' + Math.round(r.out.length / 1024) + ' KB');
+    await loadFrames(n);
+  } catch (e) {
+    appLog('error', 'frame-upload', String((e && e.message) || e));
+    toast(en ? 'That frame could not be read. Try another image.' : 'الفريم ده ما اتقراش. جرّب صورة تانية.', 6000);
+  }
+}
+async function deleteFrame(n, id) {
+  const en = LANG === 'en';
+  try {
+    await state.db.collection('days').doc(id).delete();
+    logPush('ok', en ? 'Film frame' : 'فريم الفيلم', en ? 'removed' : 'اتشال');
+    await loadFrames(n);
+  } catch (e) { logPush('fail', en ? 'Film frame' : 'فريم الفيلم', errText(e)); }
+}
+function openFrameViewer(n, role) {
+  const f = frameAt(n, role);
+  const src = frameSrc(f);
+  if (!src) return;
+  const slot = FRAME_SLOTS.find(x => x.role === role) || { ar: role, en: role };
+  let box = document.getElementById('frameViewer');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'frameViewer';
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(4,8,16,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px';
+    box.innerHTML = '<div style="display:flex;gap:10px;align-items:center"><strong id="frameViewerTitle" style="color:#fff"></strong><button type="button" id="frameViewerClose" class="btn btn-ghost">✕</button></div><img id="frameViewerImg" alt="" style="max-width:96vw;max-height:86vh;object-fit:contain;border-radius:10px;background:#0b1220">';
+    document.body.appendChild(box);
+    box.addEventListener('click', ev => { if (ev.target === box || ev.target.id === 'frameViewerClose') box.remove(); });
+  }
+  document.getElementById('frameViewerTitle').textContent = LANG === 'en' ? slot.en : slot.ar;
+  document.getElementById('frameViewerImg').src = src;
+}
+
 function posesHtml(d, dis) {
   const en = LANG === 'en';
   const list = poseUploadsOf(d.day);
@@ -4111,6 +4250,7 @@ function waitForPoses(n) {
 }
 function renderDay(n) {
   if (state.live && poseUploadsOf(n) === null) { loadPoseUploads(n); }
+  if (state.live && framesOf(n) === null) { loadFrames(n); }
   try {
   const d = state.days.find(x => x.day === n);
   $('#planMain').hidden = true;
@@ -4160,6 +4300,7 @@ function renderDay(n) {
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
           ${posterUploadHtml(d, DIS)}
           ${posesHtml(d, DIS)}
+          ${framesHtml(d, DIS)}
         </div>
       </div>
     </div>
@@ -5438,6 +5579,15 @@ document.addEventListener('change', e => {
     if (files.length) uploadPoseImages(Number(poseInp.dataset.poseUpload), files);
     return;
   }
+  const frInp = e.target && e.target.closest ? e.target.closest('input[data-frame-upload]') : null;
+  if (frInp) {
+    const f = (frInp.files && frInp.files[0]) || null;
+    const role = frInp.dataset.frameUpload;
+    const day = Number(frInp.dataset.frameDay);
+    frInp.value = '';
+    if (f && role && day) uploadFrame(day, role, f);
+    return;
+  }
   const upInp = e.target && e.target.closest ? e.target.closest('input[data-poster-upload]') : null;
   if (upInp) {
     const f = (upInp.files && upInp.files[0]) || null;
@@ -5535,6 +5685,10 @@ document.addEventListener('paste', e => {
 document.addEventListener('click', async e => {
   const poseDel = e.target && e.target.closest ? e.target.closest('[data-pose-del]') : null;
   if (poseDel) { deletePoseUpload(Number(poseDel.dataset.poseDay), poseDel.dataset.poseDel); return; }
+  const frameOpen = e.target && e.target.closest ? e.target.closest('[data-frame-open]') : null;
+  if (frameOpen) { e.preventDefault(); openFrameViewer(Number(frameOpen.dataset.frameDay), frameOpen.dataset.frameOpen); return; }
+  const frameDel = e.target && e.target.closest ? e.target.closest('[data-frame-del]') : null;
+  if (frameDel) { e.preventDefault(); deleteFrame(Number(frameDel.dataset.frameDay), frameDel.dataset.frameDel); return; }
   const del = e.target && e.target.closest ? e.target.closest('[data-hook-img-del]') : null;
   if (!del) return;
   e.preventDefault();
