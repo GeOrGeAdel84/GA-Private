@@ -4633,12 +4633,23 @@ function renderDay(n) {
       <span class="status3 ${st.cls}">${d.status==='script_only' && !isPublished(d) ? (LANG==='en'?'Script ready':'النص جاهز') : statusLabel(status3(d))}</span></div>
     <div class="glass col" style="margin-top:12px" id="firstScreenBlock">
       ${secHead(LANG === 'en' ? 'First screen' : 'أول سكرين', d.day, 'first', { view: true, dis: DIS })}
-      <div class="day-cols" style="margin-top:8px">
+      /* the film sits beside the hook, not in a band of its own at the bottom: he
+         writes the hook and watches the film in one look, without scrolling past a
+         full-width block to find out what the day's video is */
+      <div class="day-cols day-top" style="margin-top:8px">
         <div class="col">
           ${field(T('title'), 'title', fieldVal(d, 'title', d.title))}
           ${field(T('hook'), 'hook', fieldVal(d, 'hook', ch.hook || d.hook || ''))}
           ${hookEditor(d, lk, DIS)}
         </div>
+        <div class="col" id="videoCol">
+          ${secHead(T('video'), d.day, 'video', { publish: true, dis: DIS })}
+          ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}${d.duration_estimated===true ? ` · ${LANG === 'en' ? 'estimated' : 'تقديري'}` : ''}</p>` : ''}
+          ${videoBlock(d)}
+          ${field(T('videoUrl'), 'videoUrl', dayVideoUrl(d))}
+        </div>
+      </div>
+      <div class="day-cols day-mid" style="margin-top:8px">
         <div class="col" id="posterCol">
           <h4>${T('image')}</h4>
           <div class="poster big${hookPic(d) ? ' is-upload' : ''}" style="max-width:340px"><canvas data-poster-canvas="${d.day}"${hookPic(d) ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;max-width:340px;height:auto;display:block"></canvas></div>
@@ -4667,12 +4678,6 @@ function renderDay(n) {
       ${field(LANG === 'en' ? 'CTA line 2' : 'الـCTA — سطر 2', 'ctaLine2', fieldVal(d, 'ctaLine2', ch.ctaLine2 || ''))}
       ${field(T('cta'), 'cta', fieldVal(d, 'cta', d.cta || ''))}
       ${field(LANG === 'en' ? 'Tomorrow\u2019s tease' : 'تشويق بكرة', 'tease', fieldVal(d, 'tease', d.tease || ''), { area: true, rows: 2 })}
-    </div>
-    <div class="glass col" style="margin-top:12px" id="videoBlock">
-      ${secHead(T('video'), d.day, 'video', { publish: true, dis: DIS })}
-      ${typeof d.duration_seconds === 'number' && d.duration_seconds > 0 ? `<p class="muted small">${LANG === 'en' ? 'Duration' : 'مدة الفيديو'}: ${new Intl.NumberFormat(LANG === 'en' ? 'en' : 'ar-EG').format(d.duration_seconds)} ${LANG === 'en' ? 'seconds' : 'ثانية'}${d.duration_estimated===true ? ` · ${LANG === 'en' ? 'estimated' : 'تقديري'}` : ''}</p>` : ''}
-      ${videoBlock(d)}
-      ${field(T('videoUrl'), 'videoUrl', dayVideoUrl(d))}
     </div>
     <section class="glass col" style="margin-top:12px" id="renderPanel"></section>
     <div class="glass col" style="margin-top:12px" id="publishBlock">
