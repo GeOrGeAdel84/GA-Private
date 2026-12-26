@@ -3933,13 +3933,20 @@ async function loadPoseUploads(n) {
    كل فريم بيتحفظ في مستنده هو، days/<day>__frame-<role>، زي صور الوضعيات بالظبط:
    الفريم بيتفتح لوحده بالحجم الكامل، ويتستبدل، ويتشال، والرندر بياخد اللي موجود. */
 const FRAME_SLOTS = [
-  { role: 'screen-1', ar: 'الشاشة ١ · سامسونج', en: 'Screen 1 · Samsung' },
-  { role: 'screen-2', ar: 'الشاشة ٢ · أندرويد', en: 'Screen 2 · Android' },
-  { role: 'screen-3', ar: 'الشاشة ٣ · آيفون', en: 'Screen 3 · iPhone' },
-  { role: 'screen-4', ar: 'الشاشة ٤ · IMEI', en: 'Screen 4 · IMEI' },
-  { role: 'screen-5', ar: 'الشاشة ٥ · تحويل المكالمات', en: 'Screen 5 · Call forwarding' },
-  { role: 'signature', ar: 'فريم التوقيع', en: 'Signature frame' },
-  { role: 'cta', ar: 'فريم الخلاصة', en: 'Summary frame' }
+  { role: '01-hook', ar: '١ · الهوك', en: '1 · Hook', t: '0.00–4.97' },
+  { role: '02-intro', ar: '٢ · الافتتاحية', en: '2 · Intro', t: '4.97–14.46' },
+  { role: '03-code1-typing', ar: '٣ · الكود الأول — كتابة', en: '3 · Code 1 — typing', t: '14.46–18.54' },
+  { role: '04-code1-result', ar: '٤ · الكود الأول — نتيجة', en: '4 · Code 1 — result', t: '18.54–24.02' },
+  { role: '05-code2-typing', ar: '٥ · الكود التاني — كتابة', en: '5 · Code 2 — typing', t: '24.02–29.69' },
+  { role: '06-code2-result', ar: '٦ · الكود التاني — نتيجة', en: '6 · Code 2 — result', t: '29.69–37.12' },
+  { role: '07-code3-typing', ar: '٧ · الكود التالت — كتابة', en: '7 · Code 3 — typing', t: '37.12–41.95' },
+  { role: '08-code3-result', ar: '٨ · الكود التالت — نتيجة', en: '8 · Code 3 — result', t: '41.95–48.36' },
+  { role: '09-code4-typing', ar: '٩ · الكود الرابع — كتابة', en: '9 · Code 4 — typing', t: '48.36–52.84' },
+  { role: '10-code4-result', ar: '١٠ · الكود الرابع — نتيجة', en: '10 · Code 4 — result', t: '52.84–58.82' },
+  { role: '11-code5-typing', ar: '١١ · الكود الخامس — كتابة', en: '11 · Code 5 — typing', t: '58.82–63.93' },
+  { role: '12-code5-result', ar: '١٢ · الكود الخامس — نتيجة', en: '12 · Code 5 — result', t: '63.93–70.67' },
+  { role: '13-summary', ar: '١٣ · الخلاصة', en: '13 · Summary', t: '70.67–74.11' },
+  { role: '14-cta', ar: '١٤ · الختام', en: '14 · CTA', t: '74.11–79.58' }
 ];
 function framesOf(n) {
   const m = state.frames || {};
@@ -3980,11 +3987,11 @@ function framesHtml(d, dis) {
     const stateTxt = f ? (f.url ? (en ? 'ready' : 'جاهز') : (en ? 'saved in the day' : 'محفوظ في اليوم')) : (en ? 'empty' : 'فاضي');
     return `<div class="frame-slot" data-frame-slot="${esc(slot.role)}" style="border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0">
       <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px">
-        <strong style="font-size:13px">${esc(String(i + 1) + '. ' + (en ? slot.en : slot.ar))}</strong>
-        <span class="muted small" style="font-size:11px">${esc(stateTxt)}${when ? ' · ' + esc(when) : ''}</span>
+        <strong style="font-size:12.5px">${esc(en ? slot.en : slot.ar)}</strong>
+        <span class="muted small" style="font-size:11px">${esc(slot.t)} · ${esc(stateTxt)}</span>
       </div>
       ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in">
-          <img src="${esc(src)}" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
+          <img src="${esc(src)}" alt="" style="width:100%;aspect-ratio:9/16;max-height:360px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
         </button>`
       : `<div class="muted small" style="height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -3998,7 +4005,7 @@ function framesHtml(d, dis) {
   return `<div class="frames" style="margin-top:14px">
     <h4>${en ? 'Film frames' : 'فريمات الفيلم'}</h4>
     <p class="muted small">${en ? 'The frames the film is built from, in order. Open any one at full size, replace it, or remove it — the next render uses what is here.' : 'الفريمات اللي الفيلم بيتبني منها بالترتيب. افتح أي واحد بالحجم الكامل، استبدله، أو شيله — الرندر الجاي بياخد اللي موجود هنا.'}</p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:8px">${rows}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px">${rows}</div>
   </div>`;
 }
 async function frameEncodeFile(file) {
