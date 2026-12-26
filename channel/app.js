@@ -1889,7 +1889,19 @@ function videoBlock(d) {
   if (links) return links;
 
   const u = dayVideoUrl(d);
-  if (!u) return '<div class="poster big"><span class="poster-ph">' + (d.day === 3 && d.status !== 'published' ? (LANG === 'en' ? 'Not published' : 'مش منشور') : T('noVideo')) + '</span></div>';
+  /* no film yet is still the film's shape: the same 9:16 panel the player will
+     take, carrying the day's own poster, so the row around it is not distorted by
+     an empty box - and one line saying what fills it. nothing invented: his own
+     picture and his own words. */
+  if (!u) {
+    const po = posterFor(d);
+    const label = d.day === 3 && d.status !== 'published' ? (LANG === 'en' ? 'Not published' : 'مش منشور') : T('noVideo');
+    return '<div class="film film-empty">' +
+      (po ? '<img class="film-video" src="' + esc(po) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : '<div class="film-video"></div>') +
+      '<div class="film-empty-note"><strong>' + label + '</strong>' +
+      '<span>' + (LANG === 'en' ? 'Press “Render” and the film lands here' : 'دوس «جهّز» والفيلم بيتحط هنا') + '</span></div>' +
+      '</div>';
+  }
   const isYt = /youtube\.com|youtu\.be/.test(u);
   const isImg = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u);
   if (/drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(u)) return '<div class="poster big"><span class="poster-ph">' + (LANG === 'en' ? 'The video is not on the page yet' : 'الفيديو لسه مش على الصفحة') + '</span></div>';
