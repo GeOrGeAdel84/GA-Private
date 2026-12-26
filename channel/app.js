@@ -4229,11 +4229,11 @@ function framesHtml(d, dis) {
     return `<div class="frame-slot" data-frame-slot="${esc(slot.role)}" style="border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0;height:100%">
       <strong style="font-size:12.5px;line-height:1.3;height:34px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(en ? slot.en : slot.ar)}</strong>
       <span class="muted small" style="font-size:11px;line-height:1.2;height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(slot.t)} · ${esc(stateTxt)}</span>
-      ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in;flex:1 1 auto;min-height:0;display:block">
+      ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in;flex:0 0 auto;aspect-ratio:9/16;min-height:0;display:block">
           <img src="${esc(f && f.thumbUrl ? safeUrl(f.thumbUrl) : src)}" alt="" loading="eager" decoding="async" style="width:100%;height:100%;max-height:240px;object-fit:contain;border-radius:8px;background:transparent;display:block">
         </button>`
       : `<div class="muted small frame-void" style="flex:1 1 auto;min-height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-content:flex-start;min-height:58px">
+      <div style="display:flex;gap:4px;flex-wrap:wrap;align-content:flex-start;min-height:44px">
         <label class="btn btn-ghost" style="cursor:pointer;display:inline-flex;font-size:12px">${f ? (en ? 'Replace' : 'استبدل') : (en ? 'Upload frame' : 'ارفع الفريم')}
           <input type="file" accept="image/*" data-frame-upload="${esc(slot.role)}" data-frame-day="${d.day}" style="display:none"${dis}></label>
         ${src ? `<button type="button" class="btn btn-ghost" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="font-size:12px">${en ? 'Open full size' : 'افتح بالحجم الكامل'}</button>` : ''}
@@ -4244,7 +4244,7 @@ function framesHtml(d, dis) {
   return `<div class="frames" style="margin-top:14px">
     <h4>${en ? 'Film frames' : 'فريمات الفيلم'}</h4>
     <p class="muted small">${en ? 'The frames the film is built from, in order. Open any one at full size, replace it, or remove it — the next render uses what is here.' : 'الفريمات اللي الفيلم بيتبني منها بالترتيب. افتح أي واحد بالحجم الكامل، استبدله، أو شيله — الرندر الجاي بياخد اللي موجود هنا.'}</p>
-    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:8px;margin-top:8px">${rows}</div>
+    <div class="frames-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:1fr;gap:6px;margin-top:8px">${rows}</div>
   </div>`;
 }
 async function frameEncodeFile(file) {
@@ -4655,9 +4655,9 @@ function renderDay(n) {
           <div class="poster big${hookPic(d) ? ' is-upload' : ''}" style="max-width:340px"><canvas data-poster-canvas="${d.day}"${hookPic(d) ? ' data-poster-full="1"' : ''} width="${POSTER_W}" height="${POSTER_H}" style="width:100%;max-width:340px;height:auto;display:block"></canvas></div>
           ${field(T('imageUrl'), 'imageUrl', d.imageUrl || '')}
           ${posterUploadHtml(d, DIS)}
-          ${posesHtml(d, DIS)}
         </div>
         <div class="col" id="framesCol">${framesHtml(d, DIS)}</div>
+        <div class="col" id="posesCol">${posesHtml(d, DIS)}</div>
       </div>
     </div>
     <div class="glass col" style="margin-top:12px" id="lookNote">
