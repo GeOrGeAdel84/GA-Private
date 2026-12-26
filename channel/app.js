@@ -3194,10 +3194,11 @@ function buildRenderSpec(d, payload) {
     title: String(d.title || ''),
     hook: String(hookText(d) || ''),
     hookWords: hookWords(d),
-    /* the poses and the hook picture are all the white adidas t-shirt, so the spec
-       says that: an outfit that disagrees with the poses renders the wrong clothes */
-    outfit: { type: 'tshirt', color: '#FFFFFF', colorName: 'أبيض' },
-    logo: { id: 'adidas', size: 'large' },
+    /* the garment comes from the day's own clothing fields, which were set from the
+       poses he actually shot: a spec that hardcodes a garment renders clothes the
+       film's own stills do not wear. no brand saved is a real answer, sent as null. */
+    outfit: { type: (payload.outfit && payload.outfit.type) || 'hoodie', color: (payload.outfit && payload.outfit.color) || '', colorName: (payload.outfit && payload.outfit.colorName) || '' },
+    logo: (payload.outfit && payload.outfit.logoId) ? { id: payload.outfit.logoId, size: payload.outfit.logoSize || 'large', ink: payload.outfit.logoInk || '' } : null,
     gaps: TEMPLATE_SCRIPT.gaps,
     segments: TEMPLATE_SCRIPT.segments,
     screens: TEMPLATE_SCRIPT.screens,
@@ -3209,7 +3210,7 @@ function buildRenderSpec(d, payload) {
        hashed, is left out rather than sent as a link that will not resolve - the
        renderer falls back to its approved edit for a slot it is not given, so the
        film is always whole. */
-    frames: FRAME_SLOTS.map(sl => {
+    frames: frameSlotsFor(d.day).map(sl => {
       const f = frameAt(d.day, sl.role);
       /* a typing segment travels as its run: the segment's url is the first still,
          its hash is that still's hash, and the stills ride beside it with their own
@@ -4246,7 +4247,7 @@ async function loadPoseUploads(n) {
 /* ---------- فيلم اليوم: الفريمات اللي الفيلم بيتبني منها ----------
    كل فريم بيتحفظ في مستنده هو، days/<day>__frame-<role>، زي صور الوضعيات بالظبط:
    الفريم بيتفتح لوحده بالحجم الكامل، ويتستبدل، ويتشال، والرندر بياخد اللي موجود. */
-const FRAME_SLOTS = [
+const FRAME_SLOTS_DAY7 = [
   { role: '01-hook', ar: '١ · الهوك', en: '1 · Hook', t: '0.00–4.97', from: 0, to: 4.97 },
   { role: '02-intro', ar: '٢ · الافتتاحية', en: '2 · Intro', t: '4.97–14.46', from: 4.97, to: 14.46 },
   { role: '03-code1-typing', ar: '٣ · الكود الأول — كتابة', en: '3 · Code 1 — typing', t: '14.46–18.54', from: 14.46, to: 18.54 },
@@ -4267,7 +4268,7 @@ const FRAME_SLOTS = [
    carrying anything else is held by the renderer, which names the delta in
    milliseconds and renders nothing. the label under each card is drawn from the same
    numbers, so what he reads and what the request sends cannot drift apart. */
-const FRAME_HOLDS = [
+const FRAME_HOLDS_DAY7 = [
   ['01-hook', 5.537],
   ['02-intro', 8.732],
   ['03-code1-typing', 4.939],
@@ -4284,10 +4285,79 @@ const FRAME_HOLDS = [
   ['14-cta', 2.121],
   ['15-tease', 3.418]
 ];
-(function stampFrameHolds() {
+/* every day's film is its own cut. the slots are the segments the renderer's
+   manifest names, in its order, with its holds - so a day whose film is not day 7's
+   film shows its own fifteen or ten cards instead of day 7's code segments. a day
+   with no table shows no slots and sends no frames; nothing is invented for it. */
+const FRAME_SLOTS_DAY8 = [
+  { role: '01-hook', ar: '١ · الهوك', en: '1 · Hook' },
+  { role: '02-problem', ar: '٢ · المشكلة', en: '2 · Problem' },
+  { role: '03-iphone-one', ar: '٣ · آيفون — أول', en: '3 · iPhone 1' },
+  { role: '04-iphone-two', ar: '٤ · آيفون — تاني', en: '4 · iPhone 2' },
+  { role: '05-android-one', ar: '٥ · أندرويد — أول', en: '5 · Android 1' },
+  { role: '06-android-two', ar: '٦ · أندرويد — تاني', en: '6 · Android 2' },
+  { role: '07-samsung', ar: '٧ · سامسونج', en: '7 · Samsung' },
+  { role: '08-empty-bin', ar: '٨ · السلة فاضية', en: '8 · Empty bin' },
+  { role: '09-icloud-warning', ar: '٩ · تحذير آي كلاود', en: '9 · iCloud warning' },
+  { role: '10-software-claim', ar: '١٠ · كلام البرامج', en: '10 · Software claim' },
+  { role: '11-realistic', ar: '١١ · الواقعي', en: '11 · Realistic' },
+  { role: '12-auto-backup', ar: '١٢ · النسخ التلقائي', en: '12 · Auto backup' },
+  { role: '13-idea', ar: '١٣ · الفكرة', en: '13 · Idea' },
+  { role: '14-cta', ar: '١٤ · الختام', en: '14 · CTA' },
+  { role: '15-tease', ar: '١٥ · التشويق', en: '15 · Tease' }
+];
+const FRAME_HOLDS_DAY8 = [
+  ['01-hook', 2.114],
+  ['02-problem', 11.545],
+  ['03-iphone-one', 4.550],
+  ['04-iphone-two', 12.991],
+  ['05-android-one', 5.560],
+  ['06-android-two', 9.012],
+  ['07-samsung', 5.168],
+  ['08-empty-bin', 3.190],
+  ['09-icloud-warning', 8.127],
+  ['10-software-claim', 8.415],
+  ['11-realistic', 5.040],
+  ['12-auto-backup', 8.291],
+  ['13-idea', 3.397],
+  ['14-cta', 3.333],
+  ['15-tease', 4.366]
+];
+const FRAME_SLOTS_DAY9 = [
+  { role: '01-hook', ar: '١ · الهوك', en: '1 · Hook' },
+  { role: '02-problem', ar: '٢ · المشكلة', en: '2 · Problem' },
+  { role: '03-iphone-one', ar: '٣ · آيفون — أول', en: '3 · iPhone 1' },
+  { role: '04-iphone-two', ar: '٤ · آيفون — تاني', en: '4 · iPhone 2' },
+  { role: '05-android', ar: '٥ · أندرويد', en: '5 · Android' },
+  { role: '06-cache', ar: '٦ · الكاش', en: '6 · Cache' },
+  { role: '07-cleaning', ar: '٧ · التنضيف', en: '7 · Cleaning' },
+  { role: '08-idea', ar: '٨ · الفكرة', en: '8 · Idea' },
+  { role: '09-cta', ar: '٩ · الختام', en: '9 · CTA' },
+  { role: '10-tease', ar: '١٠ · التشويق', en: '10 · Tease' }
+];
+const FRAME_HOLDS_DAY9 = [
+  ['01-hook', 5.662],
+  ['02-problem', 9.007],
+  ['03-iphone-one', 19.193],
+  ['04-iphone-two', 17.954],
+  ['05-android', 15.992],
+  ['06-cache', 10.216],
+  ['07-cleaning', 5.819],
+  ['08-idea', 3.514],
+  ['09-cta', 2.849],
+  ['10-tease', 5.058]
+];
+const FRAME_TABLES = {
+  7: { slots: FRAME_SLOTS_DAY7, holds: FRAME_HOLDS_DAY7 },
+  8: { slots: FRAME_SLOTS_DAY8, holds: FRAME_HOLDS_DAY8 },
+  9: { slots: FRAME_SLOTS_DAY9, holds: FRAME_HOLDS_DAY9 }
+};
+function frameSlotsFor(n) { const t = FRAME_TABLES[Number(n)]; return (t && t.slots) || []; }
+function frameHoldsFor(n) { const t = FRAME_TABLES[Number(n)]; return (t && t.holds) || []; }
+function stampFrameHolds(slots, holds) {
   let at = 0;
-  FRAME_SLOTS.forEach((sl, i) => {
-    const h = FRAME_HOLDS[i];
+  slots.forEach((sl, i) => {
+    const h = holds[i];
     if (!h || h[0] !== sl.role) throw new Error('frame holds out of order at ' + sl.role);
     sl.hold = h[1];
     sl.from = Math.round(at * 1000) / 1000;
@@ -4295,7 +4365,8 @@ const FRAME_HOLDS = [
     sl.to = at;
     sl.t = sl.from.toFixed(2) + '–' + sl.to.toFixed(2);
   });
-})();
+}
+Object.keys(FRAME_TABLES).forEach(k => stampFrameHolds(FRAME_TABLES[k].slots, FRAME_TABLES[k].holds));
 
 /* the keystroke runs. a typing segment is not one picture: it is a run of stills,
    one per keystroke, and the film is built from that run. the run's urls, hashes and
@@ -4514,7 +4585,7 @@ function framesHtml(d, dis) {
   const en = LANG === 'en';
   const list = framesOf(d.day);
   ensureStills();
-  const rows = FRAME_SLOTS.map((slot, i) => {
+  const rows = frameSlotsFor(d.day).map((slot, i) => {
     const f = frameAt(d.day, slot.role);
     const run = stillRunFor(slot);
     const src = frameSrc(f);
@@ -4597,7 +4668,7 @@ function frameViewerItems(n) {
   const d = state.days.find(x => x.day === Number(n));
   const hookRaw = d ? String(posterFor(d) || '') : '';
   if (hookRaw) out.push({ key: 'hook', title: (en ? 'Hook picture' : 'صورة الهوك'), src: /^data:image\//.test(hookRaw) ? hookRaw : (safeUrl(hookRaw) || hookRaw) });
-  FRAME_SLOTS.forEach(slot => {
+  frameSlotsFor(n).forEach(slot => {
     const f = frameAt(n, slot.role);
     const src = frameSrc(f);
     if (src) out.push({ key: slot.role, title: (en ? slot.en : slot.ar), src: src });
