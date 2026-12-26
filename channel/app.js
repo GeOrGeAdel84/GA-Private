@@ -5331,7 +5331,6 @@ function bindFilms() {
 
 function paintDraftBar(n) {
   paintPoster(n);
-  syncRenderButton(n);
   /* the block's own Save button is drawn with `disabled` when it renders, and a
      text edit only repaints this bar - so the button stayed disabled after he
      typed and pressing it did nothing at all. every section button is
@@ -5355,12 +5354,12 @@ function paintDraftBar(n) {
   if (btn) btn.disabled = !c;
   const saveBtn = document.querySelector('[data-save-all]');
   if (saveBtn) saveBtn.disabled = false;
-  const gen = document.querySelector('#dayDetail [data-render]');
-  if (gen) {
-    const ok = !!(state.savedOk && state.savedOk[n]) && state.live;
-    gen.disabled = !ok;
-    gen.classList.toggle('is-locked', !ok);
-  }
+  /* the button was re-locked here with the old rule - confirmation or nothing -
+     right after the markup had drawn it live because nothing was pending. that is
+     the whole reason it stayed dark: this bar runs on every draft change, so the
+     stricter rule always won. the bar now asks syncRenderButton, which applies the
+     one rule the markup uses. */
+  syncRenderButton(n);
 }
 /* the hook lives inside choices, with the word colours. staging it as a plain
    field made the save compare it with a top level copy and read it back from
