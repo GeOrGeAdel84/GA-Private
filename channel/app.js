@@ -2725,6 +2725,9 @@ function mergeRenderRow(row) {
   const v = Number(String(row.version || '').replace(/[^0-9.]/g, '')) || 0;
   if (v > (Number(SHEET_MAX[id]) || 0)) SHEET_MAX[id] = v;
   const cv = Number(cur.version) || 0;
+  /* publishing is a state the page was told about from outside the sheet; a row that
+     only says queued or running must not take it back to waiting */
+  if (cur.status === 'publishing' && (String(row.status) === 'queued' || String(row.status) === 'running')) return;
   if (String(row.status) === 'done') {
     const prevDone = state.rendersDone[id];
     const pv = Number(prevDone && prevDone.version) || 0;
