@@ -1324,6 +1324,16 @@ function renderPlan() {
       </button></div>`;
     }
   };
+  const cardPic = d => {
+    const thumb = String(d.thumbUrl || '');
+    const data = String(d.thumbData || '');
+    const src = thumb ? (safeUrl(thumb) || thumb) : (/^data:image\//.test(data) ? data : '');
+    if (src) return `<img class="card-thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" style="height:363px;width:auto;max-width:100%;display:block">`;
+    return `<div style="height:363px;width:100%;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px;text-align:center;background:#0d1526;border-radius:8px">
+      <strong style="font-size:13px;color:#fff;line-height:1.35">${esc(String(d.title || ''))}</strong>
+      <span class="muted small" style="font-size:11px">${esc(String(d.platform || ''))}${d.date ? ' · ' + esc(String(dateLabel(d.date))) : ''}</span>
+    </div>`;
+  };
   const cardInner = d => {
     const st = STATUS3[status3(d)];
     const rsCard = renderState(d.day);
@@ -1341,9 +1351,7 @@ function renderPlan() {
     const editChip = '';
     return `<div class="day-cell">
       <button class="day-card glass" data-day="${d.day}">
-      <div class="poster" style="display:flex;justify-content:center;align-items:flex-start">${d.thumbUrl
-        ? `<img class="card-thumb" src="${esc(safeUrl(d.thumbUrl))}" alt="" loading="lazy" decoding="async" style="height:220px;width:auto;max-width:100%;display:block">`
-        : `<canvas data-poster-canvas="${d.day}" width="360" height="640" style="height:220px;width:auto;max-width:100%;display:block"></canvas>`}
+      <div class="poster" style="display:flex;justify-content:center;align-items:flex-start">${cardPic(d)}
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
       </div>
@@ -2470,7 +2478,14 @@ function watchRenders() {
         }
         if (data.status === 'done' && data.videoUrl) applyRender(data);
         if ((data.status === 'done' || data.status === 'failed') && data.script) stripRenderScript(doc.id, data.status);
-        if (prev && prev.status !== 'done' && data.status === 'done') toast((LANG === 'en' ? 'The video is ready' : 'الفيديو جاهز') + (data.version ? ' · ' + (LANG === 'en' ? 'v' : 'نسخة ') + perfNum(data.version) : ''));
+        if (prev && prev.status !== 'done' && data.status === 'done') {
+          /* a finished render is not a film on the page: the push lands after it, so
+             the toast says which of the two happened instead of calling both ready */
+          const onPage = !!(data.videoUrl && repoMediaFile(doc.id, Number(data.version) || 0, 'video'));
+          toast((onPage ? (LANG === 'en' ? 'The video is ready' : 'الفيديو جاهز')
+                        : (LANG === 'en' ? 'The film is finished - it is being uploaded to the page' : 'الفيلم خلص — بيترفع على الصفحة'))
+            + (data.version ? ' · ' + (LANG === 'en' ? 'v' : 'نسخة ') + perfNum(data.version) : ''));
+        }
       });
       const m = (location.hash || '').match(/^#\/day\/(\d+)/);
       if (m) paintRender(Number(m[1]));

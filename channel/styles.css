@@ -296,7 +296,8 @@ body.light .ios-notify-hint{background:#fff;color:#0f172a;border-color:rgba(15,2
 .h-en{font-size:12px;font-weight:600;color:var(--muted);margin-inline-start:8px;letter-spacing:.3px}
 .icon-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.05);cursor:pointer;font-size:15px;line-height:1}
 /* day card: taller poster + hook */
-.day-card .poster{aspect-ratio:9/16}
+.day-card .poster{aspect-ratio:auto;height:363px}
+.day-card .poster img,.day-card .poster canvas{width:auto;height:100%;max-width:100%;object-fit:contain;display:block}
 .poster-hook{position:absolute;inset-inline:0;bottom:0;padding:10px 10px 12px;font-size:11px;font-weight:700;line-height:1.5;color:#f1f5f9;
   background:linear-gradient(to top,rgba(6,13,31,.96),rgba(6,13,31,.75) 60%,transparent);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .day-card .status3{margin:0 12px 12px;align-self:flex-start}
