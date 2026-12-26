@@ -4132,16 +4132,18 @@ function framesHtml(d, dis) {
     const src = frameSrc(f);
     const when = f && f.at ? formatCairoClock(Date.parse(f.at)) : '';
     const stateTxt = f ? (f.url ? (en ? 'ready' : 'جاهز') : (en ? 'saved in the day' : 'محفوظ في اليوم')) : (en ? 'empty' : 'فاضي');
-    return `<div class="frame-slot" data-frame-slot="${esc(slot.role)}" style="border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px">
-        <strong style="font-size:12.5px">${esc(en ? slot.en : slot.ar)}</strong>
-        <span class="muted small" style="font-size:11px">${esc(slot.t)} · ${esc(stateTxt)}</span>
-      </div>
-      ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in">
-          <img src="${esc(f && f.thumbUrl ? safeUrl(f.thumbUrl) : src)}" alt="" loading="eager" decoding="async" style="width:100%;aspect-ratio:9/16;max-height:240px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
+    /* every card is the same height and every picture starts on the same line:
+       the title keeps a fixed two lines whatever it says, the picture takes the
+       room that is left, and the buttons sit under it - so one long title can no
+       longer push its own picture down and break the row */
+    return `<div class="frame-slot" data-frame-slot="${esc(slot.role)}" style="border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0;height:100%">
+      <strong style="font-size:12.5px;line-height:1.3;height:34px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(en ? slot.en : slot.ar)}</strong>
+      <span class="muted small" style="font-size:11px;line-height:1.2;height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(slot.t)} · ${esc(stateTxt)}</span>
+      ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in;flex:1 1 auto;min-height:0;display:block">
+          <img src="${esc(f && f.thumbUrl ? safeUrl(f.thumbUrl) : src)}" alt="" loading="eager" decoding="async" style="width:100%;height:100%;max-height:240px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
         </button>`
-      : `<div class="muted small" style="height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
+      : `<div class="muted small" style="flex:1 1 auto;min-height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-content:flex-start;min-height:58px">
         <label class="btn btn-ghost" style="cursor:pointer;display:inline-flex;font-size:12px">${f ? (en ? 'Replace' : 'استبدل') : (en ? 'Upload frame' : 'ارفع الفريم')}
           <input type="file" accept="image/*" data-frame-upload="${esc(slot.role)}" data-frame-day="${d.day}" style="display:none"${dis}></label>
         ${src ? `<button type="button" class="btn btn-ghost" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="font-size:12px">${en ? 'Open full size' : 'افتح بالحجم الكامل'}</button>` : ''}
@@ -4152,7 +4154,7 @@ function framesHtml(d, dis) {
   return `<div class="frames" style="margin-top:14px">
     <h4>${en ? 'Film frames' : 'فريمات الفيلم'}</h4>
     <p class="muted small">${en ? 'The frames the film is built from, in order. Open any one at full size, replace it, or remove it — the next render uses what is here.' : 'الفريمات اللي الفيلم بيتبني منها بالترتيب. افتح أي واحد بالحجم الكامل، استبدله، أو شيله — الرندر الجاي بياخد اللي موجود هنا.'}</p>
-    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px">${rows}</div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:8px;margin-top:8px">${rows}</div>
   </div>`;
 }
 async function frameEncodeFile(file) {
