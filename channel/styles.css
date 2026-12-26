@@ -307,6 +307,7 @@ body.light .ios-notify-hint{background:#fff;color:#0f172a;border-color:rgba(15,2
 .pub-tab{position:absolute;top:11px;inset-inline-start:-7px;padding:3px 10px;border-radius:7px;font-size:10px;font-weight:800;color:#08131f;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.45);z-index:4}
 .pub-tab.ok{background:#34d399}
 .pub-tab.no{background:#f87171}
+.pub-tab.day-tab{inset-inline-start:auto;inset-inline-end:-7px;background:rgba(245,197,66,.94);color:#1a1205}
 .day-line{font-size:11.5px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e2e8f0;padding:0 2px;direction:rtl;text-align:right}
 .day-line b{color:#f5c542;font-weight:900}
 .day-line .muted{color:#94a3b8}

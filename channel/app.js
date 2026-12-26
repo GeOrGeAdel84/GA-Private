@@ -1374,10 +1374,13 @@ function renderPlan() {
     /* «جاري التعديل» is off every card: it made a finished plan read like a page of drafts */
     const editChip = '';
     const pubTab = `<span class="pub-tab ${isPublished(d) ? 'ok' : 'no'}">${esc(stLabel)}</span>`;
+    /* the other edge carries the day, so a card says which day it is without a word
+       inside the picture */
+    const dayTab = `<span class="pub-tab day-tab">${LANG === 'en' ? 'Day ' : 'يوم '}${perfNum(d.day)}</span>`;
     return `<div class="day-cell">
       <div class="day-wrap">
         <button class="day-card glass" data-day="${d.day}">
-          <div class="poster">${cardPic(d, stLabel, rsCard.v && !isPublished(d) ? 'st-app' : st.cls)}${pubTab}</div>
+          <div class="poster">${cardPic(d, stLabel, rsCard.v && !isPublished(d) ? 'st-app' : st.cls)}${pubTab}${dayTab}</div>
         </button>
         <div class="day-line"><b>${perfNum(d.day)}</b> ${esc(d.title)} <span class="muted">· ${p ? pLabel(p) : esc(d.platform || '')} · ${dateLabel(d.date)}</span></div>
       </div>
