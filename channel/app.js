@@ -1314,6 +1314,17 @@ function renderPlan() {
     </div>`;
   };
   const card = d => {
+    try { return cardInner(d); }
+    catch (err) {
+      logPush('error', 'كارت يوم ' + d.day, String((err && err.message) || err));
+      return `<div class="day-cell"><button class="day-card glass" data-day="${d.day}">
+        <div class="poster"><span class="day-num">${d.day}</span></div>
+        <div class="day-meta"><h4>${esc(String(d.title || ''))}</h4><div class="day-sub">${esc(String(d.platform || ''))}</div></div>
+        <div class="day-state-chips"><span class="status3">${(LANG === 'en' ? 'could not draw this card' : 'الكارت ده ما اترسمش')}</span></div>
+      </button></div>`;
+    }
+  };
+  const cardInner = d => {
     const st = STATUS3[status3(d)];
     const rsCard = renderState(d.day);
     /* a version that finished is the day's state on the card: the status field is
@@ -1330,7 +1341,9 @@ function renderPlan() {
     const editChip = '';
     return `<div class="day-cell">
       <button class="day-card glass" data-day="${d.day}">
-      <div class="poster"><canvas data-poster-canvas="${d.day}" width="360" height="640" style="width:100%;height:auto;display:block"></canvas>
+      <div class="poster">${d.thumbUrl
+        ? `<img class="card-thumb" src="${esc(safeUrl(d.thumbUrl))}" alt="" loading="lazy" decoding="async" style="width:100%;height:auto;display:block">`
+        : `<canvas data-poster-canvas="${d.day}" width="360" height="640" style="width:100%;height:auto;display:block"></canvas>`}
         <span class="day-num">${d.day}</span>
         ${lk.locked ? '<span class="lockchip" title="' + (lk.reason === 'published' ? T('lockPub') : T('lockSoon')) + '">' + LOCK_SVG + '</span>' : ''}
       </div>
@@ -4021,7 +4034,7 @@ function framesHtml(d, dis) {
         <span class="muted small" style="font-size:11px">${esc(slot.t)} · ${esc(stateTxt)}</span>
       </div>
       ${src ? `<button type="button" class="frame-open" data-frame-open="${esc(slot.role)}" data-frame-day="${d.day}" style="padding:0;border:0;background:none;cursor:zoom-in">
-          <img src="${esc(src)}" alt="" loading="eager" decoding="async" style="width:100%;aspect-ratio:9/16;max-height:240px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
+          <img src="${esc(f && f.thumbUrl ? safeUrl(f.thumbUrl) : src)}" alt="" loading="eager" decoding="async" style="width:100%;aspect-ratio:9/16;max-height:240px;object-fit:contain;border-radius:8px;background:#0b1220;display:block">
         </button>`
       : `<div class="muted small" style="height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);border-radius:8px">${en ? 'no frame yet' : 'مفيش فريم لسه'}</div>`}
       <div style="display:flex;gap:6px;flex-wrap:wrap">
