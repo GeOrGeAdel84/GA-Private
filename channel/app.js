@@ -1877,7 +1877,12 @@ function platformLinks(links) {
    an older version, or a Drive page link, must never beat it. */
 function dayVideoUrl(d) {
   const repo = (repoMedia(d.day) || {}).video || repoMediaBest(dayDocId(d.day), 'video', 9999) || '';
-  const stored = safeUrl(d.videoUrl) || '';
+  /* the day document stores the film as a path inside the site, not as an absolute
+     url - and safeUrl only accepts absolute ones, so the player fell back to the
+     repo listing and showed nothing whenever that listing had not loaded yet. a
+     relative media path is resolved against the page itself. */
+  const raw = String(d.videoUrl || '').trim();
+  const stored = safeUrl(raw) || (/\.(mp4|webm|m4v)(\?|$)/i.test(raw) ? raw : '');
   /* a Drive page is not a video: the player cannot stream it, and a stored Drive
      link must never outrank the file that is published and playable */
   const hosted = /drive\.google\.com|docs\.google\.com|dropbox\.com/i.test(stored);
