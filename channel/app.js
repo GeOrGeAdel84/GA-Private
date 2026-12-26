@@ -4254,7 +4254,10 @@ function loadStillManifest() {
       const arr = Array.isArray(j) ? j : (j.stills || j.frames || j.entries || []);
       const map = new Map();
       arr.forEach(x => {
-        const i = Number(x && x.index);
+        /* the manifest names its still by its file name, '001.webp', not by a bare
+           number: the number inside it is the index the ranges are written in */
+        const m = String((x && x.index) == null ? '' : x.index).match(/(\d+)/);
+        const i = m ? Number(m[1]) : 0;
         if (!i) return;
         map.set(i, { index: i, url: ksAbs(x.url), sha256: String(x.sha256 || '').trim().toLowerCase(), hold: Number(x.hold) || 0 });
       });
