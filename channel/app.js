@@ -3530,6 +3530,8 @@ function paintRender(n) {
      that carries no record (one the page did not request) says nothing. */
   const sig = rDone.scriptSig || r.scriptSig || '';
   const stale = v > 0 && !!sig && sig !== scriptSig(d);
+  /* a film older than the frames on the page is not the film the page is describing */
+  const framesStale = (v > 0 || r.status === 'done') ? framesNewerThanRender(n, Object.assign({}, r, { spec: (r.spec || (state.renders[id] || {}).spec || null) })) : '';
   const stage = renderStage(pct);
   const st = startMs(r);
   const seen = state.renderSeen[id] || {};
@@ -3573,6 +3575,7 @@ function paintRender(n) {
         ? `<a class="vlink" href="${esc(video)}" target="_blank" rel="noopener"><span class="vplay">▶</span><span>${en ? 'Watch the video' : 'شاهد الفيديو'}</span></a>`
         : `<video class="rvideo" controls playsinline preload="metadata"${poster ? ` poster="${esc(poster)}"` : ''} src="${esc(video)}"></video>`) : ''}
     ${stale ? `<p class="rneeds">${en ? 'The script changed after the last render — render again' : 'عدّلت السكربت بعد آخر نسخة — محتاج توليد جديد'}</p>` : ''}
+    ${framesStale ? `<p class="rneeds">${en ? 'This film was built before the frames changed (' + framesStale + ') — press render again to build it from the frames above.' : 'الفيلم ده اتبنى قبل ما الفريمات تتغير (' + framesStale + ') — اضغط «جهّز» تاني عشان يتبنى من الفريمات اللي فوق.'}</p>` : ''}
     ${!String(fieldVal(d, 'narration', d.narration || '') || d.narration || '').trim() ? `<p class="rneeds">${en ? 'No narration recorded yet — write the narration before pressing, or there is nothing to speak.' : 'مفيش كلام متسجل لسه — اكتب الكلام قبل ما تدوس، وإلا مفيش حاجة هتتقال.'}</p>` : ''}
     ${isRunning ? `<p class="muted small">${en ? 'Rendering…' : 'بيتجهّز…'}</p>` : ''}
     <p class="muted small">${lookLine(d, en)}</p>
@@ -3948,6 +3951,32 @@ const FRAME_SLOTS = [
   { role: '13-summary', ar: '١٣ · الخلاصة', en: '13 · Summary', t: '70.67–74.11' },
   { role: '14-cta', ar: '١٤ · الختام', en: '14 · CTA', t: '74.11–79.58' }
 ];
+/* the film was built from the frames that were on the page when it was requested.
+   when a slot changes afterwards the film is older than the frames, and the page has
+   to say so instead of showing them side by side as if they matched. */
+function framesNewerThanRender(n, r) {
+  const list = framesOf(n);
+  if (!list || !r) return '';
+  const sent = r.requestedAt && r.requestedAt.toMillis ? r.requestedAt.toMillis() : 0;
+  if (!sent) return '';
+  const built = {};
+  ((r.spec && r.spec.frames) || []).forEach(f => { if (f && f.present) built[f.role] = 1; });
+  const now = {};
+  let newer = '';
+  for (const f of list) {
+    const role = String(f.role || '');
+    if (!role) continue;
+    now[role] = 1;
+    const at = Date.parse(String(f.at || '')) || 0;
+    if (!newer && at && at > sent + 1500) newer = role;
+  }
+  if (newer) return newer;
+  const added = Object.keys(now).find(k => !built[k]);
+  if (added) return added;
+  const removed = Object.keys(built).find(k => !now[k]);
+  if (removed) return removed;
+  return '';
+}
 function framesOf(n) {
   const m = state.frames || {};
   return m[Number(n)] || null;
