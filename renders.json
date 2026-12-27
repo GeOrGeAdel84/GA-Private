@@ -1,4 +1,122 @@
 {
   "renders": [],
-  "updatedAt": "2026-12-23T19:40:00+02:00"
+  "updatedAt": "2026-12-27T11:42:03+0200",
+  "requests": [
+    {
+      "dayId": "day-99",
+      "day": 99,
+      "version": "1",
+      "status": "queued",
+      "progress": 0,
+      "message": "day-99 proof request, written by hand",
+      "frames": [
+        {
+          "role": "01-hook",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/01-hook.png",
+          "hold": 5.537,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "02-intro",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/02-intro.png",
+          "hold": 8.732,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "03-code1-typing",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/03-code1-typing.png",
+          "hold": 4.939,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "04-code1-result",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/04-code1-result.png",
+          "hold": 5.581,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "05-code2-typing",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/05-code2-typing.png",
+          "hold": 9.332,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "06-code2-result",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/06-code2-result.png",
+          "hold": 2.884,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "07-code3-typing",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/07-code3-typing.png",
+          "hold": 7.052,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "08-code3-result",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/08-code3-result.png",
+          "hold": 3.318,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "09-code4-typing",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/09-code4-typing.png",
+          "hold": 3.963,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "10-code4-result",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/10-code4-result.png",
+          "hold": 7.123,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "11-code5-typing",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/11-code5-typing.png",
+          "hold": 4.511,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "12-code5-result",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/12-code5-result.png",
+          "hold": 6.262,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "13-summary",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/13-summary.png",
+          "hold": 3.636,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "14-cta",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/14-cta.png",
+          "hold": 2.121,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "role": "15-tease",
+          "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-07/frames/15-tease.png",
+          "hold": 3.418,
+          "from": 0,
+          "to": 0
+        }
+      ],
+      "notes": "picture only: silent, no logo overlay, no drawn panel screens"
+    }
+  ]
 }
