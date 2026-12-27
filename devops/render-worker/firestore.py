@@ -32,18 +32,30 @@ def _value(v):
     return {"stringValue": str(v)}
 
 
+def _decode(value):
+    """One Firestore value to plain Python, however deep it nests."""
+    if not isinstance(value, dict) or not value:
+        return None
+    kind, val = next(iter(value.items()))
+    if kind == "integerValue":
+        return int(val)
+    if kind == "doubleValue":
+        return float(val)
+    if kind == "booleanValue":
+        return bool(val)
+    if kind == "nullValue":
+        return None
+    if kind == "mapValue":
+        return {k: _decode(v) for k, v in (val.get("fields") or {}).items()}
+    if kind == "arrayValue":
+        return [_decode(v) for v in val.get("values") or []]
+    return val
+
+
 def _flat(doc):
     out = {"id": doc["name"].rsplit("/", 1)[-1]}
     for k, v in (doc.get("fields") or {}).items():
-        for kind, val in v.items():
-            if kind == "integerValue":
-                out[k] = int(val)
-            elif kind == "doubleValue":
-                out[k] = float(val)
-            elif kind == "nullValue":
-                out[k] = None
-            else:
-                out[k] = val
+        out[k] = _decode(v)
     return out
 
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""The Firestore half: claim a queued render, render it, write the status back.
+"""The Firestore half: claim a queued render, build the film from the request's own spec, write it back.
 
-A render document carries the day and the version, not the picture spec. The spec lives
-next to the worker in specs/<day-id>.json (frames, their holds, and the narration track
-once one exists). A queued document with no spec is left alone rather than invented.
+The request document is the source of truth. Its `spec` carries the picture and the narration:
+  spec.frames = [{role, url, hold, sha256}]  one per segment, in segment order
+  spec.audio  = {url, sha256, durationSec}   or null
+Both empty is the state of every request today. A request with no frames or no audio reference is
+refused with a readable message and marked failed; nothing is invented and nothing silent is shipped.
 
-Only the seven fields the rules allow are ever written, and nothing is written to a
-document that already says done.
+Only the fields the rules allow are written, and nothing is written to a document that says done.
 """
+import argparse
 import json
 import os
 import sys
@@ -18,70 +20,139 @@ sys.path.insert(0, HERE)
 import firestore
 import worker
 
-SPECS = os.path.join(HERE, "specs")
+FPS = 30
 
 
 def log(msg):
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
 
-def spec_for(day_id):
-    path = os.path.join(SPECS, day_id + ".json")
-    if not os.path.exists(path):
-        return None
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+class Unrenderable(Exception):
+    """A request that cannot be built, with a reason a person can read."""
 
 
-def mux(picture, audio, outdir):
-    final = os.path.join(outdir, "film-audio.mp4")
+def plan(spec):
+    """Validate the request's spec and return (frames, audio)."""
+    if not isinstance(spec, dict):
+        raise Unrenderable("الطلب مافيهوش spec — مفيش حاجة تتبني منها")
+    frames = spec.get("frames") or []
+    if not frames:
+        raise Unrenderable("مفيش صور متاحة لليوم ده لسه (spec.frames فاضي) — مش هيتبني فيلم من غير صور")
+    audio = spec.get("audio")
+    if not audio or not audio.get("url"):
+        raise Unrenderable("مفيش تعليق صوتي في الطلب (spec.audio فاضي) — مش هيطلع فيلم صامت")
+    out = []
+    for i, fr in enumerate(frames):
+        url = fr.get("url")
+        if not url:
+            raise Unrenderable("الصورة رقم %d من غير رابط" % (i + 1))
+        try:
+            hold = float(fr.get("hold"))
+        except (TypeError, ValueError):
+            raise Unrenderable("الصورة رقم %d من غير مدة معروفة" % (i + 1))
+        if hold <= 0:
+            raise Unrenderable("الصورة رقم %d مدتها صفر" % (i + 1))
+        out.append({"role": fr.get("role") or "frame-%02d" % (i + 1), "url": url,
+                    "hold": hold, "sha256": fr.get("sha256")})
+    return out, audio
+
+
+def fetch(url, dest, expected_sha=None):
+    worker.download(url, dest)
+    if expected_sha:
+        got = worker.sha256_of(dest)
+        if got != expected_sha:
+            raise Unrenderable("ملف مش مطابق للبصمة: %s (متوقع %s، اللي جه %s)"
+                               % (os.path.basename(dest), expected_sha[:12], got[:12]))
+    return dest
+
+
+def assemble(frames, audio, outdir, progress=None):
+    """Frames to a silent picture at their holds, then the narration muxed on top."""
+    os.makedirs(outdir, exist_ok=True)
+    listfile = os.path.join(outdir, "concat.txt")
+    total = 0
+    first = None
+    with open(listfile, "w", encoding="utf-8") as f:
+        for i, fr in enumerate(frames):
+            local = fetch(fr["url"], os.path.join(outdir, "f%03d.img" % i), fr.get("sha256"))
+            if first is None:
+                first = local
+            n = max(1, int(round(fr["hold"] * FPS)))
+            total += n
+            f.write("file '%s'\n" % local)
+            f.write("duration %.6f\n" % (n / FPS))
+        f.write("file '%s'\n" % os.path.join(outdir, "f%03d.img" % (len(frames) - 1)))
+    if progress:
+        progress(45, "الصور نزلت، بتبني الصورة")
+    picture = os.path.join(outdir, "picture.mp4")
+    vf = ("scale=%d:%d:force_original_aspect_ratio=decrease,"
+          "pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black,fps=%d,format=yuv420p"
+          % (worker.W, worker.H, worker.W, worker.H, FPS))
     worker.run([worker.FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
-                "-i", picture, "-i", audio, "-map", "0:v:0", "-map", "1:a:0",
+                "-f", "concat", "-safe", "0", "-i", listfile, "-vf", vf, "-r", str(FPS),
+                "-frames:v", str(total), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                "-movflags", "+faststart", "-an", picture])
+    if progress:
+        progress(70, "الصورة جاهزة، بيتركّب الصوت")
+    track = fetch(audio["url"], os.path.join(outdir, "track.wav"), audio.get("sha256"))
+    final = os.path.join(outdir, "film.mp4")
+    worker.run([worker.FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
+                "-i", picture, "-i", track, "-map", "0:v:0", "-map", "1:a:0",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                 "-movflags", "+faststart", final])
-    return final
+    poster = os.path.join(outdir, "poster.png")
+    worker.run([worker.FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-i", first,
+                "-frames:v", "1", "-vf", vf, poster])
+    info = json.loads(worker.run([worker.FFPROBE, "-v", "error", "-show_entries",
+                                  "format=duration:stream=codec_type,nb_frames,duration",
+                                  "-of", "json", final]).stdout)
+    v = [s for s in info["streams"] if s["codec_type"] == "video"][0]
+    a = [s for s in info["streams"] if s["codec_type"] == "audio"][0]
+    return {"film": final, "poster": poster, "frames": total,
+            "picture_seconds": round(total / FPS, 6),
+            "duration": float(info["format"]["duration"]),
+            "encoded_frames": int(v.get("nb_frames") or 0),
+            "audio_seconds": float(a.get("duration") or 0),
+            "sha256": worker.sha256_of(final)}
 
 
 def process(doc, tok):
-    day_id = "day-%02d" % int(doc["day"]) if doc.get("day") is not None else doc["id"]
+    day_id = doc.get("dayId") or ("day-%02d" % int(doc["day"]))
     version = str(doc.get("version") or 1)
-    spec = spec_for(day_id)
-    if spec is None:
-        log("skip %s: no spec at specs/%s.json" % (doc["id"], day_id))
+    spec = doc.get("spec") or {}
+
+    def progress(pct, message):
+        firestore.patch(doc["id"], {"status": "running", "progress": pct, "message": message})
+
+    try:
+        frames, audio = plan(spec)
+    except Unrenderable as exc:
+        firestore.patch(doc["id"], {"status": "failed", "message": str(exc)[:200]})
+        log("refused %s: %s" % (doc["id"], exc))
         return False
 
-    firestore.patch(doc["id"], {"status": "running", "progress": 5,
-                                "message": "الريندر بدأ"})
-    log("claimed %s v%s" % (doc["id"], version))
-
+    progress(5, "الريندر بدأ")
+    log("claimed %s v%s (%d frames, audio %s)" % (doc["id"], version, len(frames), audio.get("url")))
     outdir = os.path.join(worker.WORK, ".poller", "%s-v%s" % (day_id, version))
     try:
-        pic = worker.render_picture(spec, outdir)
-        firestore.patch(doc["id"], {"status": "running", "progress": 60,
-                                    "message": "الصورة جاهزة، بيتركّب الصوت"})
-        film = pic["film"]
-        if spec.get("audio"):
-            film = mux(film, spec["audio"], outdir)
-        duration = float(worker.run([worker.FFPROBE, "-v", "error", "-show_entries",
-                                     "format=duration", "-of", "default=nw=1:nk=1",
-                                     film]).stdout.strip())
-        digest = worker.sha256_of(film)
-        h8 = digest[:8]
+        built = assemble(frames, audio, outdir, progress)
+        h8 = built["sha256"][:8]
         rel_video = "media/%s/v%s-%s.mp4" % (day_id, version, h8)
         rel_poster = "media/%s/v%s-%s-poster.png" % (day_id, version, h8)
-        worker.push_files([(film, "channel/" + rel_video), (pic["poster"], "channel/" + rel_poster)],
-                          tok, "media: %s v%s - rendered by the poller (%d frames, %.3fs)"
-                          % (day_id, version, pic["encoded_frames"], duration))
+        worker.push_files([(built["film"], "channel/" + rel_video),
+                           (built["poster"], "channel/" + rel_poster)], tok,
+                          "media: %s v%s - %d frames, %.3fs, narration muxed"
+                          % (day_id, version, built["frames"], built["duration"]))
         log("published %s" % rel_video)
-
         done = {"status": "done", "progress": 100, "message": "الفيديو جاهز",
                 "videoUrl": rel_video, "posterUrl": rel_poster,
-                "durationSec": round(duration, 3), "sha256": digest,
-                "renderedAt": worker.time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+                "durationSec": round(built["duration"], 3), "sha256": built["sha256"],
+                "renderedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
         try:
             firestore.patch(doc["id"], done)
-        except Exception as first:
-            log("terminal write refused with progress and message (%s), retrying with the five media fields" % first)
+        except Exception as exc:
+            log("terminal write refused with the full set (%s), retrying with the media fields" % exc)
             firestore.patch(doc["id"], {k: done[k] for k in
                                         ("status", "videoUrl", "posterUrl", "durationSec", "sha256")})
         log("wrote done on %s" % doc["id"])
@@ -89,8 +160,8 @@ def process(doc, tok):
         data = worker.read_renders()
         worker.set_row(data, {"dayId": day_id, "version": version, "status": "done", "progress": 100,
                               "message": "rendered by the poller", "videoUrl": rel_video,
-                              "posterUrl": rel_poster, "durationSec": round(duration, 3),
-                              "frames": pic["encoded_frames"], "sha256": digest})
+                              "posterUrl": rel_poster, "durationSec": round(built["duration"], 3),
+                              "frames": built["frames"], "sha256": built["sha256"]})
         worker.push_renders(data, tok, "render: %s v%s done" % (day_id, version))
         return True
     except Exception as exc:
@@ -105,13 +176,27 @@ def process(doc, tok):
 def once(tok):
     for doc in firestore.list_renders():
         if str(doc.get("status")) == "queued":
-            if process(doc, tok):
-                return True
-    log("nothing queued with a spec")
+            return process(doc, tok)
+    log("nothing queued")
     return False
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", metavar="SPEC_JSON",
+                    help="validate and build a spec locally; no Firestore, no push")
+    args = ap.parse_args()
+    if args.dry_run:
+        with open(args.dry_run, encoding="utf-8") as f:
+            spec = json.load(f)
+        try:
+            frames, audio = plan(spec)
+        except Unrenderable as exc:
+            print(json.dumps({"refused": str(exc)}, ensure_ascii=False, indent=2))
+            return
+        built = assemble(frames, audio, "/tmp/poller-dry")
+        print(json.dumps(built, indent=2))
+        return
     tok = worker.token()
     worker.ensure_clone(tok)
     once(tok)
