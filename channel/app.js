@@ -691,7 +691,9 @@ const LOAD_SLOW_MS = 6000;
 const LOAD_CEILING_MS = 45000;
 function connectRetryBtn() {
   return '<button type="button" class="btn btn-ghost" style="margin-inline-start:8px;padding:4px 10px" data-retry="1">'
-    + (LANG === 'en' ? 'Try again' : 'حاول تاني') + '</button>';
+    + (LANG === 'en' ? 'Try again' : 'حاول تاني') + '</button>'
+    + '<button type="button" class="btn btn-ghost" style="margin-inline-start:8px;padding:4px 10px" data-reconnect="1">'
+    + (LANG === 'en' ? 'Rebuild the connection' : 'إعادة الاتصال') + '</button>';
 }
 /* ?slow=<ms> holds the first read back on purpose, so the waiting state can be
    seen and tested without sitting through a real slow connection. */
@@ -1253,9 +1255,9 @@ function migrationPill() {
   const weekDays = new Set();
   (state.weeks || []).forEach(w => (w.days || []).forEach(x => weekDays.add(Number(x))));
   const planMax = weekDays.size || 32;
-  const inPlan = d => !d.extra && weekDays.size ? weekDays.has(Number(d.day)) : (!d.extra && Number(d.day) >= 1 && Number(d.day) <= planMax);
+  const inPlan = d => !d.scratch && !d.extra && weekDays.size ? weekDays.has(Number(d.day)) : (!d.scratch && !d.extra && Number(d.day) >= 1 && Number(d.day) <= planMax);
   const plan = state.days.filter(inPlan);
-  const extras = state.days.length - plan.length;
+  const extras = state.days.filter(d => !d.scratch).length - plan.length;
   const loaded = new Set(plan.map(d => d.day));
   const ok = loaded.size >= planMax;
   const n = perfNum(loaded.size);
@@ -1360,9 +1362,13 @@ async function renderLog() {
 function renderPlan() {
   const editableNow = d => state.live && !lockInfo(d).locked;
   const passes = d => { const f = state.statusFilter; if (!f.size) return true; for (const k of f) { if (k === 'editing') { if (editableNow(d)) return true; } else if (status3(d) === k) return true; } return false; };
+  /* a scratch day is a day that exists to be tested on: it is not part of the plan,
+     so it never draws a card, never joins the extras block and never counts in the
+     pill. the day page still opens it by url, which is the whole point of it. */
+  const planDays = state.days.filter(d => !d.scratch);
   const counts = { published: 0, approved: 0, pending: 0, editing: 0 };
-  state.days.forEach(d => { counts[status3(d)]++; if (editableNow(d)) counts.editing++; });
-  const shownDays = state.days.filter(passes);
+  planDays.forEach(d => { counts[status3(d)]++; if (editableNow(d)) counts.editing++; });
+  const shownDays = planDays.filter(passes);
   const fcounts = { published: 0, approved: 0, pending: 0, editing: 0 };
   shownDays.forEach(d => { fcounts[status3(d)]++; if (editableNow(d)) fcounts.editing++; });
   const filtered = state.statusFilter.size > 0;
@@ -4973,6 +4979,8 @@ function renderDay(n) {
   state.lastDayShown = n;
   const box = $('#dayDetail'); box.hidden = false;
   if (!d) { box.innerHTML = '<div class="note">اليوم مش موجود</div>'; return; }
+  /* an edit that survived a reconnect is put back into its box once the boxes exist */
+  setTimeout(() => { try { applyStash(); } catch (e) {} }, 0);
   /* the page does not redraw itself under him. a data update that changes nothing
      he can see - the render document ticking, a subscription firing, the same day
      read again - now does nothing at all to this page. only a real change to what
@@ -5680,6 +5688,67 @@ function quotaStopped() {
 function quotaDead() {
   return !!state.quotaDead && (Date.now() - state.quotaDead) < 6 * 3600 * 1000;
 }
+/* ---------- a stuck connection ----------
+   the client can wedge: an operation that is abandoned while the sdk still holds it
+   (a transaction raced against a timeout) leaves every later read queued behind it,
+   and then even a cache read never answers. «حاول تاني» cannot fix that - the client
+   itself has to be rebuilt. so the page keeps his unsaved edit, rebuilds the client
+   and comes back to it, instead of showing him a frozen page on a publish night. */
+const DRAFT_STASH = 'ga-drafts-stash';
+function stashDrafts(why) {
+  try {
+    const out = { at: Date.now(), why: String(why || ''), days: {} };
+    Object.keys(state.drafts || {}).forEach(k => { out.days[k] = state.drafts[k]; });
+    sessionStorage.setItem(DRAFT_STASH, JSON.stringify(out));
+    return Object.keys(out.days).length;
+  } catch (e) { return 0; }
+}
+function takeStash() {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_STASH);
+    if (!raw) return null;
+    sessionStorage.removeItem(DRAFT_STASH);
+    const j = JSON.parse(raw);
+    if (!j || !j.days || !Object.keys(j.days).length) return null;
+    if (Date.now() - Number(j.at || 0) > 12 * 3600 * 1000) return null;
+    return j;
+  } catch (e) { return null; }
+}
+function recoverClient(why) {
+  const en = LANG === 'en';
+  const n = stashDrafts(why);
+  try { toast((en ? 'The database connection is stuck — the page is rebuilding it' : 'الاتصال بقاعدة البيانات اتعلّق — الصفحة بتعيد نفسها') + (n ? (en ? ', your unsaved edit is kept' : '، والتعديل اللي ما اتحفظش محفوظ هنا') : ''), 9000); } catch (e) {}
+  setTimeout(() => {
+    try { if (state.db && state.db.terminate) state.db.terminate(); } catch (e) {}
+    location.reload();
+  }, 900);
+}
+/* after the rebuild the page puts his unsaved words back in the boxes, marked
+   unsaved, so the edit is never silently lost and never silently written either */
+function applyStash() {
+  const j = takeStash();
+  if (!j) return;
+  let restored = 0;
+  Object.keys(j.days).forEach(key => {
+    const n = Number(String(key).replace(/^d/, ''));
+    const fields = j.days[key] || {};
+    if (!state.days.some(x => Number(x.day) === n)) return;
+    state.drafts[key] = fields;
+    Object.keys(fields).forEach(f => {
+      const el = document.querySelector('[data-edit="' + n + '"][data-field="' + f + '"]');
+      if (!el) return;
+      const v = fields[f] ? fields[f].value : '';
+      el.value = Array.isArray(v) ? v.join('\n') : (v == null ? '' : String(v));
+      restored++;
+    });
+    try { paintDraftBar(n); } catch (e) {}
+  });
+  if (restored) {
+    const en = LANG === 'en';
+    toast(en ? 'Your unsaved edit is back — press save' : 'التعديل اللي ما اتحفظش رجع زي ما كان — دوس حفظ', 10000);
+    logPush('ok', 'حفظ', en ? 'unsaved edit restored after the reconnect' : 'التعديل اللي ما اتحفظش رجع بعد إعادة الاتصال');
+  }
+}
 function withTimeout(p, ms, why) {
   return Promise.race([
     p,
@@ -5753,7 +5822,12 @@ async function saveDraft(n, onlyFields) {
       next = await withTimeout(state.db.runTransaction(saveBody), 20000, 'quota-or-network');
     } catch (eTx) {
       const whyTx = String((eTx && eTx.message) || '');
-      if (!isQuotaError(eTx) && whyTx !== 'quota-or-network') throw eTx;
+      /* our own twenty seconds ran out: the transaction is still in the client's
+         queue, and every later read - even a cache read - waits behind it. the
+         honest move is to rebuild the client with his edit kept, not to send a
+         second write into the same jam. */
+      if (whyTx === 'quota-or-network') { stashDrafts('save-timeout'); recoverClient('save-timeout'); return; }
+      if (!isQuotaError(eTx)) throw eTx;
       const plainTx = { get: r => r.get({ source: 'server' }), update: (r, ch) => r.update(ch) };
       next = await saveBody(plainTx);
       logPush('noop', 'حفظ', 'اتحفظ من غير المعاملة — قاعدة البيانات رافضة المعاملات');
@@ -6371,7 +6445,7 @@ async function recordPublish(d, type) {
 }
 document.addEventListener('click', async e => {
   MAIN_CLICK_BOUND = true;
-  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-template-block],[data-poster-clear],[data-retry],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
+  const t = e.target.closest('[data-sec-save],[data-sec-view],[data-drill],[data-pfilter],[data-period],[data-metric],[data-day],[data-back],[data-gen],[data-pub],[data-color],[data-type],[data-logo],[data-logo-size],[data-pose-pick],[data-custom-hex],[data-custom-pick],[data-beard],[data-status3],[data-sf],[data-hw],[data-hw-color],[data-render],[data-sched-quick],[data-template],[data-template-block],[data-poster-clear],[data-retry],[data-reconnect],[data-review],[data-draft-save],[data-draft-cancel],[data-drop],[data-selftest]');
   if (!t) return;
   if (t.hasAttribute('data-selftest')) { runSelfTest(); return; }
   if (t.dataset.templateBlock) { setTemplateBlock(Number(t.dataset.templateBlock), String(t.dataset.val || '')); return; }
@@ -6426,6 +6500,9 @@ document.addEventListener('click', async e => {
   }
   if (t.dataset.hwColor) { const day = Number(t.dataset.hwColor), i = Number(t.dataset.hwI); if (i >= 0) setHookColor(day, i, t.dataset.hex || ''); return; }
   if (t.dataset.retry) { loadFirestore(); return; }
+  /* «حاول تاني» asks the same wedged client again; «إعادة الاتصال» throws the client
+     away and builds a new one, which is the only thing that clears a stuck queue */
+  if (t.dataset.reconnect) { recoverClient('manual'); return; }
   if (t.dataset.sf) { const k = t.dataset.sf; if (k === 'all') state.statusFilter.clear(); else if (state.statusFilter.has(k)) state.statusFilter.delete(k); else state.statusFilter.add(k); renderPlan(); return; }
   if (t.dataset.drill) { location.hash = '#/' + t.dataset.drill.replace(/:/g, '/'); return; }
   if (t.dataset.pfilter) {
