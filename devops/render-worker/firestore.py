@@ -16,7 +16,7 @@ KEY = "AIzaSyD7KyDm3rINFj0S16TIyzPntr7DIvsfsVo"
 BASE = "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents" % PROJECT
 
 PROGRESS_FIELDS = {"status", "progress", "message"}
-DONE_FIELDS = {"status", "progress", "message", "videoUrl", "posterUrl", "durationSec", "sha256"}
+DONE_FIELDS = {"status", "progress", "message", "videoUrl", "posterUrl", "durationSec", "sha256", "renderedAt"}
 ALLOWED = PROGRESS_FIELDS | DONE_FIELDS
 
 

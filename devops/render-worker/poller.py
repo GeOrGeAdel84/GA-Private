@@ -74,13 +74,16 @@ def process(doc, tok):
                           % (day_id, version, pic["encoded_frames"], duration))
         log("published %s" % rel_video)
 
-        done = {"status": "done", "videoUrl": rel_video, "posterUrl": rel_poster,
-                "durationSec": round(duration, 3), "sha256": digest}
+        done = {"status": "done", "progress": 100, "message": "الفيديو جاهز",
+                "videoUrl": rel_video, "posterUrl": rel_poster,
+                "durationSec": round(duration, 3), "sha256": digest,
+                "renderedAt": worker.time.strftime("%Y-%m-%dT%H:%M:%S%z")}
         try:
             firestore.patch(doc["id"], done)
         except Exception as first:
-            log("done with the five fields refused (%s), retrying with progress and message" % first)
-            firestore.patch(doc["id"], dict(done, progress=100, message="الفيديو جاهز"))
+            log("terminal write refused with progress and message (%s), retrying with the five media fields" % first)
+            firestore.patch(doc["id"], {k: done[k] for k in
+                                        ("status", "videoUrl", "posterUrl", "durationSec", "sha256")})
         log("wrote done on %s" % doc["id"])
 
         data = worker.read_renders()

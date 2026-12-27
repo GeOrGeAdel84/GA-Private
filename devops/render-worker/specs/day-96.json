@@ -1,0 +1,57 @@
+{
+  "dayId": "day-96",
+  "source": "day-09 picture with day 9 narration track (poller proof, terminal write)",
+  "frames": [
+    {
+      "role": "01-hook",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/01-hook.png",
+      "hold": 5.662
+    },
+    {
+      "role": "02-problem",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/02-problem.png",
+      "hold": 9.007
+    },
+    {
+      "role": "03-iphone-one",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/03-iphone-one.png",
+      "hold": 19.193
+    },
+    {
+      "role": "04-iphone-two",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/04-iphone-two.png",
+      "hold": 17.954
+    },
+    {
+      "role": "05-android",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/05-android.png",
+      "hold": 15.992
+    },
+    {
+      "role": "06-cache",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/06-cache.png",
+      "hold": 10.216
+    },
+    {
+      "role": "07-cleaning",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/07-cleaning.png",
+      "hold": 5.819
+    },
+    {
+      "role": "08-idea",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/08-idea.png",
+      "hold": 3.514
+    },
+    {
+      "role": "09-cta",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/09-cta.png",
+      "hold": 2.849
+    },
+    {
+      "role": "10-tease",
+      "url": "https://georgeadel84.github.io/GA-Private/channel/uploads/day-09/frames/10-tease.png",
+      "hold": 5.058
+    }
+  ],
+  "audio": "/downloads/track-4864de28.wav"
+}
