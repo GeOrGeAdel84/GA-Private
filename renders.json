@@ -3,13 +3,14 @@
     {
       "dayId": "day-99",
       "version": "1",
-      "status": "running",
-      "progress": 5,
-      "message": "claimed by the render worker",
-      "renderedAt": null
+      "status": "failed",
+      "progress": 0,
+      "message": "encoded length 81.800 does not match the holds 78.409",
+      "error": "encoded length 81.800 does not match the holds 78.409",
+      "renderedAt": "2026-12-27T11:42:27+02:00"
     }
   ],
-  "updatedAt": "2026-12-27T11:42:07+0200",
+  "updatedAt": "2026-12-27T11:42:27+0200",
   "requests": [
     {
       "dayId": "day-99",
