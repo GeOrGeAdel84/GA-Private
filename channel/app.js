@@ -3279,9 +3279,11 @@ async function requestRender(n, auto) {
     if (bs && bs.exists) busyStatus = String((bs.data() || {}).status || '');
   } catch (_e) { busyStatus = String((state.renders[dayDocId(n)] || {}).status || ''); }
   if (busyStatus === 'queued' || busyStatus === 'running') {
+    /* nothing here promises a finish: with no scheduled runner a queued request can wait, and
+       telling him to "wait for it to finish" would be a promise the platform cannot keep. */
     const msgBusy = en
-      ? 'The last request for this day is still in the queue — wait for it to finish, then press again. Nothing was sent.'
-      : 'طلب اليوم ده لسه في الطابور أو شغال — استنى لما يخلص وبعدين دوس تاني. مفيش حاجة اتبعتت.';
+      ? 'The request is still waiting for the renderer — nothing new was sent.'
+      : 'الطلب لسه مستني الريندرر — مفيش حاجة جديدة اتبعتت.';
     logPush('noop', 'طلب رندر', msgBusy, { dayId: dayDocId(n) });
     toast(msgBusy, 8000);
     return;
