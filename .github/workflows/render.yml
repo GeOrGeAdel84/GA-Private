@@ -1,0 +1,66 @@
+name: render
+
+# One tick of the render loop: the page writes a render request, this picks it up, builds the
+# film from the request's own spec, publishes it beside the page, and writes the result back.
+#
+# There are no stored secrets. The push uses the token GitHub issues to this job, which is why
+# permissions say contents: write, and the Firestore key in devops/render-worker/firestore.py is
+# the public web key the page itself ships: the rules allow it to read renders/* and to write
+# only the status fields of a request that is queued or running.
+#
+# THE COST OF THIS SCHEDULE, because nobody reads the README before changing repo visibility:
+#   */5 is 288 ticks a day. GitHub bills a job in whole minutes, so a 25 second run costs 1.
+#   That is ~8,640 minutes a month. Free plans include 2,000 (Pro 3,000). If this repo is ever
+#   made private that is ~6,640 minutes over, about $53 a month at $0.008 per Linux minute.
+#   The fix is one line: change */5 to */30 (~1,440 minutes a month, inside the free allowance).
+#   While the repo is public, Actions minutes are not billed at all.
+# The step below fails the run if the repo is private while this stays at five minutes, so the
+# bill cannot arrive quietly.
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: refuse to run a five-minute schedule on a private repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          private=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}" | jq -r '.private')
+          echo "repo private: $private"
+          if [ "$private" = "true" ]; then
+            echo "::error::this repo is private and the schedule is every five minutes: ~8,640 billed minutes a month against 2,000 included, about \$53. Change the cron to */30 before enabling this."
+            exit 1
+          fi
+
+      - name: ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: one pass of the loop
+        env:
+          GA_TOKEN_FILE: ${{ runner.temp }}/push-token
+          GA_WORK: ${{ runner.temp }}/ga-work
+        run: |
+          printf '%s' "${{ github.token }}" > "$GA_TOKEN_FILE"
+          chmod 600 "$GA_TOKEN_FILE"
+          git config --global user.email "render-worker@users.noreply.github.com"
+          git config --global user.name "render worker"
+          python3 devops/render-worker/ci.py

@@ -29,8 +29,8 @@ import urllib.request
 REPO = "GeOrGeAdel84/GA-Private"
 BRANCH = "main"
 WORK = os.environ.get("GA_WORK", "/tmp/ga-render-work")
-FFMPEG = "/opt/instinct/media/bin/ffmpeg"
-FFPROBE = "/opt/instinct/media/bin/ffprobe"
+FFMPEG = os.environ.get("GA_FFMPEG", "/opt/instinct/media/bin/ffmpeg")
+FFPROBE = os.environ.get("GA_FFPROBE", "/opt/instinct/media/bin/ffprobe")
 W, H, FPS = 1080, 1920, 30
 
 
