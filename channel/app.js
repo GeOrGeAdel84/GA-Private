@@ -5767,6 +5767,27 @@ function quotaStopped() {
 function quotaDead() {
   return !!state.quotaDead && (Date.now() - state.quotaDead) < 6 * 3600 * 1000;
 }
+/* ---------- our own ceiling ----------
+   Firebase gives 20,000 document writes a day and says nothing until they are gone. A loop in
+   this page can eat that in an afternoon, and then every write fails at once and he cannot tell
+   a full quota from a broken page. So the page keeps its own count and stops well before the
+   real ceiling, on its own terms, with its own sentence. The count is per local day. */
+const WRITE_CAP = 1200;
+function writeKey() { return 'ga-writes-' + new Date().toISOString().slice(0, 10); }
+function writesToday() { try { return Number(localStorage.getItem(writeKey()) || 0) || 0; } catch (e) { return 0; } }
+function budgetLeft() { return Math.max(0, WRITE_CAP - writesToday()); }
+function spendWrite() {
+  try { localStorage.setItem(writeKey(), String(writesToday() + 1)); } catch (e) {}
+  return budgetLeft();
+}
+function budgetStopped() {
+  if (state.budgetDead) return;
+  state.budgetDead = Date.now();
+  toast(LANG === 'en'
+    ? 'This page has done all the saving it will do today — it stops well before the database limit. Nothing is lost: your edits stay on this device.'
+    : 'الصفحة عملت كل الحفظ المسموح بيه النهاردة — بتوقف قبل حد قاعدة البيانات بمسافة. مفيش حاجة ضاعت: تعديلاتك محفوظة على الجهاز.', 12000);
+  logPush('error', 'حفظ', 'وقف الحفظ الذاتي — الحد اليومي للصفحة خلص (' + writesToday() + ' كتابة)');
+}
 /* ---------- a stuck connection ----------
    the client can wedge: an operation that is abandoned while the sdk still holds it
    (a transaction raced against a timeout) leaves every later read queued behind it,
@@ -5848,6 +5869,16 @@ async function saveDraft(n, onlyFields) {
   const draft = onlyFields ? Object.fromEntries(Object.entries(full).filter(([k]) => onlyFields.indexOf(k) >= 0)) : full;
   if (!Object.keys(draft).length) { logPush('noop', 'حفظ', 'مفيش تعديلات في السكشن ده'); toast(LANG === 'en' ? 'Nothing to change in this block' : 'مفيش تغيير في البلوك ده — البيان محفوظ زي ما هو', 4000); return; }
   const en = LANG === 'en';
+  /* once the database has refused a write for quota, or this page has spent its own allowance,
+     there is nothing to gain from trying again: every attempt is another refused call, and a
+     refused call is what made tonight look like a broken page. */
+  if (quotaDead() || state.budgetDead) {
+    logPush('noop', 'حفظ', 'مش بيحاول يحفظ — الكتابة واقفة لحد ما الحصة ترجع');
+    quotaStopped();
+    return;
+  }
+  if (budgetLeft() <= 0) { budgetStopped(); return; }
+  spendWrite();
   try {
     /* the save is written inside a transaction, and a project out of daily quota
        refuses transactions while ordinary writes still land - which is exactly
