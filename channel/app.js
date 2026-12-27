@@ -4570,7 +4570,10 @@ function frameAt(n, role) {
 const PUBLISHED_FRAMES = {
   7: { base: 'uploads/day-07/frames/', at: Date.parse('2026-12-26T17:10:00+02:00') },
   8: { base: 'uploads/day-08/frames/', at: Date.parse('2026-12-26T23:27:46+02:00') },
-  9: { base: 'uploads/day-09/frames/', at: Date.parse('2026-12-26T23:29:34+02:00') }
+  9: { base: 'uploads/day-09/frames/', at: Date.parse('2026-12-26T23:29:34+02:00') },
+  /* the scratch day reads the day 9 set: its frame documents carry that path, and a
+     relative path on its own is not a fetchable link, so the base has to be known */
+  99: { base: 'uploads/day-09/frames/', at: Date.parse('2026-12-27T12:00:00+02:00') }
 };
 function publishedFramePath(f) {
   if (!f) return '';
