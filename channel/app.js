@@ -4406,7 +4406,10 @@ const FRAME_HOLDS_DAY9 = [
 const FRAME_TABLES = {
   7: { slots: FRAME_SLOTS_DAY7, holds: FRAME_HOLDS_DAY7 },
   8: { slots: FRAME_SLOTS_DAY8, holds: FRAME_HOLDS_DAY8 },
-  9: { slots: FRAME_SLOTS_DAY9, holds: FRAME_HOLDS_DAY9 }
+  9: { slots: FRAME_SLOTS_DAY9, holds: FRAME_HOLDS_DAY9 },
+  /* day 99 is the scratch day the render loop is proved on: it builds the same ten
+     segments as day 9, from its own frame documents, which point at the day 9 files */
+  99: { slots: FRAME_SLOTS_DAY9, holds: FRAME_HOLDS_DAY9 }
 };
 function frameSlotsFor(n) { const t = FRAME_TABLES[Number(n)]; return (t && t.slots) || []; }
 function frameHoldsFor(n) { const t = FRAME_TABLES[Number(n)]; return (t && t.holds) || []; }
