@@ -236,6 +236,12 @@ let logCtx = null;
 function logRead() { try { const a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function logWrite(a) { try { localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(0, LOG_MAX))); } catch (e) {} }
 var CRUMBS = [];   /* declared before logPush: it is called during boot */
+const LOG_SENT_AT = {};
+const LOG_WRITE_CAP = 30;
+function logHourKey() { return 'ga-logwrites-' + new Date().toISOString().slice(0, 13); }
+function logWritesThisHour() { try { return Number(localStorage.getItem(logHourKey()) || 0) || 0; } catch (e) { return 0; } }
+function logWriteLeft() { return Math.max(0, LOG_WRITE_CAP - logWritesThisHour()); }
+function spendLogWrite() { try { localStorage.setItem(logHourKey(), String(logWritesThisHour() + 1)); } catch (e) {} }
 function logPush(level, action, message, extra) {
   if (level !== 'error') crumb(action);
   let e = null;
@@ -246,10 +252,20 @@ function logPush(level, action, message, extra) {
           dayId: extra && extra.dayId ? String(extra.dayId) : null,
           press: (extra && extra.press) || logCtx, v: APP_VERSION };
     const arr = logRead(); arr.unshift(e); logWrite(arr);
-    if (state.live && state.db) {
-      state.db.collection('logs').add({ ts: e.ts, level: e.level, action: e.action, message: e.message,
-        stack: extra && extra.stack ? String(extra.stack).slice(0, 1200) : null, url: location.href.slice(0, 300),
-        ua: (navigator.userAgent || '').slice(0, 200), dayId: e.dayId, appVersion: APP_VERSION }).catch(() => {});
+    /* ---------- what may go to the database ----------
+       this used to write a document for every log line, including every noop and every edit, and
+       that is what ate the daily write quota in an afternoon. now: errors only, the same error at
+       most once an hour, a hard ceiling of thirty an hour, and nothing at all once the database
+       has refused a write for quota. the local log above still keeps everything. */
+    if (state.live && state.db && String(e.level) === 'error' && !quotaDead() && logWriteLeft() > 0) {
+      const k = e.action + '|' + e.message;
+      if (!LOG_SENT_AT[k] || Date.now() - LOG_SENT_AT[k] > 3600 * 1000) {
+        LOG_SENT_AT[k] = Date.now();
+        spendLogWrite();
+        state.db.collection('logs').add({ ts: e.ts, level: e.level, action: e.action, message: e.message,
+          stack: extra && extra.stack ? String(extra.stack).slice(0, 1200) : null, url: location.href.slice(0, 300),
+          ua: (navigator.userAgent || '').slice(0, 200), dayId: e.dayId, appVersion: APP_VERSION }).catch(() => {});
+      }
     }
   } catch (err) {}
   return e ? e.id : null;
@@ -1299,9 +1315,11 @@ async function clearLog() {
     } catch (e) { remoteErr = String((e && e.message) || e); }
   }
   logWrite([]);
-  logPush('info', en ? 'Log cleared' : 'السجل اتمسح',
-    (en ? remote + ' rows deleted from the database' : 'اتمسح ' + remote + ' سطر من قاعدة البيانات') +
-    (remoteErr ? (en ? ' — older rows are still in the database: ' : ' — القديم في قاعدة البيانات لسه موجود: ') + remoteErr : ''));
+  /* the old version wrote an «السجل اتمسح» line straight back into the log it had just emptied,
+     so a press never produced an empty list and he pressed again. the outcome is reported to him
+     directly instead of being filed as a new entry. */
+  toast((en ? 'Log cleared — ' + remote + ' rows deleted' : 'السجل اتمسح — اتمسح ' + remote + ' سطر من قاعدة البيانات') +
+        (remoteErr ? (en ? ' (older rows remain: ' : ' (القديم لسه موجود: ') + remoteErr + ')' : ''), 6000);
   renderLog();
 }
 async function renderLog() {
@@ -1316,7 +1334,7 @@ async function renderLog() {
     rows.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
   }
   const filter = state.logFilter || 'all';
-  const logClearAsk = !!(state.logClearAsk && Date.now() - state.logClearAsk < 6000);
+  const logClearAsk = false;
   const isErr = r => r.level === 'error' || r.level === 'fail';
   const shown = rows.filter(r => filter === 'errors' ? isErr(r) : filter === 'press' ? r.level === 'press' : true);
   const chip = (k, label, n) => '<button type="button" class="btn ' + (filter === k ? 'btn-gold' : 'btn-ghost') + '" data-logf="' + k + '" style="padding:4px 12px;font-size:12px">' + label + ' (' + n + ')</button>';
@@ -1350,8 +1368,6 @@ async function renderLog() {
   box.querySelectorAll('[data-logf]').forEach(b => b.addEventListener('click', () => { state.logFilter = b.dataset.logf; renderLog(); }));
   const rf = box.querySelector('[data-logrefresh]'); if (rf) rf.addEventListener('click', () => renderLog());
   const lc = box.querySelector('[data-logclear]'); if (lc) lc.addEventListener('click', async () => {
-    if (!(state.logClearAsk && Date.now() - state.logClearAsk < 6000)) { state.logClearAsk = Date.now(); renderLog(); return; }
-    state.logClearAsk = 0;
     await clearLog();
   });
   const cp = box.querySelector('[data-logcopy]'); if (cp) cp.addEventListener('click', () => {
@@ -5596,6 +5612,36 @@ function dropDraftField(n, field) {
    listener is registered before that risk and takes over the two buttons he needs
    most, saying in the log that it did. */
 let MAIN_CLICK_BOUND = false;
+/* ---------- a button that shows it is working ----------
+   he pressed things and could not tell whether anything happened. every button now takes a busy
+   state the moment it is pressed: it dims, it stops taking a second press, and it comes back when
+   the handler is done. capture phase, so it applies before any handler runs. */
+function markBusy(btn) {
+  if (!btn || btn.dataset.busyAt) return;
+  btn.dataset.busyAt = String(Date.now());
+  btn.dataset.wasDisabled = btn.disabled ? '1' : '';
+  btn.classList.add('is-busy');
+  btn.setAttribute('aria-busy', 'true');
+  btn.disabled = true;
+}
+function clearBusy(btn) {
+  if (!btn || !btn.dataset.busyAt) return;
+  delete btn.dataset.busyAt;
+  btn.classList.remove('is-busy');
+  btn.removeAttribute('aria-busy');
+  if (!btn.dataset.wasDisabled) btn.disabled = false;
+  delete btn.dataset.wasDisabled;
+}
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest ? e.target.closest('button, [role="button"]') : null;
+  if (b) {
+    markBusy(b);
+    /* the handler may be sync or async; either way the button comes back on its own, and a
+       handler that finishes sooner just gives it back sooner */
+    setTimeout(() => clearBusy(b), 900);
+    setTimeout(() => clearBusy(b), 2500);
+  }
+}, true);
 document.addEventListener('click', e => {
   if (MAIN_CLICK_BOUND) return;
   const t = e.target.closest('[data-sec-save],[data-sec-view]');

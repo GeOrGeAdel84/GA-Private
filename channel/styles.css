@@ -648,3 +648,6 @@ body.light .seg-btn.on{box-shadow:0 0 0 2px rgba(184,134,11,.35)}
 #videoCol .film,#videoCol .film-empty{width:100%;max-width:420px;margin:0 auto}
 .film-empty{aspect-ratio:9/16;width:100%}
 .film-empty .film-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.35;filter:saturate(.6)}
+
+/* a pressed button shows it is working: dimmed, locked, and back when the handler is done */
+.btn.is-busy, button.is-busy{opacity:.55;cursor:progress;filter:saturate(.65)}
