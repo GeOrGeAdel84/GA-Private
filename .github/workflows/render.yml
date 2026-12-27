@@ -20,6 +20,13 @@ name: render
 on:
   schedule:
     - cron: '*/5 * * * *'
+  # temporary: lets one commit under the worker's own directory start a run on demand, so the job
+  # can be proved without waiting on GitHub's scheduler. It cannot cascade — the worker only ever
+  # pushes channel/media/** and renders.json, neither of which matches this path. Remove it once
+  # the cron has fired on its own.
+  push:
+    paths:
+      - 'devops/render-worker/**'
   workflow_dispatch:
 
 permissions:

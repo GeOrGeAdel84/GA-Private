@@ -37,3 +37,14 @@ on a queued or running document.
 ## What it does not do
 It does not touch the day page, the plan grid or the published days. It never writes to a document
 that already says done, and it never renders a request whose spec it does not have.
+
+## The scheduled runner
+
+`.github/workflows/render.yml` runs one tick of the loop every five minutes on a GitHub runner.
+It holds no secrets: the push uses the token GitHub issues to the job, and the Firestore key is
+the public web key the page ships. `ci.py` is that tick — it claims at most one queued request and
+never touches a document that is not queued, so a day nobody pressed cannot be built.
+
+The cost note lives in the workflow file itself, next to the cron it governs: a five-minute
+schedule is ~8,640 billed minutes a month, which is free while this repo is public and about
+$53 a month if it ever goes private. `*/30` brings it inside the free allowance.
