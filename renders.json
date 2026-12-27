@@ -30,9 +30,21 @@
         "sampleRate": 48000,
         "channels": 2
       }
+    },
+    {
+      "dayId": "day-96",
+      "version": "1",
+      "status": "done",
+      "progress": 100,
+      "message": "rendered by the poller",
+      "videoUrl": "media/day-96/v1-a533ae11.mp4",
+      "posterUrl": "media/day-96/v1-a533ae11-poster.png",
+      "durationSec": 95.267,
+      "frames": 2858,
+      "sha256": "a533ae117b37f02985e1499f8a816c0e3ba8230c03f211a6f831987846f83108"
     }
   ],
-  "updatedAt": "2026-12-27T11:49:00+0200",
+  "updatedAt": "2026-12-27T11:59:14+0200",
   "requests": [
     {
       "dayId": "day-99",
