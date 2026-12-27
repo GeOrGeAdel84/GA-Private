@@ -17,7 +17,10 @@ import firestore
 import poller
 import worker
 
-ALLOWED = set(d.strip() for d in (os.environ.get("GA_RENDER_DAYS") or "day-99").split(",") if d.strip())
+# Empty means every day. A gate can still be set with GA_RENDER_DAYS when a run must be kept away
+# from real days, but the default is that a press always resolves: build it, or refuse it with a
+# reason he can read.
+ALLOWED = set(d.strip() for d in (os.environ.get("GA_RENDER_DAYS") or "").split(",") if d.strip())
 
 
 def day_of(doc):
@@ -39,7 +42,7 @@ def main():
     queued.sort(key=lambda d: str(d.get("requestedAt") or ""))
     for doc in queued:
         day = day_of(doc)
-        if day not in ALLOWED:
+        if ALLOWED and day not in ALLOWED:
             print("skipping %s (v%s): not one of the days this runner may build (%s)"
                   % (day, doc.get("version"), ",".join(sorted(ALLOWED))))
             continue
