@@ -2641,6 +2641,16 @@ const PLAYABLE_MEDIA = {};
 const REPO_MEDIA = {};
 const REPO_MEDIA_ASKED = {};
 const REPO_MEDIA_ERR = {};
+/* a listing read before a version was published does not know that version. asking
+   once per day and version turns that into a refetch instead of a fallback to an
+   older film, which is what the player used to show. */
+const REPO_MEDIA_REFETCHED = {};
+function refetchRepoMedia(dayId, version) {
+  const key = dayId + ':' + (Number(version) || 0);
+  if (REPO_MEDIA_REFETCHED[key]) return;
+  REPO_MEDIA_REFETCHED[key] = 1;
+  loadRepoMedia(dayId);
+}
 /* a stored media path is only worth a request when the repo listing has the file.
    a path from an older version 404s, and a 404 poster is a blank card. the listing
    is the only thing that knows which files exist, so it is what answers here.
@@ -2664,6 +2674,9 @@ function repoMediaFile(dayId, version, kind) {
   const row = REPO_MEDIA[dayId];
   if (row && row[kind] && row[kind][v]) return row[kind][v];
   if (!REPO_MEDIA_ASKED[dayId]) { REPO_MEDIA_ASKED[dayId] = 1; loadRepoMedia(dayId); }
+  /* the listing we already hold was read before this version existed, so ask for it
+     again instead of letting the caller settle for a file from an older version */
+  else refetchRepoMedia(dayId, v);
   return '';
 }
 /* the video and poster files are published under media/<day>/v<version>-<hash>,
@@ -2724,8 +2737,16 @@ function playableUrl(dayId, kind, url, version) {
     if (isHosted) return '';
   }
   /* the last gate before a path reaches an <img> or a <video>: a relative media
-     path the repo listing does not have is not requested at all */
-  if (url && /^media\//i.test(url) && !repoHasPath(dayId, url)) return repoMediaBest(dayId, kind, 9999) || '';
+     path the repo listing does not have is not requested at all.
+     for a film the answer is never a different version: the render document only
+     carries a path once the worker published that file, so the path stands, and the
+     listing is refetched behind it. swapping in the newest file the stale listing
+     happens to know is how the player showed an older film as if it were the new
+     one, and on a day with more than one version that is the wrong film. */
+  if (url && /^media\//i.test(url) && !repoHasPath(dayId, url)) {
+    if (kind === 'video') { refetchRepoMedia(dayId, v); return url; }
+    return repoMediaBest(dayId, kind, 9999) || '';
+  }
   return url || '';
 }
 /* the newest published file for this day at or below the version asked for */
