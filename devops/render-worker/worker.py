@@ -182,7 +182,7 @@ def render_picture(req, outdir):
             download(fr["url"], local)
             if first is None:
                 first = local
-            n = max(1, int(round(fr["hold"] * FPS)))
+            n = max(1, int(fr["hold"] * FPS + 0.5))
             total_frames += n
             f.write("file '%s'\n" % local)
             f.write("duration %.6f\n" % (n / FPS))

@@ -136,7 +136,9 @@ def assemble(frames, audio, outdir, progress=None):
             local = fetch(fr["url"], os.path.join(outdir, "f%03d.img" % i), fr.get("sha256"))
             if first is None:
                 first = local
-            n = max(1, int(round(fr["hold"] * FPS)))
+            # half up, not banker's: a hold of exactly 136.5 frames is 137 frames of picture.
+            # round() would take it to 136 and the film would come out a frame short.
+            n = max(1, int(fr["hold"] * FPS + 0.5))
             total += n
             f.write("file '%s'\n" % local)
             f.write("duration %.6f\n" % (n / FPS))
