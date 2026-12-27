@@ -3238,11 +3238,54 @@ function buildRenderSpec(d, payload) {
     }
   };
 }
+/* ---------- the day's audio ----------
+   the voice is recorded and published outside the page; the page's job is to hand
+   the renderer the exact file it has to mux, with its hash and its length, and to
+   say so plainly when there is none - a silent film that looks finished is worse
+   than a refusal he can read. */
+function dayAudioUrl(n) { return 'uploads/' + dayDocId(n) + '/track.wav'; }
+async function dayAudio(n) {
+  const url = dayAudioUrl(n);
+  try {
+    const res = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    if (!buf.byteLength) return null;
+    const dig = await crypto.subtle.digest('SHA-256', buf);
+    const sha256 = Array.prototype.map.call(new Uint8Array(dig), b => ('0' + b.toString(16)).slice(-2)).join('');
+    const durationSec = await new Promise(resolve => {
+      try {
+        const a = document.createElement('audio');
+        a.preload = 'metadata';
+        a.onloadedmetadata = () => resolve(Math.round((a.duration || 0) * 1000) / 1000);
+        a.onerror = () => resolve(null);
+        a.src = url;
+      } catch (e) { resolve(null); }
+    });
+    return { url: url, sha256: sha256, durationSec: durationSec };
+  } catch (e) { return null; }
+}
 async function requestRender(n, auto) {
   askNotifyPermission();
   const d = state.days.find(x => x.day === n); if (!d) return;
   const en = LANG === 'en';
   if (!state.live || lockInfo(d).locked) { toast(T('lockToast')); return; }
+  /* a second press while the last request is still queued or running would replace
+     that document with set() and the worker would lose the one it is working on. he
+     will press twice out of impatience; the second press says so instead. */
+  let busyStatus = '';
+  try {
+    const bs = await state.db.collection('renders').doc(dayDocId(n)).get({ source: 'server' });
+    if (bs && bs.exists) busyStatus = String((bs.data() || {}).status || '');
+  } catch (_e) { busyStatus = String((state.renders[dayDocId(n)] || {}).status || ''); }
+  if (busyStatus === 'queued' || busyStatus === 'running') {
+    const msgBusy = en
+      ? 'The last request for this day is still in the queue — wait for it to finish, then press again. Nothing was sent.'
+      : 'طلب اليوم ده لسه في الطابور أو شغال — استنى لما يخلص وبعدين دوس تاني. مفيش حاجة اتبعتت.';
+    logPush('noop', 'طلب رندر', msgBusy, { dayId: dayDocId(n) });
+    toast(msgBusy, 8000);
+    return;
+  }
   /* what the button reads to decide there is speech: the narration saved on the
      document, then the server copy when this tab is old, and only then what he is
      typing right now. it used to read the field, and a field can hold an empty
@@ -3454,6 +3497,13 @@ async function requestRender(n, auto) {
      travels without its run */
   try { await loadStillManifest(); } catch (e) { appLog('error', 'still-manifest', String((e && e.message) || e)); }
   try { payload.spec = buildRenderSpec(d, payload); } catch (e) { appLog('error', 'render-spec', String((e && e.message) || e)); }
+  /* the film's voice: the published track for this day, with its hash and length, or
+     null. the worker refuses a request with no audio instead of rendering a silent
+     film, so the absence is logged here where he can read it. */
+  try { payload.audio = await dayAudio(n); } catch (e) { payload.audio = null; }
+  if (payload.spec) payload.spec.audio = payload.audio;
+  if (!payload.audio) logPush('noop', 'طلب رندر', LANG === 'en' ? 'no published audio for this day (' + dayAudioUrl(n) + ') — the worker will refuse this request' : 'مفيش ملف صوت منشور لليوم ده (' + dayAudioUrl(n) + ') — العامل هيرفض الطلب', { dayId: id });
+  else logPush('ok', 'طلب رندر', (LANG === 'en' ? 'audio travels with the request: ' : 'الصوت رايح مع الطلب: ') + dayAudioUrl(n) + ' · ' + String(payload.audio.sha256 || '').slice(0, 8) + ' · ' + (payload.audio.durationSec == null ? '?' : payload.audio.durationSec + (LANG === 'en' ? ' s' : ' ث')), { dayId: id });
   /* the script block and the spec must not disagree about the last thing said */
   if (payload.spec && payload.script) payload.script.narration = payload.spec.narration;
   /* the film is built from the spec, so the request's own outfit and logo fields and
