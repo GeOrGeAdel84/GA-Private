@@ -31,27 +31,45 @@ class Unrenderable(Exception):
     """A request that cannot be built, with a reason a person can read."""
 
 
+AR = "٠١٢٣٤٥٦٧٨٩"
+
+
+def arabic_number(n):
+    return "".join(AR[int(d)] if d.isdigit() else d for d in str(n))
+
+
+def above(version):
+    """Which film the page is showing while this request is held."""
+    try:
+        n = int(version)
+    except (TypeError, ValueError):
+        return ""
+    if n <= 1:
+        return ""
+    return "الفيلم اللي فوق نسخة %s. " % arabic_number(n - 1)
+
+
 def plan(spec):
     """Validate the request's spec and return (frames, audio)."""
     if not isinstance(spec, dict):
-        raise Unrenderable("الطلب مافيهوش spec — مفيش حاجة تتبني منها")
+        raise Unrenderable("الطلب ده وصل من غير تفاصيل، فمفيش حاجة تتبني منه — اضغط جهّز تاني.")
     frames = spec.get("frames") or []
     if not frames:
-        raise Unrenderable("مفيش صور متاحة لليوم ده لسه (spec.frames فاضي) — مش هيتبني فيلم من غير صور")
+        raise Unrenderable("مفيش صور منشورة لليوم ده لسه، فمفيش حاجة تتبني — انشر الصور الأول وبعدها اضغط جهّز تاني.")
     audio = spec.get("audio")
     if not audio or not audio.get("url"):
-        raise Unrenderable("مفيش تعليق صوتي في الطلب (spec.audio فاضي) — مش هيطلع فيلم صامت")
+        raise Unrenderable("مش هيطلع فيلم من غير كلام مسجّل — سجّل التعليق الصوتي وارفعه، وبعدها اضغط جهّز تاني.")
     out = []
     for i, fr in enumerate(frames):
         url = fr.get("url")
         if not url:
-            raise Unrenderable("الصورة رقم %d من غير رابط" % (i + 1))
+            raise Unrenderable("صورة من صور الفيديو مش موجودة، فالفيلم مش هيتعمل — جرّب تضغط جهّز تاني.")
         try:
             hold = float(fr.get("hold"))
         except (TypeError, ValueError):
-            raise Unrenderable("الصورة رقم %d من غير مدة معروفة" % (i + 1))
+            raise Unrenderable("مدة عرض صورة من الصور مش معروفة، فالفيلم مش هيتعمل — جرّب تضغط جهّز تاني.")
         if hold <= 0:
-            raise Unrenderable("الصورة رقم %d مدتها صفر" % (i + 1))
+            raise Unrenderable("مدة عرض صورة من الصور صفر، فالفيلم مش هيتعمل — جرّب تضغط جهّز تاني.")
         out.append({"role": fr.get("role") or "frame-%02d" % (i + 1), "url": url,
                     "hold": hold, "sha256": fr.get("sha256")})
     return out, audio
@@ -74,8 +92,7 @@ def fetch(url, dest, expected_sha=None):
     if expected_sha:
         got = worker.sha256_of(dest)
         if got != expected_sha:
-            raise Unrenderable("ملف مش مطابق للبصمة: %s (متوقع %s، اللي جه %s)"
-                               % (os.path.basename(dest), expected_sha[:12], got[:12]))
+            raise Unrenderable("ملف من ملفات الفيديو اتغيّر بعد ما الطلب اتكتب، فمش هينفع نبنيه — جرّب تضغط جهّز تاني.")
     return dest
 
 
@@ -140,7 +157,7 @@ def process(doc, tok):
     try:
         frames, audio = plan(spec)
     except Unrenderable as exc:
-        firestore.patch(doc["id"], {"status": "failed", "message": str(exc)[:200]})
+        firestore.patch(doc["id"], {"status": "failed", "message": (above(version) + str(exc))[:200]})
         log("refused %s: %s" % (doc["id"], exc))
         return False
 
@@ -179,7 +196,8 @@ def process(doc, tok):
     except Exception as exc:
         log("failed on %s: %s" % (doc["id"], exc))
         try:
-            firestore.patch(doc["id"], {"status": "failed", "message": str(exc)[:200]})
+            firestore.patch(doc["id"], {"status": "failed", "message": (above(version) +
+                "حصلت مشكلة وأنا ببني الفيديو، ف الطلب وقف. جرّب تضغط جهّز تاني، ولو اتكررت قوللي.")[:200]})
         except Exception as inner:
             log("could not write failed: %s" % inner)
         return False
