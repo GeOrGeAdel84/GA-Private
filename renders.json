@@ -66,9 +66,21 @@
       "durationSec": 95.267,
       "frames": 2858,
       "sha256": "a533ae117b37f02985e1499f8a816c0e3ba8230c03f211a6f831987846f83108"
+    },
+    {
+      "dayId": "day-99",
+      "version": "5",
+      "status": "done",
+      "progress": 100,
+      "message": "rendered by the poller",
+      "videoUrl": "media/day-99/v5-a533ae11.mp4",
+      "posterUrl": "media/day-99/v5-a533ae11-poster.png",
+      "durationSec": 95.267,
+      "frames": 2858,
+      "sha256": "a533ae117b37f02985e1499f8a816c0e3ba8230c03f211a6f831987846f83108"
     }
   ],
-  "updatedAt": "2026-12-27T12:00:47+0200",
+  "updatedAt": "2026-12-27T12:40:26+0200",
   "requests": [
     {
       "dayId": "day-99",
