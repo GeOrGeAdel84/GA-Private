@@ -65,6 +65,9 @@ jobs:
         env:
           GA_TOKEN_FILE: ${{ runner.temp }}/push-token
           GA_WORK: ${{ runner.temp }}/ga-work
+          # the gate: this runner builds only the days named here, and leaves every other queued
+          # request untouched rather than refusing it. Widen it when a real day is meant to render.
+          GA_RENDER_DAYS: day-99
         run: |
           printf '%s' "${{ github.token }}" > "$GA_TOKEN_FILE"
           chmod 600 "$GA_TOKEN_FILE"
