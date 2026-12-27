@@ -70,8 +70,34 @@ def plan(spec):
             raise Unrenderable("مدة عرض صورة من الصور مش معروفة، فالفيلم مش هيتعمل — جرّب تضغط جهّز تاني.")
         if hold <= 0:
             raise Unrenderable("مدة عرض صورة من الصور صفر، فالفيلم مش هيتعمل — جرّب تضغط جهّز تاني.")
-        out.append({"role": fr.get("role") or "frame-%02d" % (i + 1), "url": url,
-                    "hold": hold, "sha256": fr.get("sha256")})
+        role = fr.get("role") or "frame-%02d" % (i + 1)
+        stills = fr.get("stills") or []
+        if stills:
+            # a role can travel as a run of stills, each held its own time, inside the role's
+            # own window: that is how a keystroke sequence presses in time with the voice.
+            run = []
+            for j, st in enumerate(stills):
+                surl = st.get("url")
+                if not surl:
+                    raise Unrenderable("صورة من صور الحركة مش موجودة، فالفيلم مش هيتعمل — "
+                                       "جرّب تضغط جهّز تاني.")
+                try:
+                    shold = float(st.get("hold"))
+                except (TypeError, ValueError):
+                    raise Unrenderable("مدة صورة من صور الحركة مش معروفة، فالفيلم مش هيتعمل — "
+                                       "جرّب تضغط جهّز تاني.")
+                if shold <= 0:
+                    raise Unrenderable("مدة صورة من صور الحركة صفر، فالفيلم مش هيتعمل — "
+                                       "جرّب تضغط جهّز تاني.")
+                run.append({"role": "%s-%02d" % (role, j + 1), "url": surl, "hold": shold,
+                            "sha256": st.get("sha256")})
+            total = round(sum(r["hold"] for r in run), 3)
+            if abs(total - hold) > 0.01:
+                raise Unrenderable("صور الحركة مدتها %s ثانية والمقطع مدته %s — مش هيتبني فيلم "
+                                   "متظبط، جرّب تضغط جهّز تاني." % (total, hold))
+            out.extend(run)
+            continue
+        out.append({"role": role, "url": url, "hold": hold, "sha256": fr.get("sha256")})
     return out, audio
 
 
