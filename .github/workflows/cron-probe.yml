@@ -1,0 +1,17 @@
+name: cron-probe
+
+# A throwaway experiment, no side effects: does GitHub's scheduler fire a cron in this repo at all?
+# It exists only until that question is answered, then it is deleted.
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "scheduled tick at $(date -u +%FT%TZ)"
