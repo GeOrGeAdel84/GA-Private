@@ -57,8 +57,20 @@ def plan(spec):
     return out, audio
 
 
+CHANNEL_BASE = "https://georgeadel84.github.io/GA-Private/channel/"
+
+
+def resolve(url):
+    """A request may name a file relative to the channel page (uploads/day-NN/...)."""
+    if not url:
+        return url
+    if "://" in url:
+        return url
+    return CHANNEL_BASE + str(url).lstrip("/")
+
+
 def fetch(url, dest, expected_sha=None):
-    worker.download(url, dest)
+    worker.download(resolve(url), dest)
     if expected_sha:
         got = worker.sha256_of(dest)
         if got != expected_sha:
