@@ -58,7 +58,10 @@ def plan(spec):
         raise Unrenderable("مفيش صور منشورة لليوم ده لسه، فمفيش حاجة تتبني — انشر الصور الأول وبعدها اضغط جهّز تاني.")
     audio = spec.get("audio")
     if not audio or not audio.get("url"):
-        raise Unrenderable("مش هيطلع فيلم من غير كلام مسجّل — سجّل التعليق الصوتي وارفعه، وبعدها اضغط جهّز تاني.")
+        # the narration for a day is recorded on the production side and published by us; a
+        # missing reference is our gap, not his, so the message never asks him to record it.
+        raise Unrenderable("اليوم ده لسه مش جاهز على المنصة — ناقصه التعليق الصوتي. "
+                           "مش محتاج تعمل حاجة، هجهزه وأقولك.")
     out = []
     for i, fr in enumerate(frames):
         url = fr.get("url")
