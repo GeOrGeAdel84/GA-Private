@@ -1,6 +1,15 @@
 {
-  "renders": [],
-  "updatedAt": "2026-12-27T11:42:03+0200",
+  "renders": [
+    {
+      "dayId": "day-99",
+      "version": "1",
+      "status": "running",
+      "progress": 5,
+      "message": "claimed by the render worker",
+      "renderedAt": null
+    }
+  ],
+  "updatedAt": "2026-12-27T11:42:07+0200",
   "requests": [
     {
       "dayId": "day-99",
