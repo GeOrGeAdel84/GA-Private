@@ -11,9 +11,28 @@
       "durationSec": 78.467,
       "sha256": "f6aac4d699f39b5f7ffebd7f368f0775d34750139044c6b4da7f31a393272d3a",
       "renderedAt": "2026-12-27T11:44:58+02:00"
+    },
+    {
+      "dayId": "day-99",
+      "version": "2",
+      "status": "done",
+      "progress": 100,
+      "message": "day 9 picture with its narration track muxed",
+      "renderedAt": "2026-12-27T11:49:00+0200",
+      "videoUrl": "media/day-99/v2-a533ae11.mp4",
+      "posterUrl": "media/day-99/v2-a533ae11-poster.png",
+      "durationSec": 95.266667,
+      "frames": 2858,
+      "sha256": "a533ae117b37f02985e1499f8a816c0e3ba8230c03f211a6f831987846f83108",
+      "audio": {
+        "codec": "aac",
+        "bitRate": 192000,
+        "sampleRate": 48000,
+        "channels": 2
+      }
     }
   ],
-  "updatedAt": "2026-12-27T11:44:58+0200",
+  "updatedAt": "2026-12-27T11:49:00+0200",
   "requests": [
     {
       "dayId": "day-99",
@@ -129,7 +148,9 @@
           "to": 0
         }
       ],
-      "notes": "picture only: silent, no logo overlay, no drawn panel screens"
+      "notes": "picture only: silent, no logo overlay, no drawn panel screens",
+      "finishedAt": "2026-12-27T11:49:00+0200",
+      "videoUrl": "media/day-99/v2-a533ae11.mp4"
     }
   ]
 }
