@@ -65,6 +65,10 @@ jobs:
         env:
           GA_TOKEN_FILE: ${{ runner.temp }}/push-token
           GA_WORK: ${{ runner.temp }}/ga-work
+          # the runner's own ffmpeg, installed by the step above; the worker defaults to a path
+          # that only exists on the machine it was written on
+          GA_FFMPEG: /usr/bin/ffmpeg
+          GA_FFPROBE: /usr/bin/ffprobe
           # empty: every queued request is claimed. A press must always resolve - it either builds
           # or it is refused with a reason he can read. Set a comma-separated list here to hold the
           # runner away from real days again.
