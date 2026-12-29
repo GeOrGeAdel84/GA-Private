@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=perf-313">
+<link rel="stylesheet" href="styles.css?v=perf-314">
 </head>
 <body>
 <div id="authGate" class="authgate">
@@ -20,7 +20,7 @@
     <p class="muted small">لوحة إدارة المنصات</p>
     <label class="efield"><span>اسم المستخدم</span><input id="loginUser" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
     <label class="efield"><span>كلمة السر</span><input id="loginPass" type="password" autocomplete="current-password" required></label>
-    <button class="btn btn-gold authbtn" type="submit" id="loginBtn" disabled>دخول</button>
+    <button class="btn btn-gold authbtn" type="submit" id="loginBtn">دخول</button>
     <p id="loginErr" role="status" class="autherr" hidden></p>
   </form>
 
@@ -79,12 +79,34 @@
   </div>
 </div>
 
+<script>
+/* perf-314: login handler attaches immediately, before vendor/app scripts.
+   Previously the handler sat at the end of app.js and the button started
+   disabled until boot() succeeded, so any boot/script failure made clicks
+   do nothing: no request, no message. Now a click always shows feedback,
+   and credentials queue until app.js exposes __doLogin. */
+(function(){
+  var f=document.getElementById('loginForm'),btn=document.getElementById('loginBtn'),err=document.getElementById('loginErr');
+  function show(m){err.hidden=false;err.textContent=m;err.classList.remove('ok');}
+  window.addEventListener('error',function(e){console.error('page error',e.message,e.filename,e.lineno);});
+  window.addEventListener('unhandledrejection',function(e){console.error('unhandled rejection',e.reason);});
+  f.addEventListener('submit',function(e){
+    e.preventDefault();
+    var u=(document.getElementById('loginUser').value||'').trim().toLowerCase();
+    var p=document.getElementById('loginPass').value||'';
+    show('جاري الدخول…');
+    if(window.__doLogin){window.__doLogin(u,p);}
+    else{window.__pendingLogin={u:u,p:p,at:Date.now()};show('جاري الدخول… الصفحة بتجهّز');}
+  });
+  btn.disabled=false;
+})();
+</script>
 <script src="vendor/chart.umd.min.js?v=4.4.1"></script>
 <script src="firebase-config.js?v=perf-3"></script>
 <script src="vendor/firebase-app-compat.js?v=10.12.2"></script>
 <!-- firebase auth needs apis.google.com/gapi.iframes for its auth iframe on first sign-in; do not stub or block it, or signInWithEmailAndPassword hangs silently in a fresh profile. -->
 <script src="vendor/firebase-auth-compat.js?v=10.12.2"></script>
 <script src="vendor/firebase-firestore-compat.js?v=10.12.2"></script>
-<script src="app.js?v=perf-313"></script>
+<script src="app.js?v=perf-314"></script>
 </body>
 </html>

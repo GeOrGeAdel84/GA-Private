@@ -7226,10 +7226,10 @@ window.addEventListener('focus', scheduleRefresh);
 window.addEventListener('pageshow', e => { if (e.persisted) scheduleRefresh(); });
 
 /* ---------- الدخول ---------- */
-$('#loginForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const u = ($('#loginUser').value || '').trim().toLowerCase();
-  const p = $('#loginPass').value || '';
+/* perf-314: the early inline handler in index.html owns the submit event and
+   calls __doLogin (or queues __pendingLogin if app.js has not loaded yet),
+   so login feedback never depends on boot/Firebase succeeding first. */
+window.__doLogin = async (u, p) => {
   if (u !== LOGIN_USER) { loginError('اسم المستخدم مش صحيح'); return; }
   $('#loginBtn').disabled = true;
   loginError('جاري الدخول…');
@@ -7254,7 +7254,8 @@ $('#loginForm').addEventListener('submit', async e => {
     else if (c.includes('network')) loginError('النت مش متاح');
     else loginError('الدخول مش متاح دلوقتي');
   } finally { $('#loginBtn').disabled = false; }
-});
+};
+if (window.__pendingLogin) { const q = window.__pendingLogin; window.__pendingLogin = null; window.__doLogin(q.u, q.p); }
 
 $('#pwBtn').onclick = () => showPasswordForm(false);
 $('#pwCancel').onclick = () => { $('#pwForm').reset(); if (needsPasswordChange) firebase.auth().signOut(); else { $('#pwForm').hidden = true; $('#authGate').hidden = true; $('#appShell').hidden = false; } };
