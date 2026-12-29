@@ -5573,14 +5573,6 @@ function paintDraftBar(n) {
    there, so the write went to choices while the check quoted the other value and
    the log said the two disagreed. every field in this list is read and written
    at choices[field]. */
-/* the page answers the auth bundle's gapi loader itself, so apis.google.com is
-   never fetched. it says so once in the log instead of leaving a silent change. */
-let GAPI_STUB_LOGGED = false;
-window.__gapiStubNote = function () {
-  if (GAPI_STUB_LOGGED) return;
-  GAPI_STUB_LOGGED = true;
-  try { logPush('ok', 'سكربت خارجي', 'apis.google.com ما اتحملش — الصفحة بتدخل باسم وكلمة سر، مش ببوب-أب'); } catch (e) {}
-};
 const HOOK_CHOICE_FIELDS = ['hook', 'ctaLine1', 'ctaLine2'];
 /* one pending autosave per day and field */
 const AUTOSAVE_T = {};
@@ -7239,12 +7231,20 @@ $('#loginForm').addEventListener('submit', async e => {
   const u = ($('#loginUser').value || '').trim().toLowerCase();
   const p = $('#loginPass').value || '';
   if (u !== LOGIN_USER) { loginError('اسم المستخدم مش صحيح'); return; }
-  $('#loginErr').hidden = true;
   $('#loginBtn').disabled = true;
+  loginError('جاري الدخول…');
   try {
+    const auth = firebase.auth();
+    /* SESSION persistence: first sign-in in a fresh profile must not depend on
+       IndexedDB (LOCAL default) or the gapi auth iframe; both can hang silently
+       when an extension blocks apis.google.com / third-party storage. */
     await Promise.race([
-      firebase.auth().signInWithEmailAndPassword(LOGIN_EMAIL, p),
-      new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('sign-in timeout'), { code: 'auth/timeout' })), 10000))
+      auth.setPersistence(firebase.auth.Auth.Persistence.SESSION),
+      new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('persistence timeout'), { code: 'auth/timeout' })), 5000))
+    ]).catch(() => {});
+    await Promise.race([
+      auth.signInWithEmailAndPassword(LOGIN_EMAIL, p),
+      new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('sign-in timeout'), { code: 'auth/timeout' })), 8000))
     ]);
   } catch (err) {
     const c = (err && err.code) || ''; console.error('sign-in failed', c, err);
