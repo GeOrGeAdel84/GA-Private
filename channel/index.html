@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=perf-311">
+<link rel="stylesheet" href="styles.css?v=perf-312">
 </head>
 <body>
 <div id="authGate" class="authgate">
@@ -82,43 +82,9 @@
 <script src="vendor/chart.umd.min.js?v=4.4.1"></script>
 <script src="firebase-config.js?v=perf-3"></script>
 <script src="vendor/firebase-app-compat.js?v=10.12.2"></script>
-<script>
-/* the firebase auth bundle pulls apis.google.com/js/api.js to get gapi.iframes,
-   and it uses that only to follow a popup or a redirect sign-in. this page signs
-   in with a username and a password and never uses either, so the script has no
-   job here and every error it throws arrives blanked as "Script error" because it
-   comes from another origin. answering the loader keeps the request off the page
-   and off his log. */
-(function () {
-  /* belt and braces: even if something else decides to pull that file in, the
-     request is refused at the element that would carry it. a blocked script still
-     reports itself as loaded, so the caller's promise settles instead of hanging. */
-  var BAD = /^https?:\/\/apis\.google\.com\//i;
-  var fake = function (el) { el.__blockedSrc = String(el.__blockedSrc || ''); setTimeout(function () { try { if (typeof el.onload === 'function') el.onload({ type: 'load' }); } catch (e) {} }, 0); };
-  try {
-    var setAttr = Element.prototype.setAttribute;
-    Element.prototype.setAttribute = function (name, value) {
-      try {
-        if (this && this.tagName === 'SCRIPT' && String(name).toLowerCase() === 'src' && BAD.test(String(value))) { this.__blockedSrc = String(value); fake(this); return; }
-      } catch (e) {}
-      return setAttr.call(this, name, value);
-    };
-  } catch (e) {}
-  try {
-    var d = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src');
-    if (d && d.set) Object.defineProperty(HTMLScriptElement.prototype, 'src', { configurable: true, enumerable: d.enumerable, get: d.get,
-      set: function (v) { if (BAD.test(String(v))) { this.__blockedSrc = String(v); fake(this); return; } d.set.call(this, v); } });
-  } catch (e) {}
-  var noop = function () { return Promise.resolve({}); };
-  var api = new Proxy({}, { get: function (t, k) { return k === 'then' ? undefined : noop; } });
-  window.gapi = {
-    iframes: { Iframe: function () {}, getContext: function () { if (window.__gapiStubNote) window.__gapiStubNote(); return api; } },
-    load: function (name, opts) { if (window.__gapiStubNote) window.__gapiStubNote(); if (opts && opts.callback) opts.callback(); }
-  };
-})();
-</script>
+<!-- firebase auth needs apis.google.com/gapi.iframes for its auth iframe on first sign-in; do not stub or block it, or signInWithEmailAndPassword hangs silently in a fresh profile. -->
 <script src="vendor/firebase-auth-compat.js?v=10.12.2"></script>
 <script src="vendor/firebase-firestore-compat.js?v=10.12.2"></script>
-<script src="app.js?v=perf-311"></script>
+<script src="app.js?v=perf-312"></script>
 </body>
 </html>

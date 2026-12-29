@@ -646,7 +646,7 @@ function boot(attempt) {
     auth.onAuthStateChanged(async u => {
       state.user = null;
       if (!u) { showLogin(); return; }
-      if (u.uid !== OWNER_UID || u.email?.toLowerCase() !== LOGIN_EMAIL) { await auth.signOut(); return; }
+      if (u.uid !== OWNER_UID || u.email?.toLowerCase() !== LOGIN_EMAIL) { await auth.signOut(); loginError('الحساب ده مش حساب صاحب اللوحة.'); return; }
       try {
         needsPasswordChange = !(await passwordRotated(u));
         if (auth.currentUser !== u) return;
@@ -7242,11 +7242,15 @@ $('#loginForm').addEventListener('submit', async e => {
   $('#loginErr').hidden = true;
   $('#loginBtn').disabled = true;
   try {
-    await firebase.auth().signInWithEmailAndPassword(LOGIN_EMAIL, p);
+    await Promise.race([
+      firebase.auth().signInWithEmailAndPassword(LOGIN_EMAIL, p),
+      new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('sign-in timeout'), { code: 'auth/timeout' })), 10000))
+    ]);
   } catch (err) {
-    const c = (err && err.code) || '';
+    const c = (err && err.code) || ''; console.error('sign-in failed', c, err);
     if (c.includes('wrong-password') || c.includes('invalid-credential') || c.includes('invalid-login')) loginError('كلمة السر غلط');
     else if (c.includes('too-many-requests')) loginError('محاولات كتير — استنى شوية وجرب تاني');
+    else if (c.includes('timeout')) loginError('الدخول علّق — حدّث الصفحة وجرّب تاني');
     else if (c.includes('network')) loginError('النت مش متاح');
     else loginError('الدخول مش متاح دلوقتي');
   } finally { $('#loginBtn').disabled = false; }
@@ -7275,7 +7279,7 @@ $('#pwForm').addEventListener('submit', async e => {
     const notice = $('#loginErr'); notice.hidden = false; notice.classList.add('ok');
     notice.textContent = 'كلمة السر اتغيّرت ✓ سجّل الدخول بالكلمة الجديدة';
   } catch (err) {
-    const c = (err && err.code) || '';
+    const c = (err && err.code) || ''; console.error('sign-in failed', c, err);
     if (c.includes('wrong-password') || c.includes('invalid-credential')) setMsg('كلمة السر الحالية غلط');
     else if (c.includes('weak-password')) setMsg('اختار كلمة سر أقوى');
     else if (c.includes('requires-recent-login')) setMsg('سجّل خروج ودخول تاني وبعدها غيّرها');
